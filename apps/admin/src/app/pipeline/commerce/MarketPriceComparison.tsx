@@ -79,6 +79,7 @@ import {
   observationQualityNotes,
   marketPriceHeadline,
   marketPriceHeadlineLabel,
+  DOMESTIC_BAND_SCOPE_NOTE,
   SALE_STATE_TEXT,
   buildMarketJudgement,
   onSaleCountNote,
@@ -2067,6 +2068,28 @@ function MarketBlock({
               >
                 {head}
               </p>
+              {/**
+                * ══════════════════════════════════════════════════════════════
+                * 🔵🔵 **MI-COLOR-SCOPE-01**(CPO 승인 2026-12-05) — 🇰🇷 가격대가
+                *       «무엇의» 가격인지 **금액 바로 옆에서** 말한다
+                * ══════════════════════════════════════════════════════════════
+                *
+                * 🔴🔴 **1차(SUMMARY)에 둔다 — 상세로 내리지 않는다.** 내 1차 구현이
+                *    이 줄을 `DETAIL` 변형에 뒀고 **마운트 DOM 이 그것을 잡았다**
+                *    (노드가 화면에 아예 없었다). 바로 위 관측품질 블록 주석이 같은
+                *    함정을 이미 적어 뒀다 — 숫자가 1차에 서는데 그 숫자의 **한계가
+                *    접힘 뒤에 있으면** 그것이 CPO 가 금지한 「감추는 것」이다.
+                * 🔴 숫자·판정·집계 **변경 0** — 문장 하나만 더한다.
+                * 🔴 **해외 블록에는 붙이지 않는다**(그 라벨이 이미 관측값임을 말한다).
+                */}
+              {market === "KR" && (
+                <p
+                  data-testid="price-guide-color-scope"
+                  className="mt-0.5 text-[11px] text-text-tertiary"
+                >
+                  {DOMESTIC_BAND_SCOPE_NOTE}
+                </p>
+              )}
               {/**
                * ══════════════════════════════════════════════════════════════
                * 🔴🔴🔴 MSRUX-1 D 회귀 수정 — **「동일상품 확정 N건」이 사라졌었다**
