@@ -155,6 +155,59 @@ export function buildAdditionalMarketObservations(params: {
 }
 
 /**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵 MI-P0-05-A3 ⑤(CPO 승인, 2026-12-06) — **원상품 입력값 폴백이 쓰인 사실만** 남긴다
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 아래 `siteDeclaredBaseMarket` 가 null 이면 `ORIGIN_FX` 의 금액·통화를
+ * `input.originalPriceAmount / input.originalCurrency`(= 저장된 원상품 추출값)에서
+ * 가져온다. 그 경로는 **관측 근거(시장 코드·기준 국가·URL·재고)를 남기지 않는다** —
+ * DB 전수에서 `ORIGIN_FX` 498 중 **192건** 이 그 모양이었다(MI-P0-05-A 실측).
+ *
+ * 🔴 **폴백을 제거하지 않는다.** 비-Shopify(smallable 124 · tennis-warehouse 27 등)는
+ *    probe 가 **원래 없으므로** 그 폴백이 유일한 원본가격 경로다.
+ * 🔴 **사유를 단정하지 않는다** — `probeOriginAndKrMarkets` 가 null 을 주는 경우는
+ *    「Shopify 가 아니다」와 「조회 중 예외」가 **같은 모양** 이다(`.catch(() => null)`).
+ *    확인한 만큼만 적는다.
+ * 🔴 기록하지 않는 것: 전체 URL · 상품명 · handle · **원상품 가격 원문** · 개인정보.
+ */
+function recordOriginFxFallback(
+  sourceUrl: string,
+  inputCurrency: string,
+  marketProbe: { origin: ShopifyMarketProbeResult | null } | null,
+  originProbe: ShopifyMarketProbeResult | null,
+): void {
+  let host = "(unparsed)";
+  try {
+    host = new URL(sourceUrl).hostname;
+  } catch {
+    /* 🔴 못 파싱해도 사유는 남긴다. */
+  }
+  const detail =
+    marketProbe == null
+      ? "PROBE_UNAVAILABLE_NOT_SHOPIFY_OR_ERROR"
+      : originProbe == null
+        ? "ORIGIN_PROBE_RETURNED_NULL"
+        : !originProbe.shopMeta?.country
+          ? "SHOP_METADATA_UNAVAILABLE"
+          : !(originProbe.amount > 0)
+            ? "INVALID_PROBE_AMOUNT"
+            : !originProbe.currency
+              ? "PROBE_CURRENCY_MISSING"
+              : "UNCLASSIFIED";
+  console.warn(
+    `[ORIGIN-FX-FALLBACK-USED] ${JSON.stringify({
+      host,
+      inputCurrency,
+      reason: "NO_VALID_SITE_DECLARED_BASE_MARKET",
+      detail,
+      stage: "RUN_PRICE_CHECK",
+      fallbackUsed: true,
+    })}`,
+  );
+}
+
+/**
  * GLOBAL-ORIGIN-PRICE-WIRING-1(CEO 지시, 2026-09-13) — **원가 근거 행 한 개**를
  * 만든다(ORIGIN_FX 또는 KR_MARKET). 두 행이 같은 규칙(환산·할인·품절·관측 근거)
  * 위에 서도록 지금까지 인라인으로 한 번만 쓰이던 코드를 그대로 함수로 뽑았다 —
@@ -285,6 +338,10 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
       originProbe && originProbe.shopMeta?.country && originProbe.amount > 0 && originProbe.currency
         ? originProbe
         : null;
+    /** 🔵 MI-P0-05-A3 ⑤ — 폴백이 쓰인 **사실과 사유 후보만** 남긴다(동작 변경 0). */
+    if (!siteDeclaredBaseMarket) {
+      recordOriginFxFallback(input.sourceUrl, input.originalCurrency, marketProbe, originProbe);
+    }
     const origin = buildCostBasisObservation({
       snapshotId: input.snapshotId,
       sourceLabel: ORIGIN_FX_SOURCE_LABEL,

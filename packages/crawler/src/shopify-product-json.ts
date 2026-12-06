@@ -94,6 +94,75 @@ function isVariantAvailable(variant: ShopifyJsonVariant): boolean {
   return (variant.inventory_quantity ?? 0) > 0;
 }
 
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴🔴 MI-P0-05-A3 ①(CPO 승인, 2026-12-06) — **canonical 요청의 응답 통화가
+ *        매장 기준 통화와 다르면 그 가격을 «쓰지 않는다».**
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 실측 사고(louisemisha.com `girl-coat-dalila…`, 2026-11-10 · DB 전수 1/498):
+ * canonical 요청(`localePrefix = ""`)에 **KRW 270,400** 이 돌아왔는데 아래 통화
+ * 결정식이 그것을 `shopCurrency`(EUR)로 **덮어써서** `270400 EUR` 가 됐다.
+ * 그 값이 `canonicalProduct.price` → `run-price-check` 폴백 → `ORIGIN_FX` 로
+ * 들어가 원가가 **407,617,184원**(환율 1507.46)이 됐다. 같은 스냅샷의
+ * `en-de` 관측은 **EUR 135** 였다 — 통화 라벨 하나가 원가를 2003배 틀리게 만든다.
+ *
+ * 🔴 그래서 「라벨을 고쳐 정상처럼 보이게」 하지 않고 **값을 내놓지 않는다**
+ *    (CPO 원칙: 원본가격을 못 얻으면 **UNKNOWN** 이 맞다).
+ * 🔴🔴 **통화만 비우는 방식은 금지다.** `fillMissingCurrency`(shopify.site-strategy)가
+ *    통화가 빈 가격을 보면 JSON-LD/og 에서 통화를 **다시 채운다** — 같은 잘못된
+ *    라벨이 다른 문으로 돌아온다.
+ *
+ * 🟢 **발화하지 않는 경우(기존 동작 그대로)**:
+ *    ⒜ 로케일 요청(`/en-kr/` 등) — 그 응답은 방문자가 보는 통화 그대로가 맞다
+ *       (그것이 `KR_MARKET` 관측이 정확한 이유다)
+ *    ⒝ 매장 기준 통화를 모른다(`/meta.json` 실패) — 판단 근거가 없다
+ *    ⒞ 응답에 통화가 **없다** — 그때 `shopCurrency` 를 쓰는 것은 **설계된 폴백** 이다
+ *       (N-4.19 / PRICE-ACCURACY-REGRESSION-1.1 이 세운 그 동작)
+ */
+function canonicalCurrencyConflict(
+  responseCurrency: string | undefined,
+  localePrefix: string,
+  shopCurrency: string | null,
+): boolean {
+  if (localePrefix) return false;
+  if (!shopCurrency) return false;
+  const declared = responseCurrency?.trim().toUpperCase();
+  if (!declared) return false;
+  return declared !== shopCurrency.trim().toUpperCase();
+}
+
+/**
+ * 🔵 MI-P0-05-A3 Gate 3 — **거부 사유와 빈도만** 남긴다.
+ *
+ * 🔴 기록하지 않는 것: 전체 URL · 상품명 · handle · variant id · **가격 원문** ·
+ *    개인정보. 🟢 로그는 가격 거부를 **대체하지 않는다** — 거부가 먼저이고 로그는
+ *    그 결과를 관측하는 보조 수단이다(CPO 명시).
+ * 🟢 모양은 같은 파일의 `recordPlainHtmlFailure` 선례를 그대로 따른다.
+ */
+function recordCanonicalCurrencyMismatch(
+  url: string,
+  shopCurrency: string,
+  responseCurrency: string,
+): void {
+  let host = "(unparsed)";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    /* 🔴 못 파싱해도 **조용히 버리지 않는다** — 사유는 남긴다. */
+  }
+  console.warn(
+    `[ORIGIN-FX-CURRENCY-MISMATCH] ${JSON.stringify({
+      host,
+      shopCurrency,
+      responseCurrency,
+      reason: "RESPONSE_CURRENCY_NOT_SHOP_CURRENCY",
+      stage: "CANONICAL_PRODUCT_JSON",
+      priceEmitted: false,
+    })}`,
+  );
+}
+
 /** N-4.18-Q2 P0-1(대표님 지시: "정상가와 현재 판매가가 같으면 중복 표시 안 함") —
  * compare_at_price가 있어도 현재가보다 크지 않으면(할인이 실제로 없으면) null.
  * 통화는 로케일 프리픽스가 있으면 compare_at_price_currency를, 없으면 매장
@@ -106,6 +175,14 @@ function resolveRegularPrice(
 ): { amount: number; currency: string } | undefined {
   const raw = variant.compare_at_price;
   if (!raw) return undefined;
+  /**
+   * 🔴 MI-P0-05-A3 ① — **정가도 같은 덮어쓰기를 쓴다.** 불일치면 내놓지 않는다.
+   *    여기를 열어 두면 거부한 가격이 `probe.regularPrice` → `original_price_krw`
+   *    로 되돌아온다(= 「잘못된 가격이 canonicalProduct 에 남지 않아야 한다」 위반).
+   */
+  if (canonicalCurrencyConflict(variant.compare_at_price_currency, localePrefix, shopCurrency)) {
+    return undefined;
+  }
   const amount = Number(raw);
   if (!Number.isFinite(amount) || amount <= 0) return undefined;
   if (currentAmount != null && amount <= currentAmount) return undefined;
@@ -443,8 +520,18 @@ export async function fetchShopifyProductJson(
   // variant 지정이 없을 때의 동작은 예전 그대로다 — 기존 상품 전체의 가격 결정
   // 방식이 이번 변경으로 흔들리지 않는다(CEO §3).
   const variant = requestedVariantId ? requestedVariant : (availableVariant ?? product.variants?.[0]);
+  /**
+   * 🔴🔴 MI-P0-05-A3 ① — 대표 가격. 응답이 **스스로 선언한** 통화가 매장 기준
+   *    통화와 다르면 **가격 객체 전체를 내놓지 않는다**(통화만 비우면 안 된다 —
+   *    `canonicalCurrencyConflict` 주석 참고). 🟢 로그는 **그 결과를 관측** 할 뿐이다.
+   */
+  const representativeCurrencyConflict =
+    variant != null && canonicalCurrencyConflict(variant.price_currency, localePrefix, shopCurrency);
+  if (representativeCurrencyConflict && shopCurrency && variant?.price_currency) {
+    recordCanonicalCurrencyMismatch(url, shopCurrency, variant.price_currency.trim().toUpperCase());
+  }
   const price =
-    variant?.price != null
+    variant?.price != null && !representativeCurrencyConflict
       ? {
           amount: Number(variant.price),
           currency:
@@ -478,27 +565,37 @@ export async function fetchShopifyProductJson(
   const variants: CanonicalProductVariant[] = hasRealOptions
     ? (product.variants ?? [])
         .filter((v) => v.id != null)
-        .map((v) => ({
+        .map((v) => {
+          /**
+           * 🔴 MI-P0-05-A3 ① — **옵션별 가격도 같은 덮어쓰기를 쓴다.** 불일치면
+           *    이 옵션의 가격을 내놓지 않는다 — 열어 두면 거부한 가격이
+           *    `canonicalProduct.variants[].price` 로 되돌아온다.
+           * 🟢 세 칸(`price`·`priceSource`·`priceMode`)이 **같은 술어** 를 보게 해서
+           *    한쪽만 채워진 「가격은 없는데 출처는 ORIGINAL」 상태를 만들지 않는다.
+           * 🔴 로그는 **대표 variant 에서 한 번만** 남긴다(옵션마다 찍으면 소음이다).
+           */
+          const priceUsable =
+            v.price != null && !canonicalCurrencyConflict(v.price_currency, localePrefix, shopCurrency);
+          return {
           id: String(v.id),
           optionValues: buildOptionValues(v, optionNames),
           sku: v.sku || undefined,
           skuSource: v.sku ? "ORIGINAL" : undefined,
-          price:
-            v.price != null
-              ? {
-                  amount: Number(v.price),
-                  currency:
-                    localePrefix && v.price_currency
-                      ? v.price_currency.toUpperCase()
-                      : (shopCurrency ?? (v.price_currency ?? "").toUpperCase()),
-                }
-              : undefined,
-          priceSource: v.price != null ? "ORIGINAL" : undefined,
+          price: priceUsable
+            ? {
+                amount: Number(v.price),
+                currency:
+                  localePrefix && v.price_currency
+                    ? v.price_currency.toUpperCase()
+                    : (shopCurrency ?? (v.price_currency ?? "").toUpperCase()),
+              }
+            : undefined,
+          priceSource: priceUsable ? "ORIGINAL" : undefined,
           // Sprint A-4(CPO 지시: "값이 있으면 어떤 의미인지 명시한다") — Shopify
           // variants[].price는 Shopify 스키마상 항상 그 variant의 절대 판매가다
           // (차액 필드가 아니다). computeVariantFinalPriceKrw의 암묵적 기본값에
           // 기대지 않고 여기서 직접 명시한다.
-          priceMode: v.price != null ? "ABSOLUTE" : undefined,
+          priceMode: priceUsable ? "ABSOLUTE" : undefined,
           // inventory_management가 없으면(재고 추적 꺼진 매장) 숫자를 신뢰할 수
           // 없어서 채우지 않는다 — "모른다"를 "0개"로 잘못 전달하지 않기 위함.
           stockQuantity: v.inventory_management ? v.inventory_quantity : undefined,
@@ -507,7 +604,8 @@ export async function fetchShopifyProductJson(
           // 새로 부여하는 CanonicalProductImage.id와 다르다 — URL 기준 매칭이
           // 필요하다(canonical-product.ts가 원본 URL을 알고 있을 때만 가능).
           // 지금은 채우지 않는다(빈 값 = "모른다", 지어내지 않는다).
-        }))
+          };
+        })
     : [];
 
   return {
