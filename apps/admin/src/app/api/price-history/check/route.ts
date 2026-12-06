@@ -232,15 +232,18 @@ export async function POST(request: Request) {
    *    `PRICE_UNAVAILABLE` 을 돌려준다. 그 결과만 읽는다.
    * 🔴 임계값·자릿수 판정·통화 추론을 **추가하지 않는다.**
    *
-   * ── 확인되지 않으면 저장값을 쓰지 않는다 ──────────────────────────────────
-   * 🔴 **폴백하지 않는다.** `PRICE_UNAVAILABLE` 이면 금액 0 · 통화 빈 문자열로 넘겨
-   *    `run-price-check` 의 기존 자격 게이트(`originalPriceAmount > 0 && originalCurrency`)가
-   *    **ORIGIN_FX 를 만들지 않게** 한다 ⟹ 원가는 **UNKNOWN** 이 된다.
-   *    🟢 그것이 CPO 원칙이다 — 「원본가격을 못 얻으면 UNKNOWN 이 맞다」.
+   * ── 확인되지 않으면 그 값을 «원가 근거» 로 쓰지 않는다 ────────────────────
+   * 🔴🔴 **금액·통화를 0 으로 바꾸지 않는다**(MI-P0-05-A3B-R1 · CPO 결정 2026-12-06).
+   *    `run-price-check` 의 자격 게이트(`originalPriceAmount > 0 && originalCurrency`)가
+   *    `ORIGIN_FX` **그리고** `KR_MARKET`·`MARKET_PROBE` 블록을 **함께** 지배한다 ⟹
+   *    0 을 넘기면 **그 상품의 시장 관측이 전부 사라진다**(1차 구현의 부작용 · 불수용).
+   * 🟢 그래서 금액·통화는 **그대로** 넘기고 `skipOriginFxObservation` 로
+   *    **ORIGIN_FX 생성만** 막는다 ⟹ 원가는 **UNKNOWN** · 시장 관측은 **정상 수집**.
+   *    🟢 CPO 문장 그대로 — 「독립적으로 수집 가능한 시장 관측까지 중단해서는 안 된다」.
    *
    * ── 비-Shopify 는 한 글자도 바뀌지 않는다 ─────────────────────────────────
    * 🟢 `verifySourcePriceDirect` 는 `extractShopifyHandle` 이 null 이면 **HTTP 0** 으로
-   *    `NOT_APPLICABLE` 을 돌려준다 ⟹ 그때는 저장값을 **그대로** 쓴다(기존 동작).
+   *    `NOT_APPLICABLE` 을 돌려준다 ⟹ 그때는 저장값을 그대로 쓰고 플래그도 **끈다**.
    * 🔴 DB 전수 192건의 비-Shopify 폴백(smallable 124 · tennis-warehouse 27 등)은
    *    **그 경로를 타므로 영향이 없다.**
    */
@@ -250,14 +253,17 @@ export async function POST(request: Request) {
     price: null,
     regularPrice: null,
   }));
-  /** 🟢 셋으로만 갈린다 — 확인됨 / 확인 실패 / 이 사이트에 해당 없음. */
+  /**
+   * 🟢 금액·통화는 **확인된 값** 또는 **저장값** 이다 — 0 이 되는 경로가 없다.
+   * 🔴 원가 자격은 금액이 아니라 **플래그** 가 가른다(아래 `skipOriginFxObservation`).
+   */
   const originPriceInput =
     originVerification.status === "VERIFIED_CURRENT" && originVerification.price
       ? { amount: originVerification.price.amount, currency: originVerification.price.currency }
-      : originVerification.status === "NOT_APPLICABLE"
-        ? storedPrice
-        : { amount: 0, currency: "" };
-  if (originVerification.status === "PRICE_UNAVAILABLE") {
+      : storedPrice;
+  /** 🔴 원본가를 **확인하지 못했을 때만** ORIGIN_FX 를 막는다(`NOT_APPLICABLE` 은 기존 동작). */
+  const skipOriginFxObservation = originVerification.status === "PRICE_UNAVAILABLE";
+  if (skipOriginFxObservation) {
     /** 🔵 거부 사유와 빈도만 남긴다 — 🔴 가격 원문·전체 URL·상품명은 적지 않는다. */
     let host = "(unparsed)";
     try {
@@ -271,7 +277,9 @@ export async function POST(request: Request) {
         storedCurrency: storedPrice.currency,
         reason: "SOURCE_PRICE_NOT_VERIFIED",
         stage: "PRICE_HISTORY_CHECK",
-        priceReused: false,
+        originFxSkipped: true,
+        /** 🟢 시장 관측은 **멈추지 않는다** — 그 사실을 로그에도 적는다. */
+        marketObservationsKept: true,
       })}`,
     );
   }
@@ -281,6 +289,7 @@ export async function POST(request: Request) {
     sourceUrl: product.sourceUrl,
     originalPriceAmount: originPriceInput.amount,
     originalCurrency: originPriceInput.currency,
+    skipOriginFxObservation,
   });
 
   let domesticShop;

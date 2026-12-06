@@ -48,6 +48,22 @@ export interface PriceCheckInput {
    * 쌓지 않기 위함) — 수동 "지금 확인"은 사용자가 명시적으로 새로 확인을 요청한
    * 것이므로 기본값 false로 항상 재조회한다. */
   skipIfCheckedToday?: boolean;
+  /**
+   * 🔴🔴 MI-P0-05-A3B-R1(CPO 결정, 2026-12-06) — **`ORIGIN_FX` 관측만** 만들지 않는다.
+   *
+   * 호출부가 원본가를 재확인했는데 확인되지 않았을 때 쓴다. 그 값을 원가 근거로
+   * 쓰면 안 되지만, **시장 관측(`KR_MARKET`·`MARKET_PROBE`)은 독립적으로 수집할 수
+   * 있다** — 그것들은 로케일/시장 조회 결과이고 원본가 검증과 다른 사실이다.
+   *
+   * 🔴 그래서 금액·통화를 **0 으로 바꾸지 않는다.** 아래 자격 게이트
+   * (`originalPriceAmount > 0 && originalCurrency`)가 블록 전체를 지배하므로,
+   * 0 을 넘기면 `KR_MARKET`·`MARKET_PROBE` 까지 **같이 사라진다**(CPO 불수용).
+   * 🟢 이 플래그는 **ORIGIN_FX observation push 한 곳에만** 적용된다.
+   *
+   * 🔴 기본값 없음(undefined = false) ⟹ 이 필드를 보내지 않는 기존 호출부
+   * (cron trigger 등)는 **한 글자도 동작이 바뀌지 않는다.**
+   */
+  skipOriginFxObservation?: boolean;
 }
 
 export type PriceCheckPipelineStatus = "SUCCESS" | "NO_RESULT" | "ERROR";
@@ -352,8 +368,18 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
       currency: siteDeclaredBaseMarket ? siteDeclaredBaseMarket.currency : input.originalCurrency,
       rates: exchangeRates.rates,
     });
-    if (origin.observation) observations.push(origin.observation);
-    if (origin.error) errors.push(origin.error);
+    /**
+     * 🔴🔴 MI-P0-05-A3B-R1 — **여기 한 곳이 플래그의 유일한 적용 지점이다.**
+     *    호출부가 원본가를 확인하지 못했으면 이 행을 만들지 않는다 ⟹ 원가는 UNKNOWN.
+     * 🟢 아래 `KR_MARKET`·`MARKET_PROBE` 블록은 **한 글자도 바뀌지 않는다** —
+     *    그것들은 시장 조회 결과이고 원본가 검증과 다른 사실이다(CPO 결정).
+     * 🔴 `origin.error` 도 같이 건너뛴다 — 만들지 않은 행의 환율 오류를 보고하면
+     *    「저장에 실패했다」로 읽힌다(실제로는 **만들지 않기로 한 것** 이다).
+     */
+    if (!input.skipOriginFxObservation) {
+      if (origin.observation) observations.push(origin.observation);
+      if (origin.error) errors.push(origin.error);
+    }
 
     /**
      * ② 한국 표시가(KR_MARKET) — N-4.18-Q3 P0-2가 만든 행을 **그대로** 유지한다.

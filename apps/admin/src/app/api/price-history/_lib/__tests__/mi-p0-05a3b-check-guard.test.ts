@@ -151,14 +151,24 @@ describe("MI-P0-05-A3B — /check 저장 원가 재사용 차단", () => {
     expect(src).toContain("verifySourcePriceDirect(product.sourceUrl)");
   });
 
-  it("S6-b 🟢 **세 분기가 모두 있다** — 확인됨 / 해당없음(저장값 유지) / 확인실패(0)", () => {
+  it("S6-b-R1 🟢 **가격은 둘로만 갈린다 · 원가 자격은 «플래그» 가 가른다**", () => {
     const src = sourceWithoutComments(ROUTE);
+    /**
+     * 🔴🔴 **R1 에서 이 단언이 뒤집혔다**(CPO 결정 2026-12-06).
+     *    1차는 확인 실패 시 `{ amount: 0, currency: "" }` 를 넘겼고, 그러면
+     *    `run-price-check` 의 자격 게이트가 `KR_MARKET`·`MARKET_PROBE` 까지
+     *    **같이 막았다** ⟹ CPO 불수용.
+     * 🟢 이제 금액·통화는 **검증값 또는 저장값** 둘뿐이고(0 이 되는 경로 없음),
+     *    원가 자격은 `skipOriginFxObservation` 플래그가 가른다.
+     */
     expect(src).toContain('originVerification.status === "VERIFIED_CURRENT"');
-    /** 🔴 비-Shopify 는 저장값을 **그대로** 쓴다 — 이 분기가 빠지면 192건이 죽는다. */
-    expect(src).toContain('originVerification.status === "NOT_APPLICABLE"');
-    expect(src).toContain("? storedPrice");
-    /** 🔴 확인 실패는 **폴백하지 않는다** — 0 과 빈 통화로 넘긴다. */
-    expect(src).toContain('{ amount: 0, currency: "" }');
+    /** 🟢 그 밖의 경우는 모두 저장값 — 비-Shopify(NOT_APPLICABLE)도 여기로 온다. */
+    expect(src).toContain(": storedPrice;");
+    /** 🔴🔴 1차의 그 모양이 되돌아오면 시장 관측 중단 부작용이 재발한다. */
+    expect(src, "🔴 금액 0 을 넘기는 1차 구현이 남아 있다").not.toContain('{ amount: 0, currency: "" }');
+    /** 🟢 플래그는 **확인 실패일 때만** 켜진다(NOT_APPLICABLE 은 기존 동작). */
+    expect(src).toContain('const skipOriginFxObservation = originVerification.status === "PRICE_UNAVAILABLE"');
+    expect(src).toContain("skipOriginFxObservation,");
   });
 
   it("S6-c 🟢 **그 0 이 ORIGIN_FX 를 막는다** — 기존 자격 게이트를 그대로 쓴다", () => {
@@ -176,7 +186,13 @@ describe("MI-P0-05-A3B — /check 저장 원가 재사용 차단", () => {
     expect(src).toContain("[ORIGIN-FX-STORED-PRICE-REJECTED]");
     expect(src).toContain('reason: "SOURCE_PRICE_NOT_VERIFIED"');
     expect(src).toContain('stage: "PRICE_HISTORY_CHECK"');
-    expect(src).toContain("priceReused: false");
+    /**
+     * 🔴 R1 에서 필드가 바뀌었다 — `priceReused: false` 는 「가격을 안 썼다」로
+     *    읽히는데, 이제는 **가격을 넘기고 ORIGIN_FX 만 건너뛴다**. 그 차이를 적는다.
+     * 🟢 그리고 「시장 관측은 유지된다」를 로그에도 남긴다(숨기지 않는다).
+     */
+    expect(src).toContain("originFxSkipped: true");
+    expect(src).toContain("marketObservationsKept: true");
     /** 🔴 가격 원문·전체 URL·상품명을 싣지 않는다. */
     const open = src.indexOf("JSON.stringify({", src.indexOf("[ORIGIN-FX-STORED-PRICE-REJECTED]"));
     const close = src.indexOf("})}", open);
@@ -186,31 +202,30 @@ describe("MI-P0-05-A3B — /check 저장 원가 재사용 차단", () => {
     }
   });
 
-  it("S7 🔴🔴 **부작용을 숨기지 않는다** — 0 을 넘기면 «시장 관측 전체» 가 멈춘다", () => {
+  it("S7-R1 🟢🟢 **원가만 막고 시장 관측은 보존한다** — 플래그가 한 곳에만 걸린다", () => {
     const src = sourceWithoutComments(RUN_PRICE_CHECK);
     /**
-     * 🔴🔴 `else if (originalPriceAmount > 0 && originalCurrency)` 블록 **안** 에
-     *    세 라벨이 **전부** 들어 있다 — `ORIGIN_FX` · `KR_MARKET` · `MARKET_PROBE`.
-     *    ⟹ A3B 가 금액 0 을 넘기면 ORIGIN_FX 만 막는 것이 아니라
-     *       **그 상품의 시장 관측이 전부 생성되지 않는다**.
-     * 🔴 `KR_MARKET` 은 로케일 경로라 A3 가드를 **타지 않으므로** 정상 생성이
-     *    가능한 값인데도 같이 사라진다(실측 대상: 270,400 KRW · MARKET_PROBE 6건).
-     * 🟡 더 작은 대안(ORIGIN_FX 만 건너뛰기)은 `run-price-check` 시그니처 변경이라
-     *    **CPO 결정 사항** 이고 이번 범위에서 구현하지 않았다.
-     * 🟢 이 단언은 그 사실을 **계약으로 고정** 한다 — 나중에 분리하면 FAIL 로 뒤집힌다.
+     * 🔴🔴 **1차 구현의 부작용과 그 해소를 같이 적는다**(CPO 결정 2026-12-06).
+     *    자격 게이트 블록 안에 `ORIGIN_FX` · `KR_MARKET` · `MARKET_PROBE` 가
+     *    **전부** 있으므로, 금액 0 을 넘기면 **시장 관측이 같이 사라진다**.
+     *    🔴 CPO 가 그 손실을 **불수용** 했다 — 「독립적으로 수집 가능한 시장
+     *       관측까지 중단해서는 안 된다」.
+     * 🟢 그래서 금액·통화는 그대로 넘기고 `skipOriginFxObservation` 로
+     *    **ORIGIN_FX push 한 곳만** 막는다.
+     * 🔴 그 플래그가 **두 곳 이상**에 걸리면 같은 손실이 되돌아온다 ⟹ 호출 1회를 잠근다.
+     * 🟢 payload·persistence 축은 `mi-p0-05a3b-r1-market-preserved.test.ts` 가 본다.
      */
+    const uses = src.split("input.skipOriginFxObservation").length - 1;
+    expect(uses, "🔴 플래그가 한 곳이 아니다 — 시장 관측이 다시 죽을 수 있다").toBe(1);
+    expect(src).toContain("if (!input.skipOriginFxObservation) { if (origin.observation)");
+    /** 🟢 자격 게이트는 **손대지 않았다** — 0 으로 막는 방식이 아니다. */
+    expect(src).toContain("else if (input.originalPriceAmount > 0 && input.originalCurrency)");
+    /** 🔴 세 라벨이 여전히 같은 블록에 있다(구조는 그대로 · 플래그만 추가됐다). */
     const gate = src.indexOf("else if (input.originalPriceAmount > 0 && input.originalCurrency)");
-    expect(gate, "🔴 자격 게이트를 찾지 못했다").toBeGreaterThan(-1);
     const after = src.slice(gate);
-    const originAt = after.indexOf("sourceLabel: ORIGIN_FX_SOURCE_LABEL");
-    const krAt = after.indexOf("KR_MARKET_SOURCE_LABEL");
-    const probeAt = after.indexOf("buildAdditionalMarketObservations");
-    /** 🔴 셋이 모두 게이트 «뒤» 에 있다 = 같은 블록이 그들을 지배한다. */
-    expect(originAt, "ORIGIN_FX 생성이 게이트 뒤에 없다").toBeGreaterThan(-1);
-    expect(krAt, "KR_MARKET 생성이 게이트 뒤에 없다").toBeGreaterThan(-1);
-    expect(probeAt, "MARKET_PROBE 생성이 게이트 뒤에 없다").toBeGreaterThan(-1);
-    /** 🔴 그러므로 「ORIGIN_FX 만 막혔다」로 적을 수 없다. */
-    expect(Math.min(originAt, krAt, probeAt)).toBeGreaterThan(0);
+    expect(after.indexOf("sourceLabel: ORIGIN_FX_SOURCE_LABEL")).toBeGreaterThan(-1);
+    expect(after.indexOf("KR_MARKET_SOURCE_LABEL")).toBeGreaterThan(-1);
+    expect(after.indexOf("buildAdditionalMarketObservations")).toBeGreaterThan(-1);
   });
 
   it("S6-e 🔴 **A3 가드가 이 안전장치의 전제다** — 그것이 사라지면 전제가 깨진다", () => {
