@@ -45,6 +45,141 @@ const MAX_CANDIDATE_URL_LENGTH = 2048;
  * try/catch로 격리하고, 실패해도 원래 result에 domesticShop 필드만 에러로
  * 채워서 반환한다(전체 실패로 만들지 않는다 — PART U 원칙과 동일).
  */
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵🔵 STEP1-POOL-METRICS — 후보 «수집» 단계 집계(CPO 승인 2026-12-06)
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 **값을 새로 세지 않는다.** 네 생산자의 `UrlCandidatePoolMetrics` 는 이미
+ *    만들어져 `domesticShop` 까지 와 있다 — 여기서는 **읽어서 숫자로 접는다**.
+ * 🔴 **URL 원문을 싣지 않는다** — `dropped[]`/`notFetchedOverLimit[]` 는 **길이만** 쓴다.
+ *
+ * ── 🔴 산식은 네 단이다(CTO 가 코드 증가 지점 전수로 검증 · CPO 확정) ────────────
+ * ```
+ * S1  supplied         = extractionPassed + dropInput
+ * S2  extractionPassed = accepted + dropBoundary
+ * S3  accepted         = usable + dropFetch + overLimit
+ * S4  usable           = miEligible + DUPLICATE_CANDIDATE
+ * ```
+ * 🔴 CPO 가 처음 제시한 2단 산식은 **성립하지 않는다** — ⒜ `supplied` 가 중복을
+ *    포함하는데 입력단 `DUPLICATE` 가 거기서 빠지고 ⒝ `overLimit` 가 `dropped` 에
+ *    **들어가지 않으며** ⒞ `usable → miEligible` 사이에 후보단 중복이 **또** 있다.
+ * 🔴🔴 **어긋나면 보정하지 않는다** — `mismatch` 에 차이를 적어 **드러낸다**.
+ */
+const POOL_METRICS_SCHEMA_VERSION = 1;
+
+/** 🔴 입력단 전용 사유 — `extractCandidateUrlsFromAiAnswer` 가 내는 것만. `DUPLICATE` 는 **양쪽** 에 있다. */
+const INPUT_STAGE_REASONS = ["INVALID_URL", "UNSUPPORTED_SCHEME", "SELF_REFERENCE", "NOT_PRODUCT_PAGE"] as const;
+/** 🔴 경계단(②~④) 전용 사유 — HTTP 를 쓰기 «전» 에 걸린 것. */
+const BOUNDARY_STAGE_REASONS = ["NOT_PUBLIC_HOST", "ALREADY_CANDIDATE", "COLLECTION_NOT_AVAILABLE"] as const;
+
+/** 🔴 생산자 이름 ↔ `domesticShop` 의 계측 칸. 🟢 네 생산자 전수다. */
+const POOL_METRIC_KEYS: readonly (readonly [string, string])[] = [
+  ["WEB_SEARCH", "webSearchUrlMetrics"],
+  ["SELLER_URL", "urlCandidateMetrics"],
+  ["REVIEWED_SAME", "reviewedSameMetrics"],
+  ["DOMESTIC_LISTING", "domesticListingUrlMetrics"],
+];
+
+interface PoolMetricsShape {
+  suppliedUrls?: unknown;
+  acceptedUrls?: unknown;
+  usableProductUrls?: unknown;
+  miEligibleCandidates?: unknown;
+  fetchCalls?: unknown;
+  notFetchedOverLimit?: unknown;
+  dropped?: unknown;
+  dropInputTotal?: unknown;
+}
+
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
+const len = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
+
+function candidatePoolStats(shop: Record<string, unknown>): Record<string, unknown> | null {
+  const byProducer: Record<string, unknown> = {};
+  const dropReasons: Record<string, number> = {};
+  const mismatch: Record<string, number> = {};
+  let present = 0;
+
+  for (const [producer, key] of POOL_METRIC_KEYS) {
+    const m = shop[key] as PoolMetricsShape | null | undefined;
+    /** 🔴 `null` = 그 생산자 경로가 **돌지 않았다**. 「0」으로 적지 않는다. */
+    if (!m || typeof m !== "object") continue;
+    present += 1;
+
+    const supplied = num(m.suppliedUrls);
+    const accepted = num(m.acceptedUrls);
+    const usable = num(m.usableProductUrls);
+    const miEligible = num(m.miEligibleCandidates);
+    const overLimit = len(m.notFetchedOverLimit);
+    const dropInput = num(m.dropInputTotal);
+    const droppedTotal = len(m.dropped);
+
+    /** 🟢 사유별 건수 — **URL 은 버리고 reason 만** 센다. */
+    const rows = Array.isArray(m.dropped) ? (m.dropped as { reason?: unknown }[]) : [];
+    const own: Record<string, number> = {};
+    for (const r of rows) {
+      const reason = typeof r?.reason === "string" ? r.reason : "UNKNOWN_REASON";
+      own[reason] = (own[reason] ?? 0) + 1;
+    }
+
+    /**
+     * 🔵 `DUPLICATE` 를 **저장 키에서만** 가른다(CPO 승인) —
+     *    입력단 총계에서 다른 입력단 사유를 빼면 입력단 중복이 남는다.
+     * 🔴 운영 코드의 `reason: "DUPLICATE"` 값은 **바꾸지 않았다**.
+     * 🔴 음수면 **보정하지 않고** `mismatch` 에 적는다.
+     */
+    const inputOther = INPUT_STAGE_REASONS.reduce((a, k) => a + (own[k] ?? 0), 0);
+    const dupInput = dropInput - inputOther;
+    const dupTotal = own.DUPLICATE ?? 0;
+    const dupCandidate = dupTotal - Math.max(dupInput, 0);
+    if (dupInput < 0) mismatch[`${producer}.DUPLICATE_INPUT_NEGATIVE`] = dupInput;
+    if (dupCandidate < 0) mismatch[`${producer}.DUPLICATE_CANDIDATE_NEGATIVE`] = dupCandidate;
+
+    for (const [reason, n] of Object.entries(own)) {
+      if (reason === "DUPLICATE") continue;
+      dropReasons[reason] = (dropReasons[reason] ?? 0) + n;
+    }
+    dropReasons.DUPLICATE_INPUT = (dropReasons.DUPLICATE_INPUT ?? 0) + Math.max(dupInput, 0);
+    dropReasons.DUPLICATE_CANDIDATE = (dropReasons.DUPLICATE_CANDIDATE ?? 0) + Math.max(dupCandidate, 0);
+
+    /** 🔴 S1~S4 검증 — 어긋난 차이를 **숨기지 않는다**. */
+    const dropBoundary = BOUNDARY_STAGE_REASONS.reduce((a, k) => a + (own[k] ?? 0), 0);
+    const dropFetch = droppedTotal - dropInput - dropBoundary - dupCandidate;
+    const s1 = supplied - (supplied - dropInput) - dropInput;
+    const s2 = supplied - dropInput - accepted - dropBoundary;
+    const s3 = accepted - usable - dropFetch - overLimit;
+    const s4 = usable - miEligible - dupCandidate;
+    if (s1 !== 0) mismatch[`${producer}.S1`] = s1;
+    if (s2 !== 0) mismatch[`${producer}.S2`] = s2;
+    if (s3 !== 0) mismatch[`${producer}.S3`] = s3;
+    if (s4 !== 0) mismatch[`${producer}.S4`] = s4;
+
+    byProducer[producer] = {
+      supplied,
+      accepted,
+      usable,
+      miEligible,
+      fetchCalls: num(m.fetchCalls),
+      overLimit,
+      dropInput,
+      droppedTotal,
+      /** 🟢 「이미 다른 생산자가 확보한 후보」 — 🔴 **실제 손실이 아니다**(CPO §4-4 ②). */
+      alreadyCandidate: own.ALREADY_CANDIDATE ?? 0,
+    };
+  }
+
+  /** 🔴 네 생산자 모두 null 이면 **칸을 만들지 않는다** — 「0」과 「안 돌았다」를 가른다. */
+  if (present === 0) return null;
+  return {
+    v: POOL_METRICS_SCHEMA_VERSION,
+    byProducer,
+    dropReasons,
+    ...(Object.keys(mismatch).length > 0 ? { mismatch } : {}),
+  };
+}
+
 export async function POST(request: Request) {
   // BETA-SECURITY-2 §11/§12 — 크롤러와 외부 API를 돌리는 경로다. 인증과
   // 소유권 검사가 없으면 남의 스냅샷으로 비용을 발생시킬 수 있다.
@@ -489,6 +624,32 @@ export async function POST(request: Request) {
       producerMarkets: Object.fromEntries(
         PRODUCERS.map(([p, arr]) => [p, producerMarketCut(arr)]),
       ),
+      /**
+       * ════════════════════════════════════════════════════════════════════════
+       * 🔵🔵🔵 STEP1-POOL-METRICS — **후보 «수집» 단계표를 영속화한다**(CPO 승인 2026-12-06)
+       * ════════════════════════════════════════════════════════════════════════
+       *
+       * 🔴🔴 **왜 필요한가**(실측) — AI Search 성공 실행 37건이 organic **205** 를 냈는데
+       *    `WEB_SEARCH` 후보 등록은 **65** 였다. 단순 차이 **140**. 그런데 그 140 이
+       *    ⒜ 이미 다른 생산자가 확보한 중복(`ALREADY_CANDIDATE`)인지 ⒝ 상품 페이지가
+       *    아니어서 올바르게 걸린 것(`NOT_PRODUCT_PAGE`)인지 ⒞ 진짜 손실인지
+       *    **사후에 알 방법이 없었다** — 단계별 수치가 메모리에만 있고 DB 에 없었다.
+       *
+       * 🔴🔴 **`weakDropped` 와 섞지 않는다.** 그 칸은 **MI 판정 «뒤»** 의 DROPPED 이고
+       *    이 블록은 **판정 «전» 수집** 이다. 합산하면 「후보 손실」이 두 배로 보인다.
+       *
+       * ── 🔴 저장하지 않는 것 ──────────────────────────────────────────────────
+       * ```
+       * ❌ URL 원문 — `dropped[]`·`notFetchedOverLimit[]` 의 문자열을 **싣지 않는다**
+       *    (CPO §4-3 · DB 용량과 개인정보 통제) ⟹ **건수만** 센다
+       * ❌ 새 테이블 · 새 DB 호출 — 이 `saveSnapshotSearchRun` **한 번** 안에 들어간다
+       * ❌ 추가 HTTP — 값은 전부 **이미 계산돼 있던** 것이다
+       * ```
+       *
+       * 🔴 과거 호환 — 이 칸이 없는 `searchRun` 은 그대로 유효하다(읽는 쪽이 옵셔널로 본다).
+       *    그래서 **스키마 버전 `v`** 를 같이 적는다 — 「계측이 없었다」와 「0 이었다」를 가른다.
+       */
+      candidatePool: candidatePoolStats(shop),
     });
   } catch {
     /** 🔴 관측 저장 실패가 분석을 죽이지 않는다. */

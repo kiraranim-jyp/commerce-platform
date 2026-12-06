@@ -155,6 +155,25 @@ export interface UrlCandidatePoolMetrics {
   notFetchedOverLimit: string[];
   /** 🔴 제외된 것 전부 + 이유. 조용히 버리지 않는다. */
   dropped: UrlCandidateDrop[];
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵 STEP1-POOL-METRICS — **입력단에서 떨어진 수**(CPO 승인 2026-12-06)
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴 **왜 칸이 하나 더 필요한가.** `dropped[]` 는 입력단(`extraction.dropped`)과
+   *    후보단(fetch·추출·중복)을 **한 배열에 섞어** 담는다. 사유 이름으로 단계가
+   *    갈리지만 **`DUPLICATE` 만 양쪽에 있다** — 입력 응답 안의 중복과 fetch 뒤
+   *    사실 기준 중복이 **같은 이름** 이다.
+   *    ⟹ 그 둘을 사후에 가를 수 없어서 「중복 제거의 정상 동작」과 「후보 손실」이
+   *       섞인다(CPO §4-4 ③ 이 금지한 그 상태다).
+   *
+   * 🟢 그래서 **입력단 총계만** 따로 센다. 그러면 저장 쪽에서
+   *    `DUPLICATE_INPUT = dropInputTotal − (INVALID_URL + UNSUPPORTED_SCHEME +
+   *     SELF_REFERENCE + NOT_PRODUCT_PAGE)` 로 역산이 성립한다.
+   * 🔴 역산이 음수거나 합계가 어긋나면 **보정하지 않는다** — `mismatch` 에 적는다.
+   * 🔴 이 칸은 **관측 전용** 이다 — 후보 필터·판정·`reason` 값에 영향이 **0** 이다.
+   */
+  dropInputTotal: number;
   /** 🟢 외부 AI/검색 provider 호출 수. **구조상 언제나 0** 이다. */
   providerCalls: 0;
 }
@@ -228,6 +247,8 @@ export async function collectUrlCandidatePool(input: UrlCandidatePoolInput): Pro
     fetchCalls: 0,
     notFetchedOverLimit: [],
     dropped: [],
+    /** 🔵 STEP1-POOL-METRICS — 입력단 집계는 아래 ①에서 한 번만 더한다. */
+    dropInputTotal: 0,
     providerCalls: 0,
   };
   if (input.urls.length === 0) return { searchResults: [], metrics };
@@ -236,6 +257,14 @@ export async function collectUrlCandidatePool(input: UrlCandidatePoolInput): Pro
    *    🔴 `\n` 으로 이어 넘긴다: 그 함수는 **텍스트에서 URL 만** 본다(파일 머리 주석). */
   const extraction = extractCandidateUrlsFromAiAnswer(input.urls.join("\n"), input.originUrl);
   metrics.dropped.push(...extraction.dropped.map((d) => ({ url: d.url, reason: d.reason as UrlCandidateDropReason })));
+  /**
+   * 🔵 STEP1-POOL-METRICS — **입력단 총계는 여기서만** 더한다.
+   * 🔴 `dropped[]` 에 push 하는 줄 «바로 옆» 이어야 한다 — 떨어뜨려 두면 다음 사람이
+   *    입력단 사유를 추가하면서 이 줄을 빠뜨린다(그러면 역산이 조용히 틀린다).
+   * 🔴 `dropped.length` 가 아니라 `extraction.dropped.length` 다 — 그 배열에는
+   *    이 아래 ②~④ 단계의 사유가 **아직 들어오지 않았다**.
+   */
+  metrics.dropInputTotal = extraction.dropped.length;
 
   /* ② 🔴 보안 경계 + 중복 — **HTTP 를 쓰기 전에** 거른다. */
   const eligible: string[] = [];
