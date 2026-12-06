@@ -96,7 +96,7 @@ interface PoolMetricsShape {
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : 0);
 const len = (v: unknown): number => (Array.isArray(v) ? v.length : 0);
 
-function candidatePoolStats(shop: Record<string, unknown>): Record<string, unknown> | null {
+export function candidatePoolStats(shop: Record<string, unknown>): Record<string, unknown> | null {
   const byProducer: Record<string, unknown> = {};
   const dropReasons: Record<string, number> = {};
   const mismatch: Record<string, number> = {};
