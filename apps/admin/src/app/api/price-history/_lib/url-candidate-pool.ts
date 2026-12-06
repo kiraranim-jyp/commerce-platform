@@ -178,6 +178,32 @@ export interface UrlCandidatePoolMetrics {
   providerCalls: 0;
 }
 
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 STEP1-POOL-METRICS — **단계별 사유 집합은 «이 파일» 이 소유한다**
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴🔴 **왜 여기인가.** 1차 구현은 이 두 배열을 `check/route.ts` 에 뒀고
+ *    `case-01-input-observation` A-2(「라우트가 후보 URL 을 세지도 **분류하지도** 않는다 —
+ *    입력 경계는 pool 이 소유한다」)가 **FAIL** 했다. 🟢 그 가드가 맞다 —
+ *    라우트에 `PRODUCT_PAGE` 같은 입력 경계 어휘가 생기면 **소유자가 둘** 이 되고
+ *    한쪽만 고쳐진다. 🟢 그래서 **가드를 풀지 않고 상수를 이 파일로 옮겼다.**
+ * 🔴 집계(저장)는 여전히 라우트가 한다 — 옮긴 것은 **어휘** 뿐이다.
+ */
+/** 🔴 입력단 전용 사유 — `extractCandidateUrlsFromAiAnswer` 가 내는 것만. `DUPLICATE` 는 **양쪽** 에 있다. */
+export const INPUT_STAGE_DROP_REASONS = [
+  "INVALID_URL",
+  "UNSUPPORTED_SCHEME",
+  "SELF_REFERENCE",
+  "NOT_PRODUCT_PAGE",
+] as const;
+/** 🔴 경계단(②~④) 전용 사유 — HTTP 를 쓰기 «전» 에 걸린 것. */
+export const BOUNDARY_STAGE_DROP_REASONS = [
+  "NOT_PUBLIC_HOST",
+  "ALREADY_CANDIDATE",
+  "COLLECTION_NOT_AVAILABLE",
+] as const;
+
 export interface UrlCandidatePoolResult {
   /** 🟢 `searchResults` 에 그대로 append 할 수 있는 모양. 비면 호출부는 아무것도 안 한다. */
   searchResults: ComparisonSearchResult[];

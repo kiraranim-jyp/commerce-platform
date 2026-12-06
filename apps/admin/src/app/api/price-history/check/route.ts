@@ -6,6 +6,7 @@ import { backfillCanonicalProduct, buildProductIdentityDna } from "@commerce/sha
  *    `extractShopifyHandle` 이 null 이면 HTTP 0 으로 `NOT_APPLICABLE` 을 준다.
  */
 import { verifySourcePriceDirect } from "@commerce/crawler";
+import { BOUNDARY_STAGE_DROP_REASONS, INPUT_STAGE_DROP_REASONS } from "../_lib/url-candidate-pool";
 import { computeMarketAlert, type AlertCategory } from "@commerce/pricing";
 import { resolveMarketCategoryScopes } from "../../domestic-price-sources/_lib/category-scope";
 import { getSnapshot, saveSnapshotSearchRun } from "../../snapshots/_lib/snapshot";
@@ -69,10 +70,13 @@ const MAX_CANDIDATE_URL_LENGTH = 2048;
  */
 const POOL_METRICS_SCHEMA_VERSION = 1;
 
-/** 🔴 입력단 전용 사유 — `extractCandidateUrlsFromAiAnswer` 가 내는 것만. `DUPLICATE` 는 **양쪽** 에 있다. */
-const INPUT_STAGE_REASONS = ["INVALID_URL", "UNSUPPORTED_SCHEME", "SELF_REFERENCE", "NOT_PRODUCT_PAGE"] as const;
-/** 🔴 경계단(②~④) 전용 사유 — HTTP 를 쓰기 «전» 에 걸린 것. */
-const BOUNDARY_STAGE_REASONS = ["NOT_PUBLIC_HOST", "ALREADY_CANDIDATE", "COLLECTION_NOT_AVAILABLE"] as const;
+/**
+ * 🔴🔴 **단계별 사유 집합을 이 파일에 적지 않는다.** `case-01-input-observation` A-2 가
+ *    「라우트는 후보 URL 을 세지도 **분류하지도** 않는다 — 입력 경계는 pool 이 소유한다」를
+ *    잠근다. 🟢 그래서 어휘는 `url-candidate-pool` 에서 **가져온다**(집계만 여기서 한다).
+ * 🔴 1차 구현이 그 배열을 여기 두었다가 그 계약이 **FAIL** 했다 — 가드가 맞았고,
+ *    가드를 풀지 않고 **상수를 소유 파일로 옮겼다**.
+ */
 
 /** 🔴 생산자 이름 ↔ `domesticShop` 의 계측 칸. 🟢 네 생산자 전수다. */
 const POOL_METRIC_KEYS: readonly (readonly [string, string])[] = [
@@ -130,7 +134,7 @@ export function candidatePoolStats(shop: Record<string, unknown>): Record<string
      * 🔴 운영 코드의 `reason: "DUPLICATE"` 값은 **바꾸지 않았다**.
      * 🔴 음수면 **보정하지 않고** `mismatch` 에 적는다.
      */
-    const inputOther = INPUT_STAGE_REASONS.reduce((a, k) => a + (own[k] ?? 0), 0);
+    const inputOther = INPUT_STAGE_DROP_REASONS.reduce((a, k) => a + (own[k] ?? 0), 0);
     const dupInput = dropInput - inputOther;
     const dupTotal = own.DUPLICATE ?? 0;
     const dupCandidate = dupTotal - Math.max(dupInput, 0);
@@ -145,7 +149,7 @@ export function candidatePoolStats(shop: Record<string, unknown>): Record<string
     dropReasons.DUPLICATE_CANDIDATE = (dropReasons.DUPLICATE_CANDIDATE ?? 0) + Math.max(dupCandidate, 0);
 
     /** 🔴 S1~S4 검증 — 어긋난 차이를 **숨기지 않는다**. */
-    const dropBoundary = BOUNDARY_STAGE_REASONS.reduce((a, k) => a + (own[k] ?? 0), 0);
+    const dropBoundary = BOUNDARY_STAGE_DROP_REASONS.reduce((a, k) => a + (own[k] ?? 0), 0);
     const dropFetch = droppedTotal - dropInput - dropBoundary - dupCandidate;
     const s1 = supplied - (supplied - dropInput) - dropInput;
     const s2 = supplied - dropInput - accepted - dropBoundary;
@@ -632,7 +636,7 @@ export async function POST(request: Request) {
        * 🔴🔴 **왜 필요한가**(실측) — AI Search 성공 실행 37건이 organic **205** 를 냈는데
        *    `WEB_SEARCH` 후보 등록은 **65** 였다. 단순 차이 **140**. 그런데 그 140 이
        *    ⒜ 이미 다른 생산자가 확보한 중복(`ALREADY_CANDIDATE`)인지 ⒝ 상품 페이지가
-       *    아니어서 올바르게 걸린 것(`NOT_PRODUCT_PAGE`)인지 ⒞ 진짜 손실인지
+       *    아니어서 올바르게 걸린 것(상품 페이지 아님)인지 ⒞ 진짜 손실인지
        *    **사후에 알 방법이 없었다** — 단계별 수치가 메모리에만 있고 DB 에 없었다.
        *
        * 🔴🔴 **`weakDropped` 와 섞지 않는다.** 그 칸은 **MI 판정 «뒤»** 의 DROPPED 이고
