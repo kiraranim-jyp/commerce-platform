@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { backfillCanonicalProduct, buildProductIdentityDna } from "@commerce/shared";
+/**
+ * 🔴 MI-P0-05-A3B — **원본가 재확인 owner 는 이미 있다.** 새로 만들지 않는다.
+ *    `extractShopifyHandle` 이 null 이면 HTTP 0 으로 `NOT_APPLICABLE` 을 준다.
+ */
+import { verifySourcePriceDirect } from "@commerce/crawler";
 import { computeMarketAlert, type AlertCategory } from "@commerce/pricing";
 import { resolveMarketCategoryScopes } from "../../domestic-price-sources/_lib/category-scope";
 import { getSnapshot, saveSnapshotSearchRun } from "../../snapshots/_lib/snapshot";
@@ -205,11 +210,77 @@ export async function POST(request: Request) {
     /* 🔴 자격 조회 실패는 «감점» 이 아니다 — 자동 tier 그대로 간다. */
   }
 
+  /**
+   * ════════════════════════════════════════════════════════════════════════════
+   * 🔴🔴🔴 MI-P0-05-A3B(CPO 승인, 2026-12-06) — **저장된 원가를 그대로 재사용하지 않는다.**
+   * ════════════════════════════════════════════════════════════════════════════
+   *
+   * A3 는 **새 추출** 에서 통화 불일치 응답의 가격을 거부한다. 그런데 이 라우트는
+   * 추출을 다시 하지 않고 **DB 에 저장된 `canonicalProduct.price`** 를 그대로
+   * `runPriceCheck` 에 넘긴다 — 그래서 **이미 오염된 값이 매번 다시 원가가 된다**.
+   *
+   * 실측(snapshot `680131b2` · 2026-11-10): 저장값이 `270400 EUR` 였고
+   * `run-price-check` 의 폴백이 그것을 `ORIGIN_FX` 로 만들어 원가가
+   * **407,617,184원**(환율 1507.46)이 됐다. 같은 스냅샷의 `en-de` 관측은 **EUR 135** 다.
+   * 🔴 그 값의 통화는 **EUR 로 저장돼 있어** A3 의 불일치 검사를 **통과한다** ⟹
+   *    A3 를 배포해도 이 라우트가 그것을 **영구히 재생산** 한다.
+   *
+   * ── 그래서 무엇을 하는가 ──────────────────────────────────────────────────
+   * 🟢 **새 규칙을 만들지 않는다.** 원본가 재확인 owner 는 이미 있다 —
+   *    `verifySourcePriceDirect`(comparison-search/index.ts). 그 함수는 로케일을
+   *    벗긴 URL 로 조회하므로 **A3 가드를 통과** 하고, 가격이 없으면
+   *    `PRICE_UNAVAILABLE` 을 돌려준다. 그 결과만 읽는다.
+   * 🔴 임계값·자릿수 판정·통화 추론을 **추가하지 않는다.**
+   *
+   * ── 확인되지 않으면 저장값을 쓰지 않는다 ──────────────────────────────────
+   * 🔴 **폴백하지 않는다.** `PRICE_UNAVAILABLE` 이면 금액 0 · 통화 빈 문자열로 넘겨
+   *    `run-price-check` 의 기존 자격 게이트(`originalPriceAmount > 0 && originalCurrency`)가
+   *    **ORIGIN_FX 를 만들지 않게** 한다 ⟹ 원가는 **UNKNOWN** 이 된다.
+   *    🟢 그것이 CPO 원칙이다 — 「원본가격을 못 얻으면 UNKNOWN 이 맞다」.
+   *
+   * ── 비-Shopify 는 한 글자도 바뀌지 않는다 ─────────────────────────────────
+   * 🟢 `verifySourcePriceDirect` 는 `extractShopifyHandle` 이 null 이면 **HTTP 0** 으로
+   *    `NOT_APPLICABLE` 을 돌려준다 ⟹ 그때는 저장값을 **그대로** 쓴다(기존 동작).
+   * 🔴 DB 전수 192건의 비-Shopify 폴백(smallable 124 · tennis-warehouse 27 등)은
+   *    **그 경로를 타므로 영향이 없다.**
+   */
+  const storedPrice = { amount: product.price.value.amount, currency: product.price.value.currency };
+  const originVerification = await verifySourcePriceDirect(product.sourceUrl).catch(() => ({
+    status: "PRICE_UNAVAILABLE" as const,
+    price: null,
+    regularPrice: null,
+  }));
+  /** 🟢 셋으로만 갈린다 — 확인됨 / 확인 실패 / 이 사이트에 해당 없음. */
+  const originPriceInput =
+    originVerification.status === "VERIFIED_CURRENT" && originVerification.price
+      ? { amount: originVerification.price.amount, currency: originVerification.price.currency }
+      : originVerification.status === "NOT_APPLICABLE"
+        ? storedPrice
+        : { amount: 0, currency: "" };
+  if (originVerification.status === "PRICE_UNAVAILABLE") {
+    /** 🔵 거부 사유와 빈도만 남긴다 — 🔴 가격 원문·전체 URL·상품명은 적지 않는다. */
+    let host = "(unparsed)";
+    try {
+      host = new URL(product.sourceUrl).hostname;
+    } catch {
+      /* 🔴 못 파싱해도 사유는 남긴다. */
+    }
+    console.warn(
+      `[ORIGIN-FX-STORED-PRICE-REJECTED] ${JSON.stringify({
+        host,
+        storedCurrency: storedPrice.currency,
+        reason: "SOURCE_PRICE_NOT_VERIFIED",
+        stage: "PRICE_HISTORY_CHECK",
+        priceReused: false,
+      })}`,
+    );
+  }
+
   const result = await runPriceCheck({
     snapshotId,
     sourceUrl: product.sourceUrl,
-    originalPriceAmount: product.price.value.amount,
-    originalCurrency: product.price.value.currency,
+    originalPriceAmount: originPriceInput.amount,
+    originalCurrency: originPriceInput.currency,
   });
 
   let domesticShop;
