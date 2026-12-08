@@ -57,12 +57,17 @@ export interface ExtractedProductData {
    * INVALID는 가격 텍스트/값은 찾았지만 숫자로 해석 불가하거나 0 이하인
    * 경우다(예: "가격 확인 필요" 같은 텍스트, 또는 price:"0") — 화면이 "원본
    * 가격을 확인할 수 없습니다" 경고를 보여줄 때 이 구분으로 근거를 남긴다.
-   * price가 정의돼 있으면 항상 VALID다. */
+   * price가 정의돼 있으면 항상 VALID다.
+   * 🔴 D12 — 다섯 번째 상태 `REJECTED_CURRENCY` 는 **이 파일의 추출기가 내지
+   *    않는다.** 통화 적격성은 원본 URL 을 아는 `universal-extractor` 가 판정한다. */
   priceValidity?: PriceValidity;
   /** priceValidity가 INVALID일 때만 채운다 — 파싱에 실패한 원본 텍스트
    * 그대로(지어내지 않는다, UI가 "이 텍스트를 찾았지만 인식하지 못했습니다"로
    * 보여줄 수 있게). */
   priceRawText?: string;
+  /** 🔴 D12 — `priceValidity === "REJECTED_CURRENCY"` 일 때만 채운다. 통화 정책이
+   *  거부한 금액·통화를 **관찰로만** 보존한다(가격·원가·판정에 쓰지 않는다). */
+  rejectedPrice?: { amount: number; currency: string };
   sku?: string;
   description?: string;
   /** @deprecated optionGroups[].name으로 대체됐다 — Shopify처럼 값 목록/Variant까지

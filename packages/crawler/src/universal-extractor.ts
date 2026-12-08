@@ -355,6 +355,25 @@ export async function universalExtract(
         console.warn(
           `[universal-extractor] 원본 국가 통화가 아니라 가격만 버린다: ${url} (받은 통화=${got}${expectedCurrency ? `, 기대=${expectedCurrency}` : ""}${usedDirectFallback ? ", HTTP 폴백" : ""})`,
         );
+        /**
+         * 🔴🔴 **D12(CPO 확정 2026-12-09) — 「버렸다」를 「없었다」로 적지 않는다.**
+         *
+         * 여태 이 줄은 `price` 만 비웠고 `priceValidity` 를 세우지 않았다. 그러면
+         * `canonical-product.ts` 의 폴백(`priceValidity ?? (price ? "VALID" : "MISSING")`)
+         * 이 그것을 **`"MISSING"`(가격 데이터 자체가 없다)** 으로 적는다 — 진실은
+         * 「값이 있었고 숫자로도 읽혔지만 **우리가** 통화 때문에 채택하지 않았다」다.
+         * 🔴 표준 §0.3 의 ③「누락 ↔ 불일치 구분」·④「원본 보존」이 그 자리에서 깨졌다.
+         *
+         * 🔴 `price` 는 **계속 비운다** — 거부한 통화의 금액을 정상 가격이나 원가로
+         *    쓰지 않는다(규칙 3). 그래서 기존 소비처 전수(`=== "VALID"` 비교 18곳)의
+         *    판정이 **한 글자도 바뀌지 않는다**(규칙 4).
+         * 🔴 `priceRawText` 는 쓰지 않는다 — 그 칸의 화면 문구는 「숫자로 인식하지
+         *    못했습니다」이고 여기서는 **인식에 성공했다.** 거짓이 된다.
+         * 🔴 원본 «텍스트» 는 이 시점에 남아 있지 않다(이미 파싱된 금액·통화만 쥐고
+         *    있다). 지어내지 않고, 읽은 값을 그대로 `rejectedPrice` 에 보존한다.
+         */
+        productData.priceValidity = "REJECTED_CURRENCY";
+        productData.rejectedPrice = { amount: productData.price.amount, currency: got };
         productData.price = undefined;
       }
     }

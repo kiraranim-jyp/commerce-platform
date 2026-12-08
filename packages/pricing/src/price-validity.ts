@@ -5,7 +5,31 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   kr: "SEK",
 };
 
-export type PriceValidity = "VALID" | "MISSING" | "INVALID" | "UNRESOLVED";
+/**
+ * 원본 가격을 「얼마나 믿을 수 있는가」로 가른다. 🔴 **다섯 상태의 의미를
+ * 재정의하지 않는다**(CPO 확정 2026-12-09):
+ * ```
+ * VALID              가격과 통화가 정책상 유효
+ * MISSING            가격 데이터 자체가 없다
+ * INVALID            데이터는 있으나 **숫자 파싱 실패**(원문은 rawText 로 보존)
+ * UNRESOLVED         숫자·통화는 정상인데 **환율** 을 확보하지 못했다
+ * REJECTED_CURRENCY  숫자는 읽었으나 **허용 통화 정책** 에 의해 채택을 거부했다
+ * ```
+ *
+ * 🔴🔴 **D12 — `REJECTED_CURRENCY` 를 `MISSING` 으로 바꾸지 않는다.**
+ * 그 전까지 `universal-extractor` 가 「원본 국가 통화가 아니다」로 가격을 버리면
+ * `canonical-product` 폴백이 그것을 `MISSING`(= 값 자체가 없다)으로 적었다 —
+ * 진실은 「값이 있었고 숫자로도 읽혔지만 **우리가** 통화 때문에 채택하지 않았다」다.
+ * 표준 §0.3 의 ③「누락 ↔ 불일치 구분」과 ④「원본 보존」이 그 자리에서 깨졌다.
+ *
+ * 🔴 거부한 통화의 금액을 **정상 가격이나 원가로 쓰지 않는다.** 그래서 생산자는
+ *    `price` 를 비운 채로 두고 거부된 값은 별도 칸(`rejectedPrice`)에 **관찰로만**
+ *    남긴다 — 기존 소비처는 전부 `=== "VALID"` 로 판정하므로 동작이 변하지 않는다.
+ * 🔴 이 함수(`resolveSourcePrice`)는 이 상태를 **내지 않는다.** 통화 적격성 판정은
+ *    원본 URL 을 아는 호출부(`source-currency-policy`)의 일이고, 「이 사이트는
+ *    봐줘도 된다」는 예외를 이 함수 안에 만들지 않는다는 기존 원칙 그대로다.
+ */
+export type PriceValidity = "VALID" | "MISSING" | "INVALID" | "UNRESOLVED" | "REJECTED_CURRENCY";
 
 export interface ResolvedSourcePrice {
   validity: PriceValidity;
