@@ -68,9 +68,11 @@ export function computePriceBreakdown(
   const rate = originalAmount === 0 ? 0 : converted.amountKrw / originalAmount;
   const costKrw = converted.amountKrw;
   const landedCostKrw = costKrw + shippingKrw;
-  const retainedRatio = 1 - (feePercent + marginPercent) / 100;
-  const suggestedPriceKrw =
-    retainedRatio > 0 ? roundToUnit(landedCostKrw / retainedRatio, roundingUnit) : roundToUnit(landedCostKrw, roundingUnit);
+  /**
+   * 🔵 D5(2026-12-08) — **인라인 사본을 지웠다.** 이 역산식의 owner 는
+   *    `priceForNetMargin` 하나다. 🔴 식이 글자 그대로 같아서 **금액 변화 0** 이다.
+   */
+  const suggestedPriceKrw = priceForNetMargin(landedCostKrw, marginPercent, feePercent, roundingUnit);
 
   return {
     originalAmount,
@@ -260,4 +262,43 @@ export const DEFAULT_PRICE_ROUNDING_UNIT = 10;
 export function roundToUnit(amountKrw: number, unit: number): number {
   if (unit <= 0) return Math.round(amountKrw);
   return Math.round(amountKrw / unit) * unit;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵🔵 **D5 — 수수료 포함 역산식의 «유일한» owner** (CPO 확정 2026-12-08)
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 목표 마진은 **수수료 차감 후 순마진** 기준으로 통일한다(CPO 정책):
+ * ```
+ *          C            C = 착지원가 · f = 수수료율(%) · m = 목표 «순» 마진율(%)
+ *  P = ───────────
+ *       1 − f − m      ⟹ P − C − P·f = P·m  ⟹  netMargin(P) == m 이 «정확히» 성립
+ * ```
+ * 🔴🔴 **고친 결함** — 역산식이 둘이었다. `suggestedPriceKrw` 는 수수료를
+ *    포함했고(`landed/(1−f−m)`) `targetPrice` 는 포함하지 않았다(`landed/(1−m)`).
+ *    운영 기본값(fee 10 · margin 20 · 원가 150,000)에서 **214,286 ↔ 187,500 ·
+ *    차 ₩26,786** 이고, 그래서 시장가가 187,500 이면 CASE A 가 되어 **「목표 마진
+ *    20% 달성」이라고 말하면서 실제 순마진은 10%** 였다. 🔴 그 구조를 허용하지 않는다.
+ *
+ * 🟢 **하위호환** — `feePercent = 0` 이면 이 식은 수수료 미포함 역산과 **완전히
+ *    동일** 하다. 수수료를 주지 않는 호출부의 금액은 한 원도 바뀌지 않는다.
+ * 🔴 `roundingUnit` 은 **호출부가 정한다**(기본 1 · `roundToUnit(x, 1)` 는
+ *    `Math.round(x)` 와 동치다). 라운딩 «단위» 를 통일하지 않는다 — 통일하면
+ *    금액이 또 바뀌고 그것은 D5 의 범위가 아니다.
+ * 🔴 `f + m >= 100` 이면 역산이 성립하지 않는다 ⟹ 원가를 돌려준다(기존 두 식이
+ *    **둘 다** 그렇게 했다 · 동작 보존).
+ * 🔴 **gross 마진은 이 함수의 축이 아니다** — 매출총이익률은 `marginPercentAt`
+ *    (price-recommendation.ts)가 따로 소유한다. 둘을 같은 값으로 취급하지 않는다.
+ */
+export function priceForNetMargin(
+  costKrw: number,
+  netMarginPercent: number,
+  feePercent: number,
+  roundingUnit = 1,
+): number {
+  const retainedRatio = 1 - (feePercent + netMarginPercent) / 100;
+  return retainedRatio > 0
+    ? roundToUnit(costKrw / retainedRatio, roundingUnit)
+    : roundToUnit(costKrw, roundingUnit);
 }
