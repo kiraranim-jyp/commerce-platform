@@ -1,5 +1,8 @@
 # D1 · D2 ORIGIN_FX 오염 — 복구 SQL · 공통 코드 결함 · 검증 절차
 
+> 🔵 **상위 보고 자료 = `docs/CTO-REPORT-COST-ELIGIBILITY-RELEASE.md`.** 이 문서는 그 부록(DB 복구 절차 · 검증 16항)이다.
+
+
 작성 2026-12-08 (CTO) · 🔴 **DB 쓰기는 미승인이다.** 이 문서와 SQL 은 «작성·검토» 까지다.
 
 | 파일 | 역할 |

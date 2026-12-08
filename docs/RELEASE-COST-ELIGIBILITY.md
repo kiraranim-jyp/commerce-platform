@@ -1,5 +1,8 @@
 # 릴리스 준비 — D5 · D6 · 공통 원가 판정 수정
 
+> 🔵 **상위 보고 자료 = `docs/CTO-REPORT-COST-ELIGIBILITY-RELEASE.md`.** 이 문서는 그 부록(릴리스 범위)이다.
+
+
 작성 2026-12-08 (CTO) · 🔴 **배포하지 않았다.** 이 문서는 릴리스 «준비» 다.
 🔴 Production 반영은 CEO 가 실행한다. CTO 는 `main` 에 밀지 않는다(main push = Production 배포).
 
