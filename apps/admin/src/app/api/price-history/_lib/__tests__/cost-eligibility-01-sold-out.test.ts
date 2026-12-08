@@ -40,7 +40,7 @@ const row = (soldOut: boolean | null, priceKrw: number, sourceLabel = "ORIGIN_FX
   sourceLabel,
 });
 
-describe("D7-A 술어 — 품절 관측은 원가가 아니다", () => {
+describe("COST-ELIG-A 술어 — 품절 관측은 원가가 아니다", () => {
   it("A-1 🔴 head 가 품절이면 null 이다", () => {
     expect(selectCostEligibleOriginObservation([row(true, 270_400)])).toBeNull();
   });
@@ -72,7 +72,7 @@ describe("D7-A 술어 — 품절 관측은 원가가 아니다", () => {
   });
 });
 
-describe("D7-B 배선 — 세 칸과 대시보드가 «같은 술어» 를 쓴다", () => {
+describe("COST-ELIG-B 배선 — 세 칸과 대시보드가 «같은 술어» 를 쓴다", () => {
   it("B-1 🔴 market-intelligence 의 원가 칸 셋이 costEligibleOrigin 을 읽는다", () => {
     expect(MI).toContain("const costEligibleOrigin = selectCostEligibleOriginObservation(originHistory)");
     expect(MI).toContain("const costPriceKrw = costEligibleOrigin?.priceKrw ?? null");
@@ -109,7 +109,7 @@ describe("D7-B 배선 — 세 칸과 대시보드가 «같은 술어» 를 쓴�
   });
 });
 
-describe("D7-C 모순 금지 — costSource 와 costPriceKrw 가 같은 관측에서 온다", () => {
+describe("COST-ELIG-C 모순 금지 — costSource 와 costPriceKrw 가 같은 관측에서 온다", () => {
   /** 운영 :794-825 의 구성을 그 술어로 재현한다(술어는 운영 함수를 «직접» 부른다). */
   const resolve = (history: Row[], canonical: { amount: number; currency: string; validity: string }) => {
     const eligible = selectCostEligibleOriginObservation(history);
@@ -157,7 +157,7 @@ describe("D7-C 모순 금지 — costSource 와 costPriceKrw 가 같은 관측�
   });
 });
 
-describe("D7-D 다른 축은 건드리지 않는다", () => {
+describe("COST-ELIG-D 다른 축은 건드리지 않는다", () => {
   it("D-1 🟢 가격추세는 originHistory 를 그대로 쓴다 — 품절 이력도 봐야 하는 다른 축이다", () => {
     expect(MI).toContain("computePriceChange(originHistory)");
     expect(MI).toContain("computePriceTrend(originHistory, 7)");
@@ -175,5 +175,39 @@ describe("D7-D 다른 축은 건드리지 않는다", () => {
 
   it("D-3 🔴 원가 승격 규칙(soldOut !== true)을 완화하지 않았다 — 술어가 그 문자열을 들고 있다", () => {
     expect(OBS).toContain("head.soldOut !== true");
+  });
+});
+
+describe("COST-ELIG-E 명칭 — 보존 대상 사용자 파일과 혼동하지 않는다", () => {
+  /**
+   * 🔴🔴 **CPO 지시 §4(2026-12-08)** — 「공통 원가 판정 수정」과 **D7 사용자 미커밋
+   * quarantine 파일 5개** 는 서로 다른 대상이다. 이 수정이 그 사용자 파일을 수정하거나
+   * 대체하는 것으로 **해석되어서는 안 된다.**
+   *
+   * 🔴 1차 구현에서 내가 이 계약 파일을 `d7-sold-out-cost-eligibility.test.ts` 로 지었고
+   *    커밋도 `fix(D7)` 로 적었다 — **정확히 그 혼동을 유발하는 이름** 이었다.
+   *    🟢 파일명을 `cost-eligibility-01-sold-out` 으로 옮기고 이 계약으로 잠근다.
+   */
+  it("E-1 🔴 이 계약과 술어는 보존 파일의 어휘를 제목·식별자로 쓰지 않는다", () => {
+    /**
+     * 🔴 단언 문자열이 검사 대상에 들어가면 **동어반복** 이 된다 — 그 글자를
+     *    여기 그대로 적으면 이 파일 자신이 걸린다(1차 구현에서 실제로 걸렸다).
+     *    🟢 그래서 조립한다. 🔴 그리고 이 조립식을 쉘/perl 로 편집하지 않는다 —
+     *       `${...}` 가 그쪽 변수로 보간돼 조용히 빈 문자열이 된다(실제로 났다).
+     */
+    const tag = "D" + "7";
+    const self = stripComments(readFileSync(__filename, "utf8"));
+    expect(self).not.toContain('describe("' + tag);
+    expect(self).not.toContain('it("' + tag);
+    expect(OBS).not.toContain(tag);
+    expect(MI).not.toContain(tag);
+    expect(READINESS).not.toContain(tag);
+  });
+
+  it("E-2 🔴 술어가 사용자 보존 파일을 참조하지 않는다", () => {
+    // 그 파일들은 crawler 의 description-evidence 계열이고 원가 축과 무관하다
+    expect(OBS).not.toContain("product-name-description-evidence");
+    expect(OBS).not.toContain("extractLabeledProductCodes");
+    expect(READINESS).not.toContain("product-name-description-evidence");
   });
 });
