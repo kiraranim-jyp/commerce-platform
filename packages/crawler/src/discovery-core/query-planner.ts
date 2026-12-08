@@ -282,6 +282,46 @@ export function buildCompositeDiscoveryQuery(
 }
 
 /**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵🔵 **필수 정보만으로 만드는 Discovery 질의**(CEO·CPO 확정 2026-12-07)
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔵 CEO 기준 — 「**브랜드 + 품번** 또는 **브랜드 + 상품명** 또는 **브랜드 + 품번 +
+ *    상품명** 값으로만 검색한다」. ⟹ 허용 조건은 `brand AND (code OR 상품명)` 이고,
+ *    **질의에 들어가는 정보도 그 셋뿐** 이다.
+ *
+ * 🔴🔴 **그래서 `facts`(색상 등)와 `signal`(고정 판매처 신호)을 «뺀다».**
+ * ```
+ * 전     "Bobo Choses" "B226AC009" Hug Hairy Monster grey 국내해외 동일상품 판매처
+ * 후     "Bobo Choses" "B226AC009" Hug Hairy Monster
+ * 🔴 그 전까지 브랜드만 있는 상품도 「"Bobo Choses" 국내해외 동일상품 판매처」로
+ *    질의가 섰다 — 그것은 **브랜드 판매처 검색** 이고 동일상품 검색이 아니다(CPO 정정).
+ * ```
+ *
+ * 🔴 **조립 규칙을 새로 만들지 않았다** — `buildCompositeDiscoveryQuery` 가 이미 계산한
+ *    `parts` 에서 **세 칸만 골라 같은 순서·같은 따옴표 규칙** 으로 잇는다. 상품명 토큰의
+ *    정규화·기능어 제거·중복 제거·상한(`MAX_DESIGN_TOKENS`)은 **그 함수 것을 그대로 쓴다**.
+ * 🔴 **이 파일에 둔 이유** — 질의 owner 는 하나다(SP-07 계약 「검색 생산자는 질의
+ *    문자열을 직접 조립하지 않는다」). 🔴 소비자 쪽에서 이으면 그 계약이 깨진다.
+ *
+ * 🟢 `text === null` 은 **「검색할 자격이 없다」** 다 — 브랜드가 없거나, 품번·상품명이
+ *    둘 다 없는 경우. 🔴 색상만으로는 **절대 null 을 벗어나지 못한다**(facts 를 안 본다).
+ */
+export function buildRequiredInfoQuery(identity: ProductIdentity): CompositeDiscoveryQuery {
+  const composite = buildCompositeDiscoveryQuery(identity);
+  const { brand, code, design } = composite.parts;
+  /** 🔴 브랜드 필수 **그리고** (품번 OR 상품명) — 하나라도 어긋나면 질의를 만들지 않는다. */
+  if (!brand || (!code && design.length === 0)) {
+    return { text: null, parts: composite.parts, tokenCount: 0 };
+  }
+  const segments = [quote(brand), code ? quote(code) : null, ...design].filter(
+    (s): s is string => Boolean(s),
+  );
+  const text = segments.join(" ");
+  return { text, parts: composite.parts, tokenCount: text.split(/\s+/).filter(Boolean).length };
+}
+
+/**
  * 🟢 상품이 가진 증거만으로 Discovery 질의 집합을 만든다.
  *
  * 🔴 **순서가 의미를 가진다** — 앞쪽이 식별력이 높다. 호출부가 상한으로 자를 때

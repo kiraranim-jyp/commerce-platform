@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { buildDiscoverySearchQuery } from "@commerce/crawler/src/discovery-core/query-planner";
 import type { ProductIdentity } from "@commerce/crawler/src/discovery-core/types";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { stripComments } from "@/app/pipeline/commerce/__tests__/source-text";
 import { isTransientShopId, TRANSIENT_SHOP_IDS, WEB_SEARCH_SHOP_ID } from "../transient-candidates";
 import { collectWebSearchUrls, MAX_SEARCHES_PER_PRODUCT } from "../web-search-pool";
@@ -78,7 +78,11 @@ describe("SP-07 §① Query — owner 는 하나이고 모양이 고정이다", 
 
   it("🔴 검색 생산자는 질의 문자열을 **직접 조립하지 않는다**(owner 하나)", () => {
     const code = src("web-search-pool.ts");
-    expect(code).toContain("buildDiscoverySearchQuery");
+    /**
+     * 🔵 2026-12-07 — 운영 owner 가 **`buildRequiredInfoQuery`**(필수 파라미터 정책)로
+     *    교체됐다. 🔴 성질은 **그대로** 다 — 조립은 planner 안에서만 한다.
+     */
+    expect(code).toContain("buildRequiredInfoQuery");
     /** 🔴 품번을 따옴표로 감싸는 코드가 이 파일에 **또** 있으면 owner 가 둘이 된다. */
     expect(code).not.toMatch(/`"\$\{[^}]*code[^}]*\}"`/i);
   });
@@ -92,7 +96,13 @@ describe("SP-07 §② 1 Product = 1 Search", () => {
   it("성공해도 실패해도 검색 호출은 **정확히 1회** 다", async () => {
     let calls = 0;
     const ok = await collectWebSearchUrls({
-      identity: identity({ productCode: "B226AC010" }),
+      /**
+       * 🔵 **브랜드가 AI Search 진입 필수조건이다**(CEO·CPO 확정 2026-12-07) — 그래서
+       *    이 fixture 에 브랜드가 들어왔다. 🔴 지우면 `NO_BRAND` 로 **검색이 돌지 않는다**
+       *    (그 상태는 **정상 skip** 이고 `failed: false` 다 — 실패로 읽지 않는다).
+       * 🔴 질의 자체는 **품번 단독** 이다 — 브랜드는 **진입 조건** 이고 검색어가 아니다.
+       */
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
       search: async () => {
         calls += 1;
         return ["https://shop.example/products/a"];
@@ -104,7 +114,13 @@ describe("SP-07 §② 1 Product = 1 Search", () => {
 
     calls = 0;
     const bad = await collectWebSearchUrls({
-      identity: identity({ productCode: "B226AC010" }),
+      /**
+       * 🔵 **브랜드가 AI Search 진입 필수조건이다**(CEO·CPO 확정 2026-12-07) — 그래서
+       *    이 fixture 에 브랜드가 들어왔다. 🔴 지우면 `NO_BRAND` 로 **검색이 돌지 않는다**
+       *    (그 상태는 **정상 skip** 이고 `failed: false` 다 — 실패로 읽지 않는다).
+       * 🔴 질의 자체는 **품번 단독** 이다 — 브랜드는 **진입 조건** 이고 검색어가 아니다.
+       */
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
       search: async () => {
         calls += 1;
         throw new Error("boom");
@@ -141,39 +157,128 @@ describe("SP-07 §② 1 Product = 1 Search", () => {
 
 describe("SP-07 §③ 「못 물어봤다」와 「결과 없다」를 가른다", () => {
   /**
-   * 🔴🔴 **QUERY-ARCH-01 에서 뒤집혔다.** 전에는 **품번이 없으면** `NO_MODEL_CODE` 로
-   *    검색을 건너뛰었고, E2E-HISTORY-10 이 그 대가를 실측했다(10건 중 **8건** 이
-   *    그 사유로 Search 0). 🟢 이제는 **재료가 전혀 없을 때만** 건너뛴다.
+   * ════════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 **브랜드는 AI Search «진입 조건» 이다**(CEO·CPO 확정 2026-12-07)
+   * ════════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **이 절의 이전 계약(「브랜드만 있어도 검색한다」)은 폐기됐다.** 그 계약은
+   *    QUERY-ARCH-01 시점의 정책이고, 지금은 **브랜드가 필수** 다. 🔴 그 폐기를
+   *    「계약을 느슨하게 했다」로 읽지 않는다 — **조건이 하나 늘었다**.
+   *
+   * 🔵 CEO 원칙 — 「원상품 JSON 에서 브랜드를 확인할 수 없으면 **사용자에게 안내하고
+   *    AI Search 를 패스한다**」. 🔴 **품번이 있다는 이유로 우회하지 않는다**(CPO 명시).
+   *
+   * 🟢 **유지되는 것과 바뀌는 것을 가른다**:
+   * ```
+   * 유지  질의는 **품번 단독** · 1 Product = 1 Search · 품번 없는 fallback 금지
+   * 바뀜  **브랜드가 없으면 그 전에 멈춘다**(검색어에 브랜드를 «넣는» 것이 아니다)
+   * ```
+   *
+   * 🔴 **가드 우선순위**(CPO 확정) — ① `NO_BRAND` → ② `NO_MODEL_CODE` →
+   *    ③ `NOT_CONFIGURED` → ④ 검색 실행. 🔴 그리고 **skip 은 실패가 아니다**(`failed:false`).
    */
-  it("🔵 재료가 **전혀 없으면** 건너뛴다 — 브랜드만 있어도 검색한다", async () => {
-    /** 🟢 브랜드가 있으면 질의가 서고 **검색이 1회 돈다**. */
-    const ok = await collectWebSearchUrls({ identity: identity({ brand: "X" }), search: async () => ["x"] });
+  it("🔵 브랜드가 없으면 품번이 있어도 `NO_BRAND` 다 — 진입 조건이다", async () => {
+    /** 🔴 전 정책에서는 이 입력이 검색을 돌렸다. 이제는 **묻지 않는다**. */
+    const noBrand = await collectWebSearchUrls({
+      identity: identity({ productCode: "B226AC010" }),
+      search: async () => ["x"],
+    });
+    expect(noBrand.metrics.skipped).toBe("NO_BRAND");
+    expect(noBrand.metrics.searches).toBe(0);
+    expect(noBrand.urls).toEqual([]);
+    /** 🔴 **정상 skip 이므로 실패가 아니다** — 실패로 적으면 화면이 오류로 읽는다. */
+    expect(noBrand.metrics.failed).toBe(false);
+  });
+
+  /**
+   * 🔴🔴 **이 계약은 세 번 뒤집혔다 — 이력을 남긴다**(다음 사람이 다시 흔들지 않게):
+   * ```
+   * ① QUERY-ARCH-01   품번 없어도 검색      (품번 필수 철회)
+   * ② 2026-12-07 ⒜    브랜드만 있어도 검색   🔴 CPO 가 **자기 정정으로 폐기**
+   * ③ 2026-12-07 최종  **brand AND (code OR productName)**   ← 지금 이것이다
+   * ```
+   * 🔵 ②를 폐기한 이유 — `"Bobo Choses" 국내해외 동일상품 판매처` 는 **브랜드 판매처
+   *    검색** 이고 **특정 상품의 동일상품 후보 검색이 아니다**(CPO 문장).
+   * 🔴 그래서 지금은 **차단** 을 단언한다. 기대값을 낮춘 것이 아니라 **정책이 반대** 다.
+   */
+  it("🔵 브랜드만 있으면 질의가 서도 «검색하지 않는다» — 상품 특정 정보가 없다", async () => {
+    /**
+     * 🔴🔴 **입력을 명시한다**(CPO 요구) — `identity()` 는 **모든 칸을 null 로** 채우므로
+     *    이 입력에는 **브랜드 하나뿐** 이다(productName · productType · color · size ·
+     *    season · productCode **전부 null**). ⟹ 「브랜드 외 상품정보가 질의를 만들었다」가
+     *    **아니고**, 문자 그대로 **브랜드 단독** 으로 질의가 선다.
+     */
+    const search = vi.fn(async () => ["x"]);
+    const r = await collectWebSearchUrls({ identity: identity({ brand: "Bobo Choses" }), search });
+    expect(r.metrics.skipped).toBe("NO_PRODUCT_IDENTIFIER");
+    /** 🔴🔴 **provider 를 부르지 않는다** — 개수로 단언한다(「에러가 없다」가 아니다). */
+    expect(search).toHaveBeenCalledTimes(0);
+    expect(r.metrics.searches).toBe(0);
+    /** 🔴 정상 skip 이므로 **실패가 아니다**. */
+    expect(r.metrics.failed).toBe(false);
+    /** 🔴 질의를 **만들지도 않는다** — 남겨 두면 다음 사람이 그것을 쓴다. */
+    expect(r.metrics.query).toBeNull();
+  });
+
+  it("🔵 둘 다 있으면 검색이 1회 돈다 — 그리고 그때만 돈다", async () => {
+    const ok = await collectWebSearchUrls({
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
+      search: async () => ["x"],
+    });
     expect(ok.metrics.skipped).toBeNull();
     expect(ok.metrics.searches).toBe(1);
 
-    /** 🔴 아무 재료도 없으면 **여전히** 검색하지 않는다(= 「못 물어봤다」). */
+    /** 🔴 아무 재료도 없으면 **브랜드 축이 먼저** 막는다(우선순위 ①). */
     const none = await collectWebSearchUrls({ identity: identity({}), search: async () => ["x"] });
-    expect(none.metrics.skipped).toBe("NO_MODEL_CODE");
+    expect(none.metrics.skipped).toBe("NO_BRAND");
     expect(none.metrics.searches).toBe(0);
     expect(none.urls).toEqual([]);
   });
 
   it("🔴 토큰이 없으면 `NOT_CONFIGURED` — **「결과 0」이 아니다**", async () => {
-    const r = await collectWebSearchUrls({ identity: identity({ productCode: "B226AC010" }), token: "" });
+    /** 🔵 브랜드·품번이 **둘 다 있는** 상태에서만 Provider 설정을 묻는다(가드 우선순위 ③). */
+    const r = await collectWebSearchUrls({
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
+      token: "",
+    });
     expect(r.metrics.skipped).toBe("NOT_CONFIGURED");
     expect(r.metrics.searches).toBe(0);
     expect(r.metrics.failed).toBe(false);
+
+    /**
+     * 🔴🔴 **브랜드가 없으면 `NO_BRAND` 가 «먼저» 다**(가드 우선순위 ①).
+     * 🟢 토큰도 없는 상태인데 `NOT_CONFIGURED` 가 아니라 `NO_BRAND` 가 나와야 한다 —
+     *    「설정이 없어서 못 물었다」와 「물을 자격이 없다」는 **다른 사유** 다.
+     */
+    const noBrand = await collectWebSearchUrls({
+      identity: identity({ productCode: "B226AC010" }),
+      token: "",
+    });
+    expect(noBrand.metrics.skipped).toBe("NO_BRAND");
+    expect(noBrand.metrics.failed).toBe(false);
   });
 
   it("🔴 실패는 `failed: true` 로 남는다 — 빈 결과와 **구별된다**", async () => {
     const failed = await collectWebSearchUrls({
-      identity: identity({ productCode: "B226AC010" }),
+      /**
+       * 🔵 **브랜드가 AI Search 진입 필수조건이다**(CEO·CPO 확정 2026-12-07) — 그래서
+       *    이 fixture 에 브랜드가 들어왔다. 🔴 지우면 `NO_BRAND` 로 **검색이 돌지 않는다**
+       *    (그 상태는 **정상 skip** 이고 `failed: false` 다 — 실패로 읽지 않는다).
+       * 🔴 질의 자체는 **품번 단독** 이다 — 브랜드는 **진입 조건** 이고 검색어가 아니다.
+       */
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
       search: async () => {
         throw new Error("HTTP 500");
       },
     });
     const empty = await collectWebSearchUrls({
-      identity: identity({ productCode: "B226AC010" }),
+      /**
+       * 🔵 **브랜드가 AI Search 진입 필수조건이다**(CEO·CPO 확정 2026-12-07) — 그래서
+       *    이 fixture 에 브랜드가 들어왔다. 🔴 지우면 `NO_BRAND` 로 **검색이 돌지 않는다**
+       *    (그 상태는 **정상 skip** 이고 `failed: false` 다 — 실패로 읽지 않는다).
+       * 🔴 질의 자체는 **품번 단독** 이다 — 브랜드는 **진입 조건** 이고 검색어가 아니다.
+       */
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
       search: async () => [],
     });
     expect(failed.metrics.failed).toBe(true);
@@ -185,7 +290,13 @@ describe("SP-07 §③ 「못 물어봤다」와 「결과 없다」를 가른다
 
   it("🔴 토큰이 로그/반환값에 **실리지 않는다**", async () => {
     const r = await collectWebSearchUrls({
-      identity: identity({ productCode: "B226AC010" }),
+      /**
+       * 🔵 **브랜드가 AI Search 진입 필수조건이다**(CEO·CPO 확정 2026-12-07) — 그래서
+       *    이 fixture 에 브랜드가 들어왔다. 🔴 지우면 `NO_BRAND` 로 **검색이 돌지 않는다**
+       *    (그 상태는 **정상 skip** 이고 `failed: false` 다 — 실패로 읽지 않는다).
+       * 🔴 질의 자체는 **품번 단독** 이다 — 브랜드는 **진입 조건** 이고 검색어가 아니다.
+       */
+      identity: identity({ productCode: "B226AC010", brand: "Bobo Choses" }),
       token: "SECRET-TOKEN-VALUE",
       search: async () => [],
     });

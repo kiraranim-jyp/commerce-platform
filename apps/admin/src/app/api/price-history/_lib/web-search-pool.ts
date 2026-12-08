@@ -1,6 +1,7 @@
 import {
   buildCompositeDiscoveryQuery,
   buildDiscoverySearchQuery,
+  buildRequiredInfoQuery,
 } from "@commerce/crawler/src/discovery-core/query-planner";
 import type { ProductIdentity } from "@commerce/crawler/src/discovery-core/types";
 import type { ProductIdentityDna } from "@commerce/shared";
@@ -104,7 +105,34 @@ export type WebSearchSkipReason =
   /** 🔴 품번이 없어 질의를 만들지 않았다(fallback 금지). */
   | "NO_MODEL_CODE"
   /** 🔴 **못 물어봤다** — 「결과 없음」이 아니다. */
-  | "NOT_CONFIGURED";
+  | "NOT_CONFIGURED"
+  /**
+   * 🔵🔵🔵 **원상품 브랜드를 확인하지 못해 묻지 않았다**(CEO·CPO 확정 2026-12-07).
+   *
+   * 🔵 정책 — 「브랜드를 모르면 **추측하지 않고 사용자에게 알린다**」. 브랜드는 동일상품
+   *    핵심 조합(브랜드+품번 · 상품명+품번 · 헌장 §5-D)의 한쪽이고, 비면 검색어가
+   *    **상품명 단독** 으로 떨어져 식별력이 거의 없는 질의가 된다(WU-014 실측).
+   *
+   * 🔴 **`og:site_name` 으로 대신하지 않는다** — `siteBrandName` 복구 경로를 쓰지 않는다
+   *    (CPO 명시). 상품 JSON 이 브랜드를 말하지 않으면 **모르는 것으로 둔다.**
+   * 🔴 **대가를 측정하고 수용했다** — 원상품 brand 공백 스냅샷 **62건**(그중
+   *    `bobochoses.com` **45건**)이 차단된다. 공식몰 JSON-LD 가 `brand.name = "AW26"`
+   *    (시즌코드)을 적고 `SEASON_CODE` 규칙이 그것을 **올바르게** 버리기 때문이다.
+   *    🟡 CPO 가 그 분모를 보고 **차단을 승인** 했다.
+   * 🟢 「시즌코드 판별」을 여기서 **다시 하지 않는다** — 그 판정은 상류(`brand-resolver`
+   *    의 `SEASON_CODE`)가 이미 끝내고 **빈 brand** 로 내려준다.
+   */
+  | "NO_BRAND"
+  /**
+   * 🔵🔵🔵 **브랜드는 있는데 «상품을 특정할 정보» 가 없다**(CEO·CPO 확정 2026-12-07).
+   *
+   * 🔴 허용 조건은 `brand AND (productCode OR productName)` 다. 브랜드만 있으면 질의가
+   *    「**브랜드 판매처** 검색」이 되어 동일상품 후보를 찾지 못한다(CPO 정정 ·
+   *    실측 질의 `"Bobo Choses" 국내해외 동일상품 판매처` 가 그 모양이었다).
+   * 🔴 **색상·facts 로 대체되지 않는다** — 자격 판단에서 그 칸을 보지 않는다.
+   * 🔴 「품번이 없다」와 **다른 사유** 다 — 품번은 필수가 아니다(상품명으로도 검색한다).
+   */
+  | "NO_PRODUCT_IDENTIFIER";
 
 export interface WebSearchPoolMetrics {
   /** 🔴 실제로 보낸 검색 요청 수. **계약상 0 또는 1** 이다. */
@@ -414,16 +442,51 @@ export async function collectWebSearchUrls(input: WebSearchPoolInput): Promise<W
     timeout: false,
   };
 
+  /**
+   * ⓪ 🔵🔵🔵 **원상품 브랜드가 없으면 «묻지 않는다»**(CEO·CPO 확정 2026-12-07).
+   *
+   * 🔴 이 가드는 **질의 조립보다 앞** 에 선다 — 뒤에 두면 브랜드 없이 만들어진
+   *    「상품명 단독」 질의가 통과해 **provider 를 호출한다**(WU-014 가 측정한 그 모양).
+   * 🟢 **판단은 여기 한 곳에서 한 번만** 한다 — `collectWebSearchUrls` 는 상품당 1회
+   *    호출되고 후보 루프가 아니다. 🔴 그래서 **후보 사이트마다 브랜드 필수 조건을
+   *    추가하지 않는다**(국내·해외 공통 · CPO 명시).
+   * 🔴 **빈 문자열 · 공백 · 부재를 같은 것으로 본다** — 「모른다」를 「있다」로 읽지 않는다.
+   * 🟢 `return` 이 provider 호출 **앞** 이므로 호출 0 이 **구조적으로** 보장된다
+   *    (Apify 호출은 이 아래에 있다). 🔴 기존 `NO_MODEL_CODE`·`NOT_CONFIGURED` 는
+   *    그대로 살아 있다 — 순서만 앞에 하나 늘었다.
+   */
+  if (!input.identity.brand?.trim()) {
+    metrics.skipped = "NO_BRAND";
+    return { urls: [], metrics };
+  }
+
   /** ① 🔴 질의 owner 는 **하나** 다 — 여기서 문자열을 조립하지 않는다. */
   /**
    * 🔴 Query owner 는 **여전히 하나** 다 — 신호 교체도 그 owner 안에서 일어난다.
    *    🟢 `signal` 을 안 넘기면 `buildDiscoverySearchQuery` 와 **같은 문자열** 이다.
    */
-  const query = input.signal
-    ? buildCompositeDiscoveryQuery(input.identity, { signal: input.signal }).text
-    : buildDiscoverySearchQuery(input.identity);
+  /**
+   * 🔵🔵🔵 **필수 정보만으로 질의를 만든다**(CEO·CPO 확정 2026-12-07) —
+   *    `brand AND (productCode OR productName)`. 🔴 `facts`(색상)·`SELLER_SIGNAL` 제외.
+   * 🔴 조립은 **owner 안에서** 한다(`buildRequiredInfoQuery`) — 여기서 잇지 않는다.
+   * 🔴 `input.signal` 은 **측정 훅(A/B)** 이라 그 경로는 기존 composite 를 그대로 둔다 —
+   *    운영 경로가 아니고, 그 훅의 목적이 **신호 문자열 비교** 이기 때문이다.
+   */
+  const planned = input.signal
+    ? buildCompositeDiscoveryQuery(input.identity, { signal: input.signal })
+    : buildRequiredInfoQuery(input.identity);
+  const query = planned.text;
   if (!query) {
-    metrics.skipped = "NO_MODEL_CODE";
+    /**
+     * 🔴🔴 **두 사유를 가른다** — 「브랜드가 없다」는 위에서 이미 걸렀으므로 여기 오는 것은
+     *    **품번·상품명이 둘 다 없는** 경우다. 🔴 「품번이 없다」로 적지 않는다 —
+     *    품번은 필수가 아니고 상품명으로도 검색한다(CPO 확정).
+     * 🟢 `NO_MODEL_CODE` 는 **그 외의 질의 부재**(A/B 훅 경로 포함)를 위해 남긴다.
+     */
+    metrics.skipped =
+      !planned.parts.code && planned.parts.design.length === 0
+        ? "NO_PRODUCT_IDENTIFIER"
+        : "NO_MODEL_CODE";
     return { urls: [], metrics };
   }
   metrics.query = query;
