@@ -1310,6 +1310,15 @@ export async function computeMarketIntelligence(
     recommendedPriceKrw: recommendation?.recommendedPrice ?? null,
     targetPriceKrw: recommendation?.targetPrice ?? null,
     estimatedMarginPercent: recommendation?.estimatedMarginPercent ?? null,
+    /**
+     * 🔵🔵 **D6 — 순마진과 적용 수수료율을 문구 쪽으로 보낸다**(CPO 확정 2026-12-08).
+     * 🔴 둘 다 `computePriceRecommendation` 이 **이미 낸 값** 이다 — 여기서 계산하지 않는다.
+     * 🔴 `appliedFeePercent` 를 `breakdownInput.feePercent` 로 **다시 읽지 않는다** —
+     *    그러면 「추천에 실제로 적용된 요율」과 「폼 기본값」이 어긋날 수 있다.
+     *    🟢 추천이 null 이면(CASE C/D 또는 환율 미확인) 둘 다 null 이고 문구가 서지 않는다.
+     */
+    netMarginPercent: recommendation?.netMarginPercent ?? null,
+    appliedFeePercent: recommendation?.appliedFeePercent ?? null,
     // breakdownInput은 위 `if (cost)` 블록 스코프라 여기서 쓸 수 없다.
     // computePriceRecommendation에 넘긴 것과 정확히 같은 소스 표현을 쓴다
     // (새 값이 아니라 동일 값 — 두 곳의 목표 마진율이 어긋나면 안 된다).

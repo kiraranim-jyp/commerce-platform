@@ -621,11 +621,33 @@ const ALERT_SEVERITY_STYLE: Record<PriceAlert["severity"], string> = {
 type MarketCase = "A" | "B" | "C" | "D";
 
 interface Recommendation {
+  /**
+   * 🔴 D5 — `minimumPrice`·`targetPrice` 는 **순마진(수수료 차감 후) 기준** 역산이다
+   *    (`marginBasis` 가 그 사실을 말한다). 「수수료 전 목표가」가 아니다.
+   */
   minimumPrice: number;
   targetPrice: number;
   marketCase: MarketCase;
   recommendedPrice: number | null;
+  /** 🔴🔴 **Gross** 다 — 수수료 차감 «전». 아래 `netMarginPercent` 와 다른 수다. */
   estimatedMarginPercent: number | null;
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 **D6 — 응답에 «이미» 있던 두 칸을 타입이 선언한다**(CPO 확정 2026-12-08)
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **원장 D6 의 「응답 칸 0」은 정정됐다** — `market-intelligence.ts` 가
+   *    `recommendation` 을 **객체 통째로** 싣기 때문에 이 두 값은 **처음부터 JSON
+   *    응답에 있었다**. 🔴 빠져 있던 것은 **이 타입 선언과 화면** 이다 —
+   *    타입에 없으니 TS 가 읽을 수 없고, 그래서 `.tsx` 전수에서 등장이 **0** 이었다.
+   * 🔴 CASE C/D 는 null 이다(억지 추천을 만들지 않으므로) — **0 으로 바꾸지 않는다**.
+   */
+  netProfitKrw?: number | null;
+  netMarginPercent?: number | null;
+  /** 🔵 D6 — 추천 계산에 **실제로 적용된** 예상 수수료율(%). 🔴 채널 실요율이 아니다. */
+  appliedFeePercent?: number | null;
+  /** 🔵 D6 — 목표/최소 마진의 기준. D5 로 **순마진** 으로 통일됐다. */
+  marginBasis?: "NET_AFTER_FEE";
   /** P-13A CPO 2차 검증 대응 — 이 값이 국내 동일상품 최저가에서 왔는지,
    * 브랜드 시장 중앙값(참고용)에서 왔는지 화면에서 구분해야 한다. */
   competitiveBasis?: "DOMESTIC_LOWEST" | "BRAND_MEDIAN" | null;
@@ -2066,6 +2088,11 @@ export interface MarketComparisonInput {
    *    Workspace 전달 · 영역 prop. 하나라도 빠지면 **조용히** 사라진다.
    */
   marketPriceKrw: number | null;
+  /**
+   * 🔴 **Gross**(수수료 전) · 기준은 **추천 판매가** 다(`estimatedMarginPercent`).
+   * 🔴 D6 — 여기 짝으로 넣었던 net·수수료율 두 칸은 **되돌렸다**. 그 둘의 유일한
+   *    소비처(`marketBasis`)가 제거됐으므로(CPO 결정 ③) 남기면 죽은 배선이 된다.
+   */
   marketPriceMarginPercent: number | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -2736,6 +2763,13 @@ export function DomesticPriceIntelligencePanel({
        */
       marketPriceKrw: data?.recommendation?.recommendedPrice ?? null,
       marketPriceMarginPercent: data?.recommendation?.estimatedMarginPercent ?? null,
+      /**
+       * 🔴 **D6 — 여기 올려보내던 net·수수료율 두 칸은 되돌렸다**(CPO 결정 ③).
+       *    그 값을 쓰던 영역의 줄(`marketBasis`)이 **소비처 0** 이라 제거됐으므로
+       *    이 배선도 죽는다. 🟢 순마진이 실제로 화면에 서는 경로는 **둘** 이다 —
+       *    아래 헤드라인 입력(`recommendedNetMarginPercent`)과 서버의
+       *    `guidanceFacts`(CASE A/B 문구). 그 둘은 그대로 산다.
+       */
       /**
        * 🔵🔵🔵 CORE-E2E-CLOSE-05 — **기존 `recheckNow` 를 그대로 올려보낸다.**
        *
@@ -4167,6 +4201,14 @@ export function MiPanelView({
     landedCostKrw: cost?.landedCostKrw ?? null,
     recommendedMarginPercent: recommendation?.estimatedMarginPercent ?? null,
     currentMarginPercent: decision?.marginPercent ?? null,
+    /**
+     * 🔵🔵 **D6 — 헤드라인 「예상 마진」이 순마진을 같이 말한다**(CPO 확정 2026-12-08).
+     * 🔴 `recommendedNetMarginPercent` 는 **추천가 기준** 이고, `mi-headline` 이
+     *    `recommendedMarginPercent` 가 null 인(= 현재 판매가로 폴백한) 경우에는
+     *    **붙이지 않는다** — 기준이 다른 두 마진을 한 줄에 적지 않는다.
+     */
+    recommendedNetMarginPercent: recommendation?.netMarginPercent ?? null,
+    appliedFeePercent: recommendation?.appliedFeePercent ?? null,
   });
 
   /* MI-UX-FINAL-4 — 여기 있던 domesticSellerRows(판매처별 관측 한 줄씩)도

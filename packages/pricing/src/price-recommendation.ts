@@ -94,6 +94,26 @@ export interface PriceRecommendationResult {
    * 추천가 아님, "시장 경쟁력 기반 추천"이라고 부르지 않는다). recommendedPrice와
    * 구분되는 별도 필드라 CASE A/B/C에서는 항상 null이다. */
   referencePriceKrw: number | null;
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 **D6 — 「계산 기준」을 값으로 내보낸다**(CPO 확정 2026-12-08)
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **고치는 결함** — 화면이 「수수료 차감 후」를 말할 수 없었다. `netProfitKrw`·
+   *    `netMarginPercent` 는 이미 응답에 실리는데 **그 수수료율이 어디에도 없어서**
+   *    셀러는 23.3% 가 «무엇을 뺀» 값인지 알 수 없었다.
+   * 🟢 그래서 **적용된 수수료율을 그대로 되돌려준다**(새 계산 0 · 입력의 반사).
+   * 🔴 「특정 채널의 실제 요율」이 아니다 — `expectedFeePercent` 라는 이름 그대로 «예상» 이다.
+   */
+  appliedFeePercent: number;
+  /**
+   * 🔴🔴 **목표/최소 마진이 어느 기준인지** — D5 로 **순마진(수수료 차감 후)** 으로 통일됐다.
+   *    🟢 화면이 이 값을 읽어 「수수료 차감 후 기준」이라고 말한다.
+   * 🔴 상수처럼 보이지만 **칸으로 내보낸다** — 기준이 바뀌면 화면이 **같이** 바뀌어야 하고,
+   *    문구 쪽에 기준을 **복제해 적으면** 둘이 어긋난다(이 리포가 반복해 밟은 함정).
+   * 🔴 `estimatedMarginPercent` 는 이 기준이 **아니다** — 그 값은 **gross** 다(위 주석).
+   */
+  marginBasis: "NET_AFTER_FEE";
 }
 
 /**
@@ -134,6 +154,28 @@ export function computePriceRecommendation(
    *    **볼 수 없었다**. 🔴 `?? 0` 이라 수수료를 주지 않는 호출부는 기존과 동일하다.
    */
   const feePercent = input.expectedFeePercent ?? 0;
+  /**
+   * 🔵🔵 **D6 — 계산 기준을 결과에 싣는다**(CPO 확정 2026-12-08).
+   *
+   * 🔴 본문은 **D5 그대로** 다(`computeCaseResult`). 두 칸을 여기서 더하므로
+   *    **CASE 분기 5곳을 각각 고치지 않는다** — 손으로 다섯 번 적으면 한 곳을
+   *    빠뜨리고, 그 CASE 만 기준을 말하지 못한다.
+   */
+  return {
+    ...computeCaseResult(input, feePercent),
+    appliedFeePercent: feePercent,
+    marginBasis: "NET_AFTER_FEE",
+  };
+}
+
+/**
+ * 🔴 D6 — **D5 의 본문 그대로** 다. 반환에서 기준 두 칸만 빠져 있고, 그 둘은
+ *    위 래퍼가 더한다. 🔴 CASE 판정·금액·마진 계산은 **한 글자도 바뀌지 않았다**.
+ */
+function computeCaseResult(
+  input: PriceRecommendationInput,
+  feePercent: number,
+): Omit<PriceRecommendationResult, "appliedFeePercent" | "marginBasis"> {
   /**
    * 🔴 **둘 다 「순마진」 기준이다**(CPO 정책) — 수수료를 뺀 뒤에도 그 마진이 남는
    *    판매가다. `minimumPrice` 는 최소 순마진, `targetPrice` 는 목표 순마진.

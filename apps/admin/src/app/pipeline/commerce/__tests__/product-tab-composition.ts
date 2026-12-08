@@ -133,6 +133,12 @@ const CASE_D_FACTS: SellingGuidanceFacts = {
   targetPriceKrw: 115200,
   estimatedMarginPercent: null,
   targetMarginPercent: 12,
+  /**
+   * 🔵 D6 — CASE D 는 추천가를 만들지 않으므로 **순마진도 null** 이다(0 이 아니다).
+   * 🔴 `appliedFeePercent` 도 null 로 둔다 — 추천이 없으면 「적용된 수수료율」이 없다.
+   */
+  netMarginPercent: null,
+  appliedFeePercent: null,
   landedCostKrw: 89828,
   domesticLowestPriceKrw: null,
   brandMedianPriceKrw: 84459,

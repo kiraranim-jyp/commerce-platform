@@ -146,7 +146,22 @@ describe("A. marketPriceBasisLine — 금액을 만들지 않는다", () => {
       marketPriceMarginPercent: B_MARGIN,
       recommendedPriceKrw: A_KRW,
     });
-    expect(line).toBe("국내 시장가격에 맞추면 예상 마진 0.6% 입니다 — 권장 판매가격(목표 마진 반영)보다 낮습니다.");
+    /**
+     * ══════════════════════════════════════════════════════════════════════
+     * 🔵🔵 **D6 갱신(CPO 지시 2 · 2026-12-08) — 기준을 값에 맞췄다.**
+     * ══════════════════════════════════════════════════════════════════════
+     *
+     * 🔴🔴 전 문구는 「국내 시장가격에 맞추면」이었다. 그런데 이 줄이 쓰는 마진은
+     *    `recommendation.estimatedMarginPercent`(= **추천 판매가 기준**)이고,
+     *    `marketPriceKrw` 에도 `recommendation.recommendedPrice` 가 들어온다 ⟹
+     *    **추천가 기준 수익성을 시장가 기준인 것처럼** 말했다(CASE A 에서 어긋난다).
+     * 🟢 그래서 주체를 「추천가 기준」으로 바꿨고, gross 임을 「(수수료 전)」으로 밝힌다.
+     * 🔴 **되돌리지 않는다** — CPO: 「실제 시장가가 없는 경우 추천가 기준 수익성을
+     *    시장가 기준인 것처럼 표시하지 않아야 합니다.」
+     */
+    expect(line).toBe("추천가 기준 예상 마진 0.6%(수수료 전) 입니다 — 권장 판매가격(목표 마진 반영)보다 낮습니다.");
+    /** 🔴 그 거짓 주체가 되살아나면 FAIL 한다. */
+    expect(line, "🔴 추천가 기준 값을 시장가 기준이라고 말한다").not.toContain("국내 시장가격");
   });
 
   it("A-2 🟢 B > A · B == A 도 **다른 문장** 이다", () => {
@@ -160,8 +175,22 @@ describe("A. marketPriceBasisLine — 금액을 만들지 않는다", () => {
   /** 🔴 A 가 없으면 **방향을 말하지 않는다** — 없는 값과 비교할 수 없다. */
   it("A-3 🔴 A 가 없으면 마진만 말한다(방향 0)", () => {
     const line = marketPriceBasisLine({ marketPriceKrw: B_KRW, marketPriceMarginPercent: B_MARGIN, recommendedPriceKrw: null });
-    expect(line).toBe("국내 시장가격에 맞추면 예상 마진 0.6% 입니다.");
+    /** 🔵 D6 — 주체와 「(수수료 전)」이 갱신됐다. 🟢 **방향 0** 이라는 성질은 그대로다. */
+    expect(line).toBe("추천가 기준 예상 마진 0.6%(수수료 전) 입니다.");
     expect(line).not.toContain("권장 판매가격");
+    /**
+     * 🔵🔵 **D6 — net 을 주지 않으면 그 괄호를 만들지 않는다**(없는 숫자를 지어내지 않는다).
+     * 🟢 그리고 주면 **같은 줄에** 선다 — gross 하나만 적던 상태로 되돌아가면 FAIL 한다.
+     */
+    const withNet = marketPriceBasisLine({
+      marketPriceKrw: B_KRW,
+      marketPriceMarginPercent: B_MARGIN,
+      marketPriceNetMarginPercent: -9.4,
+      appliedFeePercent: 10,
+      recommendedPriceKrw: null,
+    });
+    expect(line).not.toContain("순마진");
+    expect(withNet).toContain("순마진 -9.4%(수수료 10.0% 차감 후)");
   });
 
   /** 🔴 **없는 말을 지어내지 않는다** — 둘 중 하나라도 없으면 줄 자체가 없다. */
