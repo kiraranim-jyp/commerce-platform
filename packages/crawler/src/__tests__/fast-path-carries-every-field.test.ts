@@ -141,6 +141,23 @@ describe("빠른 경로 — 전략이 채운 칸이 산출까지 간다", () => 
     expect(r.productData.options).toEqual([]);
   });
 
+  it("🔴🔴 B-7 전략이 안 준 칸은 **지어내지 않는다** — 전개가 값을 만들지 않는다", async () => {
+    /**
+     * 🔴 전개로 바꿀 때의 반대쪽 위험이다 — 「칸을 전부 옮긴다」가 「칸을 전부 채운다」가
+     *    되면 안 된다. `manufacturer` 는 **현재 어느 전략도 채우지 않는 칸**(느린 경로
+     *    전용)이라 이 경로에서 값이 생기면 그것은 **없는 사실을 만든 것** 이다.
+     * 🔴 `available` 도 같다 — 「모른다」를 `false`(품절)로도 `true`(판매중)로도
+     *    바꾸지 않는다(그 구분은 §5 「모른다 ≠ 0」의 자리다).
+     * 🟢 `options` 만 예외다 — 타입에서 **필수** 라 빈 배열이 「모른다」의 표현이다(B-5).
+     */
+    const r = await runFastPath({ title: "T" });
+    expect(r.productData.manufacturer).toBeUndefined();
+    expect(r.productData.available).toBeUndefined();
+    expect(r.productData.selectedVariant).toBeUndefined();
+    expect(r.productData.priceValidity).toBeUndefined();
+    expect(r.productData.priceRawText).toBeUndefined();
+  });
+
   it("🟢 B-6 `productDataSources` 는 전략이 **실제로 채운 칸** 만 가리킨다", async () => {
     const r = await runFastPath({ title: "T", priceRawText: "RAW", options: [] });
     expect(r.productDataSources.title).toBe("shopify-json");
