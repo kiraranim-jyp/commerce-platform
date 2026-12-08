@@ -2,7 +2,7 @@
 --  D1 복구 — 680131b2 (Dalila Coat) · 방식 B (CPO 승인 2026-12-07)
 --  작성 2026-12-08 · 🔴 실행은 CEO 승인 후. psql 로 실행한다(아래 §실행).
 --  선행: ① docs/sql/d1d2-backup.sql 로 백업 + 해시 기록
---        ② 🔴🔴 **공통 코드 수정(d7-sold-out-cost-eligibility)이 먼저 배포돼야 한다**
+--        ② 🔴🔴 **공통 원가 판정 수정(cost-eligibility-01-sold-out)이 먼저 배포돼야 한다**
 --           — 그것이 없으면 복구 후 costPriceKrw=270,400(품절 KR_MARKET)이
 --             sellability 를 GREEN「판매 추천」으로 만든다(실측).
 --  검증: docs/D1D2-RECOVERY.md §검증
