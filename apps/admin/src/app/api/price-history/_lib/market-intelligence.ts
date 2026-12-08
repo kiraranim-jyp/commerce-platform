@@ -61,7 +61,11 @@ import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { getSearchInterestRatio } from "./market-signals-cache";
 import { getDefaultSellerProfile } from "@/app/api/coupang/_lib/seller-profile";
 import { getSnapshot } from "../../snapshots/_lib/snapshot";
-import { getPriceHistory, selectCostBasisOriginObservations } from "./price-observations";
+import {
+  getPriceHistory,
+  selectCostBasisOriginObservations,
+  selectCostEligibleOriginObservation,
+} from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { listDomesticPriceSources } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -774,12 +778,26 @@ export async function computeMarketIntelligence(
   const domesticShopTrend30d = computePriceTrend(domesticShopHistory, 30);
 
   const currentSellingPriceKrw = product.priceOverrideKrw?.value ?? null;
-  const costPriceKrw = originHistory[0]?.priceKrw ?? null;
+  /**
+   * 🔴🔴🔴 **원가 축 셋이 «같은 관측» 을 읽는다**(CPO 확정 2026-12-08).
+   *
+   * 전까지 `costPriceKrw`·`costBasis` 는 `originHistory[0]` 을 **품절 여부와
+   * 무관하게** 읽었고, 그 아래 `costSource`/`resolvedOriginalAmount` 만
+   * `soldOut !== true` 를 봤다. ⟹ 품절 관측의 가격이 `computeSellability` ·
+   * `computePriceDecision` 으로 흘러 **지금 살 수 없는 가격으로 「판매 추천」** 을 냈다
+   * (운영 DB 전수 **171/567 = 30.2%** · 그 전건이 GREEN/YELLOW).
+   *
+   * 🟢 술어는 `selectCostEligibleOriginObservation` 하나다 — 규칙을 복제하지 않는다.
+   * 🔴 `originHistory` 자체는 **그대로 둔다** — 가격추세(`computePriceChange`/`Trend`)와
+   *    `originObservation` 표시는 품절 이력도 봐야 하는 **다른 축** 이다.
+   */
+  const costEligibleOrigin = selectCostEligibleOriginObservation(originHistory);
+  const costPriceKrw = costEligibleOrigin?.priceKrw ?? null;
   // N-4.18-Q3 P0-2 — run-price-check.ts가 sourceLabel에 남긴 원가 근거
   // ("KR_MARKET" 실제 한국 표시가 우선 / "ORIGIN_FX" 원문×환율 폴백)를
   // 그대로 읽는다. 이 관측 이전(마이그레이션/코드 배포 이전) 저장분은
   // sourceLabel이 없어 null(과거 관측은 항상 ORIGIN_FX였던 것과 같다).
-  const costBasis = (originHistory[0]?.sourceLabel as "KR_MARKET" | "ORIGIN_FX" | null | undefined) ?? null;
+  const costBasis = (costEligibleOrigin?.sourceLabel as "KR_MARKET" | "ORIGIN_FX" | null | undefined) ?? null;
   const decision =
     currentSellingPriceKrw != null && costPriceKrw != null
       ? computePriceDecision({
@@ -818,11 +836,16 @@ export async function computeMarketIntelligence(
   // originalPriceKrw(정가)는 이 우선순위 어디에도 없다 — 원가 계산에 사용 금지,
   // 표시 전용(CPO 명시).
   type CostSource = "LATEST_SALE" | "LATEST_PRICE" | "STATIC_SNAPSHOT";
-  const latestOrigin = originHistory[0] ?? null;
+  /**
+   * 🔴 **위 `costPriceKrw`/`costBasis` 와 «같은 관측» 이다**(2026-12-08).
+   *    전까지 이 줄만 `soldOut !== true` 를 들고 있었고 그래서 세 칸이 서로 다른
+   *    근거를 말할 수 있었다. 이제 술어가 하나이므로 **구조적으로 모순될 수 없다.**
+   */
+  const latestOrigin = costEligibleOrigin;
   let costSource: CostSource = "STATIC_SNAPSHOT";
   let resolvedOriginalAmount = product.price.value.amount;
   let resolvedOriginalCurrency = product.price.value.currency;
-  if (latestOrigin && latestOrigin.soldOut !== true) {
+  if (latestOrigin) {
     if (latestOrigin.salePriceKrw != null) {
       costSource = "LATEST_SALE";
       resolvedOriginalAmount = latestOrigin.salePriceKrw;

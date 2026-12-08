@@ -306,6 +306,49 @@ export function selectCostBasisOriginObservations<T extends { sourceLabel: strin
   return candidates.filter((r) => r.sourceLabel !== KR_MARKET_SOURCE_LABEL);
 }
 
+/**
+ * ══════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴🔴 **원가로 쓸 수 있는 최신 관측 — 「판매 불가」는 원가가 아니다**
+ *        (CPO 확정 2026-12-08 · D2 조사에서 공통 결함으로 확인됐다)
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * ── 왜 술어를 하나로 모으는가 ───────────────────────────────────────────────
+ * 이 규칙은 **이미 존재했다** — `market-intelligence.ts` 의 `costSource` 선택이
+ * `latestOrigin.soldOut !== true` 일 때만 관측을 원가로 승격한다. 🔴 그런데
+ * **그 옆의 두 칸과 대시보드는 그 규칙 밖에 있었다**:
+ *
+ *   costSource / resolvedOriginalAmount   soldOut 을 **본다**
+ *   costPriceKrw = originHistory[0].priceKrw   🔴 **보지 않는다**
+ *   costBasis    = originHistory[0].sourceLabel 🔴 **보지 않는다**
+ *   compute-readiness.ts 의 costPriceKrw        🔴 **보지 않는다**(costSource 개념 자체가 없다)
+ *
+ * ⟹ 품절 관측의 가격이 `costPriceKrw` 로 흘러 `computeSellability` 와
+ *    `computePriceDecision` 에 들어갔다. **지금 살 수 없는 가격으로 수익성을
+ *    계산하고 「판매 추천」을 냈다.**
+ *
+ * ── 실측 (2026-12-08 · 운영 DB 전수 · 읽기 전용) ─────────────────────────────
+ *   SELLER_ORIGIN 관측 보유 snapshot                       567
+ *   history[0] 가 품절인데 costPriceKrw 가 그 값            **171 (30.2%)**
+ *   그중 sellability 가 GREEN/YELLOW                        **171 (전건)**
+ *   costSource=STATIC_SNAPSHOT ↔ costPriceKrw≠null (모순)   **171**
+ *   그 세 수가 **정확히 같다** — 품절 head ⟺ 두 칸 모순 ⟺ 판매 추천/조건부.
+ *
+ * ── 🔴 하지 않는 것 ────────────────────────────────────────────────────────
+ * `history.find((o) => o.soldOut !== true)` 로 **더 오래된 비품절 관측을 찾아
+ * 올리지 않는다.** 기존 동작은 `history[0]` **하나만** 보므로, find 로 바꾸면
+ * 그것은 「품절이면 그 이전 가격을 쓴다」는 **새 정책** 이다. 🔴 원가를 확보하는
+ * 것과 오염을 제거하는 것은 다른 문제다(CPO 명시).
+ *
+ * 🔴 `soldOut === null` 은 **「판정 불가」** 이고 품절이 아니다 — 기존 `!== true`
+ *    규칙을 그대로 쓴다(그 구분은 대표님 명시 원칙이고 이 변경의 범위가 아니다).
+ */
+export function selectCostEligibleOriginObservation<T extends { soldOut: boolean | null }>(
+  history: T[],
+): T | null {
+  const head = history[0];
+  return head != null && head.soldOut !== true ? head : null;
+}
+
 /** market_code는 null과 ""(로케일 프리픽스 없는 기본 요청) 두 형태로 "시장
  * 미확인"이 들어온다 — 둘을 같은 키 ""로 본다(집계 쪽 price-history.ts의
  * marketKeyOf와 정확히 같은 규칙). ""를 어떤 시장으로 바꿔 적지 않는다. */
