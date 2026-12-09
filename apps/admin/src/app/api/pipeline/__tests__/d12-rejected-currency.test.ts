@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { resolveListingPrice } from "@commerce/pricing";
+import { resolveListingPrice, resolveSourcePrice } from "@commerce/pricing";
+import { extractFromJsonLd } from "@commerce/crawler/src/product-data-extractor";
 import type { ExtractedProductData } from "@commerce/crawler/src/product-data-extractor";
 import { buildCanonicalProduct } from "../canonical-product";
 
@@ -205,7 +206,6 @@ describe("D12 D. VALID 전용 소비처는 변하지 않는다", () => {
     const consumers = [
       path.join(__dirname, "..", "..", "snapshots", "_lib", "compute-readiness.ts"),
       path.join(__dirname, "..", "..", "..", "pipeline", "commerce", "PriceEditor.tsx"),
-      path.join(__dirname, "..", "..", "..", "pipeline", "commerce", "PriceCalculationDetail.tsx"),
       path.join(PRICING, "listing-price.ts"),
     ];
     for (const file of consumers) {
@@ -215,5 +215,127 @@ describe("D12 D. VALID 전용 소비처는 변하지 않는다", () => {
       expect(code, `${file} 가 priceValidity 를 보지 않는다`).toMatch(/priceValidity\s*[=!]==\s*"VALID"/);
       expect(code, file).not.toMatch(/priceValidity\s*[=!]==\s*"(MISSING|INVALID|REJECTED_CURRENCY)"/);
     }
+  });
+
+  it("🔴🔴 D-3 표시 파일은 **새 상태 하나만** 구분한다 — 기존 넷은 그대로 뭉갠다", () => {
+    /**
+     * 🔴🔴 **이 계약은 내 변경을 막은 D-2 를 «좁힌» 것이고 푼 것이 아니다.**
+     *
+     * D-2 의 1차 판은 `PriceCalculationDetail.tsx` 도 「어떤 상태도 구분하지 마라」로
+     * 묶었고, D12-C(CPO 승인 2026-12-09)의 거부 사유 문구가 **그 가드에 FAIL 했다.**
+     * 🟢 가드를 느슨하게 하지 않고 **그 파일만 분리** 한다 — 계산·판정 소비처(D-2)는
+     *    여전히 어떤 상태도 구분하지 못하고, 표시 파일은 **정확히 `REJECTED_CURRENCY`
+     *    하나** 만 구분할 수 있다. `MISSING`·`INVALID`·`UNRESOLVED` 를 구분하면
+     *    N-3.54(「세 「모른다」를 한 문장으로 말한다」)가 깨지므로 **계속 FAIL** 한다.
+     */
+    const file = path.join(__dirname, "..", "..", "..", "pipeline", "commerce", "PriceCalculationDetail.tsx");
+    const code = strip(readFileSync(file, "utf8"));
+    /** ① 「VALID 가 아니면 경고」라는 기존 게이트가 그대로 있다. */
+    expect(code).toMatch(/priceValidity\s*!==\s*"VALID"/);
+    /** ② 기존 네 상태는 **여전히 구분하지 않는다.** */
+    expect(code).not.toMatch(/priceValidity\s*[=!]==\s*"(MISSING|INVALID|UNRESOLVED)"/);
+    /** ③ 새 상태는 **딱 한 자리** 다 — 분기가 늘면 같은 설명이 두 곳에서 갈린다. */
+    const hits = code.match(/priceValidity\s*===\s*"REJECTED_CURRENCY"/g) ?? [];
+    expect(hits.length).toBe(1);
+  });
+
+  it("🔴🔴 D-4 표시 파일이 거부된 금액으로 **계산하지 않는다**", () => {
+    /** 🔴 규칙 3 — 거부한 통화의 금액은 가격도 원가도 아니다. 화면이 그것을
+     *     수익성 계산 입력으로 넘기면 그 자리에서 깨진다. */
+    const file = path.join(__dirname, "..", "..", "..", "pipeline", "commerce", "PriceCalculationDetail.tsx");
+    const code = strip(readFileSync(file, "utf8"));
+    const at = code.indexOf("computeProfitabilityNumbers(");
+    expect(at).toBeGreaterThan(-1);
+    const call = code.slice(at, code.indexOf("roundingUnit", at));
+    expect(call).not.toContain("rejectedPrice");
+    /** 환산 함수 인자에도 들어가지 않는다. */
+    expect(code).not.toMatch(/convertToKrw\w*\([^)]*rejectedPrice/);
+  });
+});
+
+/* ─────────────── E. 원문 보존 — 「숫자」와 「원본 텍스트」를 둘 다 남긴다 ─────────────── */
+describe("D12-B. 원본 가격 텍스트 보존", () => {
+  const SMALLABLE = path.join(CRAWLER, "__tests__", "fixtures", "smallable-430651-kr.html");
+  const EXTRACTOR_FILE_SRC = strip(readFileSync(path.join(CRAWLER, "product-data-extractor.ts"), "utf8"));
+
+  it("🟢 E-1 원문은 애초에 **살아 있다** — `resolveSourcePrice` 가 VALID 에서도 돌려준다", () => {
+    /** 🔴 1차 보고의 「거부 시점에 원문이 남아 있지 않다」는 **진단이 좁았다.**
+     *     버리는 자리는 거부 지점이 아니라 그 앞의 병합 한 줄이었다. */
+    const r = resolveSourcePrice("73", "KRW");
+    expect(r.validity).toBe("VALID");
+    expect(r.rawText).toBe("73");
+  });
+
+  it("🔴 E-2 숫자로 적힌 원본에는 원문이 **없다** — 지어내지 않는다", () => {
+    const r = resolveSourcePrice(73, "KRW");
+    expect(r.validity).toBe("VALID");
+    expect(r.rawText).toBeUndefined();
+  });
+
+  it("🟢🟢 E-3 실제 거부 대상 페이지에서 원문이 **그대로** 나온다(실측 fixture)", () => {
+    /** 운영 실측 그대로 — 서울에서 받으면 통화가 KRW 로 바뀐다(`phase2-market-currency`
+     *  테스트와 같은 변환). 🔴 그 페이지의 JSON-LD 는 `"price":"73"` **문자열** 이다. */
+    const html = readFileSync(SMALLABLE, "utf8").replaceAll('"EUR"', '"KRW"');
+    const jsonLd = extractFromJsonLd(html);
+    expect(jsonLd, "fixture 에서 JSON-LD Product 를 찾지 못했다").toBeTruthy();
+    expect(jsonLd?.priceValidity).toBe("VALID");
+    expect(jsonLd?.price?.currency).toBe("KRW");
+    /** 🔴 생산자는 VALID 에서도 원문을 들고 있다 — 이 값이 보존의 출발점이다. */
+    expect(jsonLd?.priceRawText).toBe("73");
+  });
+
+  it("🔴🔴 E-4 병합 지점이 VALID 후보의 원문을 `priceSourceRawText` 로 **보존한다**", () => {
+    expect(EXTRACTOR_FILE_SRC).toContain("priceSourceRawText: validPriceCandidate?.priceRawText");
+  });
+
+  it("🔴🔴 E-5 `priceRawText` 의 의미를 **넓히지 않는다** — VALID 에서는 계속 비운다", () => {
+    /** 🔴 그 칸을 재사용해 해결하면 정상 가격에도 「숫자로 인식하지 못했습니다」가
+     *     붙는다(규칙 6 — 기존 INVALID 의미 불변). */
+    expect(EXTRACTOR_FILE_SRC).toContain(
+      "priceRawText: validPriceCandidate ? undefined : invalidPriceCandidate?.priceRawText",
+    );
+  });
+
+  it("🔴🔴 E-6 거부 지점이 그 원문을 `rejectedPrice.rawText` 로 **옮긴다**", () => {
+    const block = rejectionBlock(EXTRACTOR);
+    expect(block).toContain("rawText: productData.priceSourceRawText");
+  });
+
+  it("🔴🔴 E-7 원문을 **재구성하지 않는다** — 숫자·통화를 조합하지 않는다", () => {
+    const block = rejectionBlock(EXTRACTOR);
+    /** `rawText: `${amount} ${got}`` 같은 조립이 들어오면 그것은 원문이 아니다. */
+    expect(block).not.toMatch(/rawText:\s*[`'"]/);
+    expect(block).not.toMatch(/rawText:\s*String\(/);
+  });
+
+  it("🟢 E-8 canonical 이 원문을 **통과시킨다**(없으면 없는 그대로)", () => {
+    const withText = canonical({
+      priceValidity: "REJECTED_CURRENCY",
+      rejectedPrice: { amount: 98784, currency: "KRW", rawText: "98784" },
+    });
+    expect(withText.rejectedPrice).toEqual({ amount: 98784, currency: "KRW", rawText: "98784" });
+
+    const without = canonical({
+      priceValidity: "REJECTED_CURRENCY",
+      rejectedPrice: { amount: 73, currency: "KRW" },
+    });
+    /** 🔴 폴백으로 문자열을 **만들지 않는다.** */
+    expect(without.rejectedPrice?.rawText).toBeUndefined();
+  });
+
+  it("🔴 E-9 `rawText` 는 **선택** 이다 — 「없을 수 있다」를 타입이 말한다", () => {
+    const line = TYPES_SRC.split("\n").find((l) => /^\s*rejectedPrice\?:/.test(l));
+    expect(line, "shared 의 rejectedPrice 선언을 찾지 못했다").toBeTruthy();
+    expect(line as string).toContain("rawText?: string");
+  });
+
+  it("🟢 E-10 `priceSourceRawText` 는 CanonicalProduct 로 **올리지 않는다** — 최소 변경", () => {
+    /** 🔴 올리면 `MASTER_FIELD_GROUPS` 층 분류가 또 늘고, 아무도 읽지 않는 칸이
+     *     모델에 남는다(「집계한 칸을 아무도 읽지 않는」 그 모양). 거부 지점에서
+     *     `rejectedPrice.rawText` 로 **옮기고 끝낸다.** */
+    /** 🔴 **주석을 벗기고** 본다 — 이 칸을 «설명하는» 주석이 `product-types.ts` 에
+     *     있고, 벗기지 않으면 그 문장이 선언으로 읽혀 이 계약이 거짓 FAIL 한다
+     *     (헌장 §5 의 그 함정 · 실제로 이 자리에서 한 번 걸렸다). */
+    expect(strip(TYPES_SRC)).not.toContain("priceSourceRawText");
   });
 });

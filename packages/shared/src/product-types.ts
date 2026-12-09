@@ -455,10 +455,16 @@ export interface CanonicalProduct {
    * 🔴🔴 **이 값을 가격·원가·판정·등록에 쓰지 않는다.** 그래서 `price` 는 비운 채로
    *    두고 거부분만 이 칸에 둔다 — 기존 소비처는 전부 `priceValidity === "VALID"`
    *    로 판정하므로 이 칸이 생겨도 **동작이 한 글자도 바뀌지 않는다**(규칙 3·4).
-   * 🔴 원본 «텍스트» 는 담지 않는다 — 거부 시점에 우리가 쥔 것은 이미 파싱된
-   *    금액·통화이고, 원문은 그 앞 단계에서 남지 않는다. 지어내지 않는다.
+   * 🔴🔴 **D12-B — `rawText` 는 그 금액을 읽은 «원본 문자열» 이다.**
+   *    직전 판에는 「원본 텍스트는 담지 않는다」고 적혀 있었다 — 그 진단이 좁았다.
+   *    생산자 체인(`resolveSourcePrice` → 추출기)은 VALID 에서도 원문을 들고 있었고,
+   *    버리는 자리는 `product-data-extractor` 의 병합 한 줄이었다. 이제 그 칸을
+   *    (`priceSourceRawText`) 이어 **읽은 그대로** 옮긴다.
+   * 🔴 **없을 수 있다** — 원본이 JSON 숫자(`"price": 73`)면 문자열이 애초에 없다.
+   *    숫자·통화를 조합해 원문을 **재구성하지 않는다**(지어내지 않는다).
+   * 🔴 `priceRawText`(인식 실패 원문)와 **의미가 다르다** — 섞지 않는다.
    */
-  rejectedPrice?: { amount: number; currency: string };
+  rejectedPrice?: { amount: number; currency: string; rawText?: string };
   /** 사용자가 직접 입력한 "실제 판매가"(KRW) — price(원본 통화 원가)를 덮어쓰지
    * 않는다. 있으면 어댑터가 환율 변환값 대신 이 값을 쓴다. 없으면(아직 입력 전)
    * 환율 추정값을 그대로 쓴다 — packages/pricing의 convertToKrw() 참고. */

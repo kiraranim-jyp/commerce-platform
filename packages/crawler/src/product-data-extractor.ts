@@ -65,9 +65,29 @@ export interface ExtractedProductData {
    * 그대로(지어내지 않는다, UI가 "이 텍스트를 찾았지만 인식하지 못했습니다"로
    * 보여줄 수 있게). */
   priceRawText?: string;
+  /**
+   * 🔴🔴 **D12-B(CPO 지시 2026-12-09) — 「추출한 숫자」와 「원본 텍스트」는 둘 다 보존한다.**
+   *
+   * 채택한 가격을 **어떤 문자열에서 읽었는가**. 🔴 `priceRawText` 와 **다른 칸이다** —
+   * 그 칸의 의미(「숫자로 인식하지 **못한** 원문」)는 **한 글자도 바꾸지 않는다**(규칙 6).
+   * 여기는 **인식에 성공한** 값의 원문이고, 그래서 화면은 이 칸을 「인식 실패」로
+   * 읽지 않는다.
+   *
+   * 🔴 **채택 여부와 무관한 관찰이다** — 통화 정책이 그 금액을 거부할 때
+   * `universal-extractor` 가 이 값을 `rejectedPrice.rawText` 로 옮긴다. 거부가
+   * 없으면 아무도 읽지 않는다(가격·원가·판정·등록 payload 에 **들어가지 않는다**).
+   *
+   * 🔴 **없을 수 있다 — 지어내지 않는다.** 원본이 JSON 숫자(`"price": 73`)면
+   * 애초에 **문자열이 존재하지 않는다**(`resolveSourcePrice` 의 `rawText` 는
+   * 문자열 입력에서만 선다). 그때는 `undefined` 로 남기고, 숫자·통화를 조합해
+   * 원문인 것처럼 만들지 않는다.
+   */
+  priceSourceRawText?: string;
   /** 🔴 D12 — `priceValidity === "REJECTED_CURRENCY"` 일 때만 채운다. 통화 정책이
-   *  거부한 금액·통화를 **관찰로만** 보존한다(가격·원가·판정에 쓰지 않는다). */
-  rejectedPrice?: { amount: number; currency: string };
+   *  거부한 금액·통화를 **관찰로만** 보존한다(가격·원가·판정에 쓰지 않는다).
+   *  🔴 `rawText` 는 **그 금액을 읽은 원본 문자열** 이다(D12-B) — 원본이 숫자였으면
+   *  문자열이 없으므로 `undefined` 다. */
+  rejectedPrice?: { amount: number; currency: string; rawText?: string };
   sku?: string;
   description?: string;
   /** @deprecated optionGroups[].name으로 대체됐다 — Shopify처럼 값 목록/Variant까지
@@ -1069,6 +1089,21 @@ export async function extractProductData(
     price: validPriceCandidate?.price,
     priceValidity: validPriceCandidate ? "VALID" : invalidPriceCandidate ? "INVALID" : "MISSING",
     priceRawText: validPriceCandidate ? undefined : invalidPriceCandidate?.priceRawText,
+    /**
+     * 🔴🔴 **D12-B — 여기가 원본 텍스트를 «버리던» 자리다.**
+     *
+     * 위 `priceRawText` 는 VALID 일 때 **의도적으로 `undefined`** 다(그 칸의 뜻이
+     * 「인식 실패한 원문」이므로 올바르다 · 규칙 6). 그런데 `resolveSourcePrice` 는
+     * **VALID 에서도 `rawText` 를 돌려주고 있었고**, 그 값이 이 한 줄에서 사라졌다.
+     * 그래서 통화 거부 지점(`universal-extractor`)에 가면 「이미 파싱된 금액·통화」만
+     * 남아 원본 문자열을 보존할 수 없었다.
+     *
+     * 🔴 `priceRawText` 의 의미를 넓혀 해결하지 **않는다** — 그러면 정상 가격에도
+     *    「숫자로 인식하지 못했습니다」 문구가 붙는다. **별 칸으로** 보존한다.
+     * 🟢 실측: smallable JSON-LD 는 `"price":"73"` **문자열** 이라 이 경로에서
+     *    원문이 실제로 보존된다. 🔴 숫자로 적는 사이트에서는 `undefined` 다.
+     */
+    priceSourceRawText: validPriceCandidate?.priceRawText,
     sku: pick("sku"),
     description: pick("description"),
     material: pick("material"),

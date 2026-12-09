@@ -369,11 +369,21 @@ export async function universalExtract(
          *    판정이 **한 글자도 바뀌지 않는다**(규칙 4).
          * 🔴 `priceRawText` 는 쓰지 않는다 — 그 칸의 화면 문구는 「숫자로 인식하지
          *    못했습니다」이고 여기서는 **인식에 성공했다.** 거짓이 된다.
-         * 🔴 원본 «텍스트» 는 이 시점에 남아 있지 않다(이미 파싱된 금액·통화만 쥐고
-         *    있다). 지어내지 않고, 읽은 값을 그대로 `rejectedPrice` 에 보존한다.
+         * 🔴🔴 **D12-B(CPO 지시 2026-12-09) — 숫자 «그리고» 원본 텍스트를 보존한다.**
+         *    이 줄의 직전 판에는 「원본 텍스트는 이 시점에 남아 있지 않다」고 적혀
+         *    있었다. **그 진단이 좁았다** — `resolveSourcePrice` 는 VALID 에서도
+         *    `rawText` 를 돌려주고 있었고, 버리는 자리는 여기가 아니라
+         *    `product-data-extractor` 의 병합 한 줄이었다. 그 칸(`priceSourceRawText`)을
+         *    이어 **읽은 그대로** 옮긴다.
+         * 🔴 **숫자·통화를 조합해 원문을 재구성하지 않는다** — 원본이 JSON 숫자였으면
+         *    문자열이 없고, 그때는 `rawText` 가 **없는 것이 사실** 이다.
          */
         productData.priceValidity = "REJECTED_CURRENCY";
-        productData.rejectedPrice = { amount: productData.price.amount, currency: got };
+        productData.rejectedPrice = {
+          amount: productData.price.amount,
+          currency: got,
+          rawText: productData.priceSourceRawText,
+        };
         productData.price = undefined;
       }
     }
