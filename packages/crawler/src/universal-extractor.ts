@@ -140,41 +140,48 @@ async function tryFastPath(
   const { images, trace } = scoreAndFilter(siteResult.images, config);
   if (images.length === 0) return null;
 
+  /**
+   * 🔴🔴🔴 WU-137 류 재발 방지 — **칸을 손으로 옮기지 않는다.**
+   *
+   * WU-137 은 이 리터럴이 `siteBrandName` 을 빠뜨려 운영 브랜드 복구가 한 번도
+   * 발화하지 못한 것을 고쳤다. 🔴 그런데 **고친 방식이 칸 하나를 더 적는 것** 이어서
+   * 같은 구멍이 그대로 남아 있었다 — `ExtractedProductData` 칸 20 중 **다섯 칸**
+   * (`available` · `priceValidity` · `priceRawText` · `manufacturer` ·
+   * `selectedVariant`)이 여기서 버려지고 있었다. 🔴 그중 **넷은 전략이 실제로 채운다**:
+   * ```
+   * shopify   (.json)  available · selectedVariant   (shopify-product-json.ts:617·624)
+   * prestashop         available · priceValidity · priceRawText
+   *                    (prestashop.site-strategy.ts:259·264·269)
+   * manufacturer       🟢 현재 어느 전략도 채우지 않는다(느린 경로 전용) — 선제 복구다
+   * ```
+   *
+   * 🔴 그중 **피해가 확정된 것은 가격 두 칸** 이다 — 가격 텍스트는 찾았는데 파싱에
+   *    실패한 경우(`priceValidity = "INVALID"` + 원문 `priceRawText`)가 이 경로를
+   *    지나면 `canonical-product.ts:370` 의 폴백이 그것을 **`"MISSING"`(값이 없다)**
+   *    으로 바꾸고 **원문이 사라진다.** 표준 §0.3 의 ③「누락 ↔ 불일치 구분」과
+   *    ④「원본 + 정규화 둘 다 보존」이 정확히 그 자리에서 깨진다.
+   * 🔴 나머지 둘은 **피해를 측정하지 않았다**(「없다」로 적지 않는다) —
+   *    `available` 은 `canonical-product` 가 읽지 않고(소비처 0),
+   *    `selectedVariant` 는 canonical 이 읽지만(:435) 거기서 화면이
+   *    `selectedOptionValues` 로 넘기는 배선이 **없다**(그 계약은 살아 있다:
+   *    `comparison/search/route.ts:16` → `price-source-adapter.ts:288`).
+   *
+   * 🟢 전개(spread)로 바꾼다 — 전략이 채운 칸은 **전부** 그대로 지나고, 새 칸이
+   *    생겨도 이 함수를 고칠 필요가 없다(= 같은 버그가 구조적으로 재발하지 않는다).
+   * 🔴 **아래 두 줄은 반드시 전개보다 아래** 여야 한다 — `options` 는 필수 칸이라
+   *    `?? []` 가 필요하고, 옵션 축은 P5.6 Phase 1 의 「같은 문」
+   *    (`normalizeOptionModel`)이 소유한다. 그 함수는 **모든 경로에서 두 칸을 함께
+   *    반환** 하므로 전개가 들여보낸 원본 축이 남는 일은 없다.
+   * 🟢 `productDataSources` 는 바뀌지 않는다 — `buildSiteStrategySources` 가
+   *    `siteResult.productData`(원본)를 받는다.
+   * 🟢 `UniversalExtractResult.sourceRepresentativeUrl` 은 이 타입의 칸이 **아니다** —
+   *    이 경로에서 그 칸을 채우지 않는다는 기존 결정은 그대로다.
+   */
   const productData: ExtractedProductData = {
-    title: siteResult.productData.title,
-    brand: siteResult.productData.brand,
-    /**
-     * 🔴🔴🔴 WU-137 — **이 칸이 여기서 «버려지고» 있었다.**
-     *
-     * WU-134 가 `shopifySiteStrategy` 에서 `siteBrandName` 을 채우고
-     * `canonical-product.ts` 가 그것으로 거부된 브랜드(`vendor = "AW26"`)를 복구하게
-     * 만들었다. 🔴 그런데 이 함수가 productData 를 **칸 하나씩 손으로 옮기면서** 그
-     * 칸을 빠뜨려, **운영 「새 상품 분석」(`/api/pipeline` → `universalExtract` → 이
-     * 빠른 경로)에서는 복구가 한 번도 발화하지 않았다.**
-     * 🔴 실측 증거 — WU-134 배포(18:24 KST) 뒤인 **20시 스냅샷도 `brand=""`** 였고
-     *    B226AC009 스냅샷 **16/16 전건** 이 빈 문자열이었다.
-     * 🔴🔴 원인은 **WU-110 이 기록한 그 함정** 이다 — WU-134 의 라이브 테스트가
-     *    `shopifySiteStrategy.extract` 를 **직접** 불러 「전략은 채운다」까지만 증명하고
-     *    **라우트가 실제로 쓰는 이 경로** 를 보지 않았다.
-     * 🟢 느린(Playwright) 경로는 `extractProductData` 를 그대로 쓰므로 영향이 없었다 —
-     *    Shopify 스토어만 이 빠른 경로를 타서 **브랜드 공식몰이 정확히 그 구멍에 빠졌다.**
-     * 🟢 `productDataSources` 는 **바뀌지 않는다** — `buildSiteStrategySources` 가
-     *    `siteResult.productData`(원본)를 받으므로 그 칸은 이미 반영돼 있었다.
-     */
-    siteBrandName: siteResult.productData.siteBrandName,
-    price: siteResult.productData.price,
-    regularPrice: siteResult.productData.regularPrice,
-    sku: siteResult.productData.sku,
-    description: siteResult.productData.description,
-    material: siteResult.productData.material,
+    ...siteResult.productData,
     options: siteResult.productData.options ?? [],
-    /* 🔴 P5.6 Phase 1 — 사이트 전략 결과도 «같은 문» 을 지난다. 전략을 고치지
-       않고, 쓸 수 없는 축/조합만 떨어낸다(common-option-model.ts). */
+    /* 🔴 P5.6 Phase 1 — 사이트 전략 결과도 «같은 문» 을 지난다(common-option-model.ts). */
     ...normalizeOptionModel(siteResult.productData.optionGroups, siteResult.productData.variants),
-    breadcrumbPath: siteResult.productData.breadcrumbPath,
-    jsonLdCategory: siteResult.productData.jsonLdCategory,
-    shopifyTags: siteResult.productData.shopifyTags,
-    shopifyProductType: siteResult.productData.shopifyProductType,
   };
 
   return {
