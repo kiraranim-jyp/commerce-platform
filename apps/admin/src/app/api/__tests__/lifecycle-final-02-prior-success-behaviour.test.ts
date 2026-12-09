@@ -43,7 +43,32 @@ vi.mock("@/lib/supabase-admin", () => {
     table: string;
     eq: Record<string, unknown>;
     inList: Record<string, unknown[]>;
+    /* 🔴 D16-C — 운영이 `ilike('source_url', '%host%')` 로 창을 좁힌다.
+       🔴 no-op 으로 두면 「선필터가 형제를 버리는가」를 이 계약이 **못 본다** ⟹
+          PostgREST 의미(대소문자 무시 · `%` 다수 · `_` 한 글자)를 실제로 흉내낸다. */
+    ilike: Record<string, string>;
     limit: number | null;
+  };
+
+  /* 🔴 정규식을 쓰지 않는다 — 이 트랙에서 백슬래시 소실로 두 번 깨졌다.
+     `%` 다수를 순차 indexOf 로 처리한다(우리 쿼리는 항상 `%host%` 한 가지다).
+     🔴 `_`(한 글자 와일드카드)는 **문자 그대로** 본다 — 운영 host 가드가 `_` 를
+        애초에 거부하므로(sourceUrlHostFilter) 이 흉내에 그 축이 필요 없다. */
+  const ilikeMatches = (value: unknown, pattern: string): boolean => {
+    if (typeof value !== "string") return false;
+    const v = value.toLowerCase();
+    const parts = pattern.toLowerCase().split("%");
+    let at = 0;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part === "") continue;
+      const found = v.indexOf(part, at);
+      if (found < 0) return false;
+      if (i === 0 && !pattern.startsWith("%") && found !== 0) return false;
+      at = found + part.length;
+    }
+    if (!pattern.endsWith("%") && at !== v.length) return false;
+    return true;
   };
 
   const rowsFor = (s: State): unknown[] => {
@@ -51,6 +76,10 @@ vi.mock("@/lib/supabase-admin", () => {
       let rows = hoisted.snapshots;
       if ("id" in s.eq) rows = rows.filter((r) => r.id === s.eq.id);
       if ("workspace_id" in s.eq) rows = rows.filter((r) => r.workspace_id === s.eq.workspace_id);
+      /* 🔴 WHERE 를 다 적용한 «뒤» 에 limit 을 자른다 — PostgREST 순서 그대로다. */
+      for (const [col, pattern] of Object.entries(s.ilike)) {
+        rows = rows.filter((r) => ilikeMatches((r as Record<string, unknown>)[col], pattern));
+      }
       return s.limit ? rows.slice(0, s.limit) : rows;
     }
     if (s.table === "registration_attempts") {
@@ -65,7 +94,7 @@ vi.mock("@/lib/supabase-admin", () => {
   };
 
   const build = (table: string) => {
-    const s: State = { table, eq: {}, inList: {}, limit: null };
+    const s: State = { table, eq: {}, inList: {}, ilike: {}, limit: null };
     const result = () =>
       hoisted.failTable === table
         ? { data: null, error: { message: `${table} 조회 실패(테스트)` } }
@@ -79,6 +108,10 @@ vi.mock("@/lib/supabase-admin", () => {
       },
       eq: (column: string, value: unknown) => {
         s.eq[column] = value;
+        return api;
+      },
+      ilike: (column: string, pattern: string) => {
+        s.ilike[column] = pattern;
         return api;
       },
       in: (column: string, values: unknown[]) => {

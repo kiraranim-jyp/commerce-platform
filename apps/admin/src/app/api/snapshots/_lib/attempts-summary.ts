@@ -8,6 +8,68 @@ import { computeSourceUrlKey } from "./category-recommendation-cache";
 const SOURCE_SCAN_LIMIT = 1000;
 
 /**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴 **D16-C — 형제 조회의 «선필터» 다. 판정 기준이 아니다.**
+ *      (CPO 승인 2026-12-10 · 임시 완충책 · 최종 해결은 D16-B 정규화 컬럼이다)
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 **왜 필요한가** — `SOURCE_SCAN_LIMIT` 은 성능 숫자가 아니라 «앱측 정규화의
+ *    천장» 이다(도입 커밋 96eea773: 「정규화 비교는 SQL 로 못 하므로 최근 1000건을
+ *    훑는다」). 창이 포화하면 이 함수가 UNKNOWN 을 내고 `resolveCreateGate` 가
+ *    **BLOCKED_UNKNOWN** 이 되어 **세 채널의 신규 CREATE 가 전부 막힌다.**
+ *    실측(2026-12-10) 최대 workspace **621/1000** · 최대 (workspace, host) **283**.
+ *
+ * 🔴🔴 **안전성의 근거는 「테스트해 봤더니 맞았다」가 아니라 «구성» 이다.**
+ *
+ *    computeSourceUrlKey = normalizeUrl(stripShopifyLocalePrefix(url))
+ *      stripShopifyLocalePrefix → **pathname** 만 바꾼다
+ *      normalizeUrl             → **search** 만 지운다
+ *    ⟹ host 는 정규화가 «건드리지 않는» 부분이다
+ *    ⟹ 키가 같은 두 URL 은 **반드시 같은 host** 를 가진다(그 host 가 키 안에 있다)
+ *
+ * 🔴 그래서 host 를 **raw URL 에서 따로 뽑지 않는다** — **정규화 «결과» 에서** 뽑는다.
+ *    따로 뽑으면 대소문자·기본포트·스킴보정이 갈려 동등성 규칙이 두 벌이 된다.
+ *
+ * 🔴 **선필터는 «넓게» 틀려야 한다.** 최종 판정은 호출부의
+ *    `computeSourceUrlKey(row.source_url) === key` 가 그대로 한다 ⟹ 과다 포함은
+ *    무해하고(뒤에서 걸러진다) **과소 포함만 형제 누락** 이다. 그래서 확신이 없는
+ *    모양에서는 **null 을 내고 범위를 좁히지 않는다**(기존 동작 유지).
+ *
+ * null 을 내는 경우 — 🔴 전부 「좁히지 않는다」로 수렴한다:
+ *
+ *    정규화 결과를 URL 로 못 읽는다                      → null
+ *    host 가 비어 있다(file: 등)                         → null
+ *    ASCII 소문자 host 가 아니다(포트·userinfo·대문자·_)  → null
+ *    punycode(xn--)                                      → null
+ *      ← 같은 사이트가 유니코드 표기로 저장돼 있을 수 있다
+ *    그 host 가 **자기 raw URL 안에 문자열로 없다**       → null  ← 마지막 안전검사
+ *
+ * 🟢 실측 전수(678행 · 고유 host 20): 위 다섯 중 하나라도 걸리는 행 **0건**.
+ */
+export function sourceUrlHostFilter(sourceUrl: string): string | null {
+  if (!sourceUrl) return null;
+  /* 🔴 정규화 owner 를 그대로 쓴다 — host 추출용 파서를 새로 만들지 않는다. */
+  const key = computeSourceUrlKey(sourceUrl);
+  let host: string;
+  try {
+    host = new URL(key).host;
+  } catch {
+    return null;
+  }
+  if (!host) return null;
+  /* 🔴 ASCII 소문자 host 만 받는다. 포트(":")·대문자·유니코드·"_"·"%" 는 전부 제외 —
+     ilike wildcard 충돌과 표기 분기를 «구성으로» 없앤다. */
+  if (!/^[a-z0-9.-]+$/.test(host)) return null;
+  /* 🔴 punycode 는 제외한다 — 같은 사이트가 유니코드 표기로 저장된 형제가 있으면
+     그 행이 선필터에서 빠진다(= 형제 누락). 그 위험을 지지 않는다. */
+  if (host.startsWith("xn--") || host.includes(".xn--")) return null;
+  /* 🔴 마지막 안전검사 — 정규화가 host 를 바꾸지 않았다는 것을 «이 행에서» 확인한다.
+     들어 있지 않으면 ilike 가 자기 자신조차 못 찾는다는 뜻이다. */
+  if (!sourceUrl.toLowerCase().includes(host)) return null;
+  return host;
+}
+
+/**
  * Sprint B-2(CPO 지시: "최근 작업 목록에서 플랫폼/현재상태/오류여부를 확인") —
  * "최근 작업" 목록은 최대 50건까지 한 번에 보여줘야 해서, 상품마다 무거운
  * computeSnapshotReadiness(Naver API 여러 번 호출)를 다시 도는
@@ -244,6 +306,13 @@ export async function resolveSameSourceSnapshotIds(
     /* 🔴 워크스페이스가 있으면 그 «안에서만» 본다 — 남의 등록 이력으로 내 등록을
        막지 않는다. 옛 행은 이 칸이 비어 있어 그때는 URL 만으로 본다. */
     if (workspaceId) query = query.eq("workspace_id", workspaceId);
+    /* 🔴🔴 D16-C — 같은 host 만 본다. **판정이 아니라 창을 좁히는 것** 이다.
+       키가 같으면 host 도 같으므로(위 함수 주석) 형제를 잃지 않는다.
+       🔴 null 이면 **좁히지 않는다** — 기존 동작 그대로다.
+       🔴 limit 과 `rows.length >= SOURCE_SCAN_LIMIT` 규약은 **한 글자도 바꾸지 않는다**:
+          좁힌 범위에서도 창이 포화하면 여전히 «모른다» 다. */
+    const hostFilter = sourceUrlHostFilter(sourceUrl);
+    if (hostFilter) query = query.ilike("source_url", "%" + hostFilter + "%");
     const { data: siblings, error: siblingError } = await query;
     if (siblingError) {
       console.warn("[attempts-summary] 같은 원본 상품 조회 실패:", siblingError.message);
