@@ -129,6 +129,20 @@ describe("D12 B. 통화 거부 지점(느린 경로)", () => {
     const hits = EXTRACTOR.match(/productData\.price = undefined;/g) ?? [];
     expect(hits.length, "거부 지점이 늘면 각 자리가 상태를 세워야 한다").toBe(1);
   });
+
+  it("🔴🔴 B-6 그 블록을 «일으키는 조건» 까지 잠근다 — 문장만 보면 게이트를 꺼도 통과한다", () => {
+    /** 🔴 PR#7↔#8 통합 재검증의 변이 P1(`if (…) {` → `if (false) {`)이 B-1~B-5 를
+     *    **전부 통과** 했다. 문장은 그대로 남고 그것을 실행시키는 조건만 사라지기
+     *    때문이다 — 「가드는 술어까지 잠근다」는 그 함정이다.
+     *  🔴 이 단언은 **행동을 바꾸지 않는다** — 느린 경로의 기존 조건을 그대로 적는다.
+     *    빠른 경로에 통화 가드를 두지 않는 결정(D13 · CPO 확정)은 **건드리지 않는다**. */
+    const block = rejectionBlock(EXTRACTOR);
+    expect(block).toContain(
+      "const wrongForRegisteredSource = expectedCurrency !== null && got !== expectedCurrency;",
+    );
+    expect(block).toContain('const localizedToMarketplace = got === "KRW";');
+    expect(block).toContain("if (wrongForRegisteredSource || localizedToMarketplace) {");
+  });
 });
 
 /* ─────────────────── C. 소비자 — canonical 이 덮지 않는다 ─────────────────── */

@@ -58,7 +58,10 @@ async function runFastPath(productData: Partial<ExtractedProductData>) {
   return result;
 }
 
-/** 전략이 채울 수 있는 칸 전수를 **한 번에** 채운 입력. 🔴 칸이 늘면 여기도 늘어야
+/** 전략이 채울 수 있는 칸 전수를 **한 번에** 채운 입력.
+ *  🔴 이것은 **전달(transport) fixture** 다 — 「이 조합이 운영에서 난다」는 뜻이 **아니다**
+ *  (가격이 있으면서 `priceValidity=INVALID` 인 것부터가 그렇다). 축은 칸마다 독립적인
+ *  왕복이고, 조합의 타당성은 이 파일이 주장하지 않는다. 🔴 칸이 늘면 여기도 늘어야
  *  하고, 늘리지 않으면 B-3 이 그 사실을 FAIL 로 알린다(아래 `미검증 칸` 단언). */
 const FULL: Required<Omit<ExtractedProductData, never>> = {
   title: "Some Product",
@@ -84,6 +87,10 @@ const FULL: Required<Omit<ExtractedProductData, never>> = {
   shopifyTags: "tag-a,tag-b",
   shopifyProductType: "T-Shirt",
   options: ["S", "M"],
+  /* 🔴 D12(PR #8) 가 들여온 두 칸 — 이 fixture 의 주인은 PR #8 이다(CPO 확정).
+     🟢 그래서 B-3 이 「통화 거부 관찰 두 칸도 빠른 경로를 통과한다」까지 같이 잠근다. */
+  priceSourceRawText: "€12,50",
+  rejectedPrice: { amount: 73, currency: "USD", rawText: "$73.00" },
 };
 
 beforeEach(() => {
