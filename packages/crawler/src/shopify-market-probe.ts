@@ -107,6 +107,11 @@ async function probeMarket(
     /** 🟢 실제로 무엇을 물었는지 그대로 남긴다(GLOBAL-MARKET ③ 과 같은 이유). */
     sourceUrl: `${base}.json${variantQuery}`,
     shopMeta: result?.shopMeta ?? null,
+    /* 🔵 D8 — `fetchShopifyProductJson` 이 이미 받은 상태를 그대로 옮긴다(추가 HTTP 0).
+       🔴 `result` 가 없으면 **null**(= 계측하지 않았다)이다 — 위 `if (!price…) return null`
+          때문에 여기 도달하면 `result` 는 실제로 존재하지만, 그 사실을 타입이 모르므로
+          꾸며낸 상태값을 적는 대신 모른다고 적는다. */
+    shopMetaStatus: result?.shopMetaStatus ?? null,
     regularPrice: result?.productData.regularPrice ?? null,
     available: result?.productData.available,
   };

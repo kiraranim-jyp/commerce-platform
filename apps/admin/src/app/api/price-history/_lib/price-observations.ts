@@ -118,6 +118,23 @@ export interface NewPriceObservation {
    *  shippingPolicyNote   : 판매처 원문 그대로(해석 금지). */
   shippingPolicyStatus?: ShippingPolicyStatus | null;
   shippingPolicyNote?: string | null;
+  /**
+   * 🔵 D8(CPO 승인, 2026-12-09) — **관측값과 관측 «시도» 상태를 분리해 적는다.**
+   *
+   *  shopCurrency   판매처가 `/meta.json` 에 스스로 적어 둔 **고정 기준 통화**.
+   *                 🔴 위 `currency`(= 이번에 실제로 받은 통화)와 **다른 사실** 이다.
+   *                    받은 통화는 지오/로케일에 따라 흔들리고(presentment), 이 값은 안 흔들린다.
+   *                    🔴 그래서 둘은 서로를 대체하지 않는다 — 잣대 ↔ 관측값이다.
+   *                 🔴 국가에서 통화를 추론하지 않는다. 선언이 없으면 null 이다.
+   *  shopMetaStatus 그 `/meta.json` 요청이 어떻게 끝났는지(어휘는 crawler 가 소유).
+   *                 🔴 null = 「기존 데이터 또는 **계측하지 않은 경로**」 이고
+   *                    `NOT_ATTEMPTED` 와 **다른 값** 이다(054 의 UNREAD ↔ null 과 같은 이유).
+   *
+   * 🔴 두 칸은 **가격 채택·통화 판정·원가 선택에 들어가지 않는다**(CPO 불변조건 4·5).
+   *    `selectCostBasisOriginObservations` 의 인자도 아니다.
+   */
+  shopCurrency?: string | null;
+  shopMetaStatus?: string | null;
   taxAmount?: number | null;
   exchangeRate?: number | null;
   priceKrw: number | null;
@@ -169,6 +186,21 @@ function to054Columns(o: NewPriceObservation) {
   };
 }
 
+/**
+ * 🔵 D8 — 084 가 추가한 2컬럼. 038·054 와 같은 이유로 **독립된 층** 이다.
+ *
+ * 🔴🔴 이 두 칸을 `toBaseRow` 에 넣지 않는다. 넣으면 ⒜ 바닥 층에 **존재하지 않을 수도
+ *      있는** 컬럼이 들어가 폴백 설계가 통째로 무력화되고(038 이 2026-08-25 프로덕션에서
+ *      일으킨 「모든 소스의 가격 저장이 막힘」 회귀가 되돌아온다) ⒝ 기존 계약
+ *      (`shipping-policy-storage.test.ts` 의 `BASE_COLUMNS` 13개)이 깨진다.
+ */
+function to084Columns(o: NewPriceObservation) {
+  return {
+    shop_currency: o.shopCurrency ?? null,
+    shop_meta_status: o.shopMetaStatus ?? null,
+  };
+}
+
 /** N-4.18-G STEP G-1(대표님 명시: "기존 가격비교/마진 계산 회귀가 발생하면
  * 안 됩니다") — 마이그레이션 038(sale_price_krw/original_price_krw/sold_out)이
  * 아직 반영 안 된 세션에서는 이 3개 컬럼을 포함한 insert가 "column not
@@ -202,6 +234,9 @@ function isMissingColumnError(message: string): boolean {
  * 마지막 층은 027/031의 컬럼만 쓰므로 이보다 더 벗을 것이 없다.
  */
 const OBSERVATION_ROW_LAYERS: ReadonlyArray<(o: NewPriceObservation) => Record<string, unknown>> = [
+  /* 🔵 D8 — 084 가 가장 넓은 층이다. 미반영 세션에서는 이 층만 벗겨지고
+     038·054 의 값(할인가·품절·배송비 상태)은 **그대로 살아남는다**. */
+  (o) => ({ ...toBaseRow(o), ...to038Columns(o), ...to054Columns(o), ...to084Columns(o) }),
   (o) => ({ ...toBaseRow(o), ...to038Columns(o), ...to054Columns(o) }),
   (o) => ({ ...toBaseRow(o), ...to038Columns(o) }),
   (o) => ({ ...toBaseRow(o) }),

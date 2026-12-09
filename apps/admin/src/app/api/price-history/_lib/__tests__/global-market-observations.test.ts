@@ -126,6 +126,8 @@ function probe(marketCode: string, amount: number, currency: string): ShopifyMar
     currency,
     sourceUrl: `${BOBO}${prefix}/products/${HANDLE}.json`,
     shopMeta: SHOP_META,
+    /* 🔵 D8 — 실제 probe 모양 그대로다. SHOP_META 가 통화를 선언하므로 "OK" 다. */
+    shopMetaStatus: "OK",
     regularPrice: null,
     available: true,
   };
@@ -531,6 +533,11 @@ describe("SMALLABLE-MARKET-PROBE-1 — 비-Shopify 판매처의 시장 관측이
       currency: "EUR",
       sourceUrl: `${SMALLABLE}?currency=EUR&country=${country}`,
       shopMeta: null,
+      /* 🔵 D8 — smallable probe 는 /meta.json 을 **애초에 부르지 않는다**(그 파일에
+         호출 0 · 전수 확인) ⟹ 「시도하지 않았음이 명확하다」 = NOT_ATTEMPTED.
+         🔴 shopMeta 가 null 이라서 이 값을 쓰는 것이 아니다 — 부르지 않는다는
+            사실이 근거다(CPO 조건). */
+      shopMetaStatus: "NOT_ATTEMPTED",
       regularPrice: null,
       available,
     };

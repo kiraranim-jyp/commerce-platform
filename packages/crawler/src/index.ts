@@ -20,7 +20,16 @@ export * from "./market-probe-result";
 export * from "./market-probe";
 export * from "./shopify-market-probe";
 export * from "./smallable-market-probe";
-export { fetchShopifyShopMeta, stripShopifyLocalePrefix, type ShopifyShopMeta } from "./shopify-product-json";
+export {
+  fetchShopifyShopMeta,
+  /* 🔵 D8 — 상태 어휘의 **단일 출처**. 마이그레이션 084 의 CHECK 가 이 배열을 거울처럼
+     따르고, 계약 테스트가 둘을 직접 대조한다(한쪽만 늘면 FAIL 한다). */
+  fetchShopifyShopMetaWithStatus,
+  SHOP_META_FETCH_STATUSES,
+  stripShopifyLocalePrefix,
+  type ShopMetaFetchStatus,
+  type ShopifyShopMeta,
+} from "./shopify-product-json";
 export { normalizeUrl } from "./utils/url.util";
 /**
  * 🔴🔴 WU-025 — **outbound 목적지 경계(SSRF)는 이 barrel 에서 re-export 하지 «않는다».**

@@ -83,6 +83,8 @@ const BASE_COLUMNS = [
 ];
 const COLUMNS_038 = ["sale_price_krw", "original_price_krw", "sold_out"];
 const COLUMNS_054 = ["shipping_policy_status", "shipping_policy_note"];
+/** 🔵 D8 — 084 가 추가한 2컬럼. 🔴 BASE_COLUMNS 는 **그대로** 다(독립 층의 증거). */
+const COLUMNS_084 = ["shop_currency", "shop_meta_status"];
 
 /** 국내 편집샵 관측 하나 — run-domestic-price-check.ts 가 만드는 모양 그대로. */
 function domesticObservation(extra: Record<string, unknown> = {}) {
@@ -110,7 +112,7 @@ beforeEach(() => {
 
 describe("DOMESTIC-SHIPPING-02 ③-①: 054 반영 세션에서는 두 칸이 그대로 저장된다", () => {
   it("shipping_policy_status · shipping_policy_note 가 첫 시도에 저장된다", async () => {
-    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054]));
+    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054, ...COLUMNS_084]));
     supabaseRef.current = stub;
 
     const result = await recordPriceObservations([
@@ -131,7 +133,7 @@ describe("DOMESTIC-SHIPPING-02 ③-①: 054 반영 세션에서는 두 칸이 �
   });
 
   it("상태를 안 넘긴 기존 호출부는 두 칸이 null 로 저장된다 — UNREAD 로 승격되지 않는다", async () => {
-    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054]));
+    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054, ...COLUMNS_084]));
     supabaseRef.current = stub;
 
     const result = await recordPriceObservations([domesticObservation()]);
@@ -168,9 +170,24 @@ describe("DOMESTIC-SHIPPING-02 ③-②: 054 가 아직 반영되지 않아도 �
 
     await recordPriceObservations([domesticObservation({ shippingPolicyStatus: "UNREAD" })]);
 
-    expect(stub.attempts).toHaveLength(2); // ① 전체 → ② 054 제외
-    expect(stub.attempts[0]!.rejected).toMatch(/shipping_policy_/);
-    expect(stub.attempts[1]!.rejected).toBeNull();
+    /* 🔵 D8 — 층이 셋이 된다: ① 전체(084 포함) → ② 084 제외 → ③ 054 까지 제외.
+       🔴 084 가 **독립 층** 이라는 것이 이 순서다 — 084 를 벗는 단계에서 054 의
+          값을 같이 버리지 않는다. */
+    expect(stub.attempts).toHaveLength(3);
+    /* 🔴 stub 은 «처음 발견한» 미지 컬럼 이름을 돌려주고 키 순서가 base→038→054→084
+       이므로 ①②의 이름은 둘 다 shipping_policy_ 다. 그래서 이름이 아니라
+       **각 층이 실제로 무엇을 실었는지** 를 단언한다(순서에 의존하지 않는다). */
+    expect(stub.attempts[0]!.columns).toContain("shop_currency");
+    expect(stub.attempts[0]!.columns).toContain("shipping_policy_status");
+    expect(stub.attempts[1]!.columns).not.toContain("shop_currency");
+    expect(stub.attempts[1]!.columns).toContain("shipping_policy_status");
+    expect(stub.attempts[2]!.columns).not.toContain("shipping_policy_status");
+    expect(stub.attempts[0]!.rejected).not.toBeNull();
+    expect(stub.attempts[1]!.rejected).not.toBeNull();
+    expect(stub.attempts[2]!.rejected).toBeNull();
+    /* 🔵 D8 — 새 두 칸도 «없다»(이 세션에는 컬럼이 없다). 지어내지 않는다. */
+    expect(stub.rows[0]).not.toHaveProperty("shop_currency");
+    expect(stub.rows[0]).not.toHaveProperty("shop_meta_status");
     // 알고 있던 사실을 스키마 지연 때문에 잃지 않는다.
     expect(stub.rows[0]).toMatchObject({
       sale_price_krw: 129000,
@@ -189,7 +206,8 @@ describe("DOMESTIC-SHIPPING-02 ③-②: 054 가 아직 반영되지 않아도 �
     const result = await recordPriceObservations([domesticObservation({ shippingPolicyStatus: "FREE" })]);
 
     expect(result).toEqual({ ok: true, count: 1 });
-    expect(stub.attempts.map((a) => a.rejected !== null)).toEqual([true, true, false]);
+    /* 🔵 D8 — 084 가 더해져 벗는 층이 하나 늘었다(4층). */
+    expect(stub.attempts.map((a) => a.rejected !== null)).toEqual([true, true, true, false]);
     expect(stub.rows[0]).toMatchObject({ price_krw: 129000 });
     expect(Object.keys(stub.rows[0]!).sort()).toEqual(["id", ...BASE_COLUMNS].sort());
   });
@@ -215,7 +233,7 @@ describe("DOMESTIC-SHIPPING-02 ③-②: 054 가 아직 반영되지 않아도 �
 
 describe("DOMESTIC-SHIPPING-02 ③-③: 모순된 배송비는 DB 에 닿기 전에 거절된다", () => {
   it("🔴 UNREAD 인데 배송비 0원 — 한 행도 쓰지 않고 거절한다", async () => {
-    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054]));
+    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054, ...COLUMNS_084]));
     supabaseRef.current = stub;
 
     const result = await recordPriceObservations([
@@ -231,7 +249,7 @@ describe("DOMESTIC-SHIPPING-02 ③-③: 모순된 배송비는 DB 에 닿기 전
   });
 
   it("🔴 ORDER_TIME 인데 배송비 12,000원 — 거절한다(45885bf 가 잡은 그 자리)", async () => {
-    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054]));
+    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054, ...COLUMNS_084]));
     supabaseRef.current = stub;
 
     const result = await recordPriceObservations([
@@ -242,7 +260,7 @@ describe("DOMESTIC-SHIPPING-02 ③-③: 모순된 배송비는 DB 에 닿기 전
   });
 
   it("FREE·FLAT 만 금액과 함께 저장된다 — FREE 는 0, FLAT 은 실측값", async () => {
-    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054]));
+    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054, ...COLUMNS_084]));
     supabaseRef.current = stub;
 
     const result = await recordPriceObservations([
@@ -256,7 +274,7 @@ describe("DOMESTIC-SHIPPING-02 ③-③: 모순된 배송비는 DB 에 닿기 전
   });
 
   it("한 배치에 모순 행이 하나라도 있으면 «정상 행까지» 저장하지 않는다", async () => {
-    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054]));
+    const stub = makeSupabaseStub(new Set([...BASE_COLUMNS, ...COLUMNS_038, ...COLUMNS_054, ...COLUMNS_084]));
     supabaseRef.current = stub;
 
     const result = await recordPriceObservations([

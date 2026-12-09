@@ -258,6 +258,14 @@ export interface ShopifyProductResult {
    * shopify-market-probe.ts가 별도로 /meta.json을 다시 fetch하지 않고 이 값을
    * 그대로 재사용하도록 노출한다. */
   shopMeta: ShopifyShopMeta | null;
+  /**
+   * 🔵 D8(CPO 승인, 2026-12-09) — `/meta.json` 요청이 **어떻게 끝났는지**.
+   *
+   * 🔴 `shopMeta === null` 하나로는 「HTTP 오류」·「통신 실패」·「요청조차 안 했다」가
+   *    전부 같은 값이 된다. 그 셋은 서로 다른 사실이고, 그 구분이 D8 의 전부다.
+   * 🔴 이 칸을 **통화 추정·가격 거부 근거로 쓰지 않는다**(CPO 명시) — 관측 기록 전용이다.
+   */
+  shopMetaStatus: ShopMetaFetchStatus;
 }
 
 export interface ShopifyShopMeta {
@@ -304,6 +312,33 @@ export function shipsToCountry(shopMeta: ShopifyShopMeta | null, countryCode: st
   return list.includes(countryCode.trim().toUpperCase());
 }
 
+export const SHOP_META_FETCH_STATUSES = [
+  "OK",
+  "NO_CURRENCY",
+  "HTTP_ERROR",
+  "REQUEST_FAILED",
+  "NOT_ATTEMPTED",
+] as const;
+
+/**
+ * 🔵 D8 — `/meta.json` 관측 «시도» 의 결말. 어휘의 단일 출처는 위 배열 하나다
+ * (054 의 `SHIPPING_POLICY_STATUSES` 선례 — DB CHECK 가 같은 다섯 개를 닫는다).
+ *
+ *   OK              200 · 기준 통화 선언됨
+ *   NO_CURRENCY     200 · `currency` 필드가 없다
+ *   HTTP_ERROR      응답은 왔고 `!ok`
+ *   REQUEST_FAILED  요청은 시도했으나 통신·파싱 실패
+ *   NOT_ATTEMPTED   🔴 **요청을 시도하지 않았음이 «명확한» 경우만**(CPO 조건) —
+ *                   `/meta.json` 을 애초에 부르지 않는 생산자만 적는다
+ *   null(저장 측)   기존 데이터 또는 **계측하지 않은 경로**
+ */
+export type ShopMetaFetchStatus = (typeof SHOP_META_FETCH_STATUSES)[number];
+
+export interface ShopMetaFetchResult {
+  meta: ShopifyShopMeta | null;
+  status: ShopMetaFetchStatus;
+}
+
 /** 실측 확인(2026-08-03, CEO 리포트) — Shopify Markets를 쓰는 스토어는
  * `/products/{handle}.json`의 `variants[].price_currency`가 "요청이 어느
  * 지역에서 왔는지"에 따라 달라진다(presentment currency, 지오 기반). 영국
@@ -314,13 +349,21 @@ export function shipsToCountry(shopMeta: ShopifyShopMeta | null, countryCode: st
  * 필드는 매장 관리자가 설정한 고정 기준 통화라 지역에 관계없이 항상 같다 —
  * 이 값을 always-authoritative override로 쓴다(있으면 무조건 우선, 없을 때만
  * variant.price_currency로 폴백). */
-export async function fetchShopifyShopMeta(origin: string): Promise<ShopifyShopMeta | null> {
+/**
+ * 🔵 D8 — `fetchShopifyShopMeta` 의 **실제 구현**. 달라진 것은 「왜 null 인지」를
+ * 같이 돌려준다는 것뿐이고 **요청 수·헤더·타임아웃·파싱 규칙은 한 글자도 같다**
+ * (추가 HTTP 0 · 불변조건 ⑦).
+ *
+ * 🔴 `NOT_ATTEMPTED` 를 여기서 내지 않는다 — 이 함수는 **항상 시도한다**.
+ *    CPO 조건: `shopMeta === null` 만으로 미시도를 추정하지 않는다.
+ */
+export async function fetchShopifyShopMetaWithStatus(origin: string): Promise<ShopMetaFetchResult> {
   try {
     const response = await fetchWithDomainRateLimit(`${origin}/meta.json`, {
       headers: { Accept: "application/json", "User-Agent": CHROME_UA },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
-    if (!response.ok) return null;
+    if (!response.ok) return { meta: null, status: "HTTP_ERROR" };
     const meta = (await response.json()) as {
       currency?: string;
       country?: string;
@@ -332,15 +375,25 @@ export async function fetchShopifyShopMeta(origin: string): Promise<ShopifyShopM
     const shipsTo = Array.isArray(meta.ships_to_countries)
       ? meta.ships_to_countries.filter((c): c is string => typeof c === "string").map((c) => c.trim().toUpperCase())
       : null;
-    return {
+    const parsed: ShopifyShopMeta = {
       currency: meta.currency ? meta.currency.toUpperCase() : null,
       country: meta.country ? meta.country.toUpperCase() : null,
       name: meta.name ? meta.name.trim() : null,
       shipsToCountries: shipsTo && shipsTo.length > 0 ? shipsTo : null,
     };
+    /* 🔴 200 인데 통화를 «선언하지 않은» 것과 요청이 실패한 것은 다른 사실이다. */
+    return { meta: parsed, status: parsed.currency ? "OK" : "NO_CURRENCY" };
   } catch {
-    return null;
+    return { meta: null, status: "REQUEST_FAILED" };
   }
+}
+
+/**
+ * 🟢 D8 — 기존 호출부와 기존 테스트의 시그니처를 **그대로** 유지하는 위임 한 줄이다
+ * (동작 불변). 🔴 구현을 두 벌로 가르지 않는다 — 위 함수 **하나** 가 소유한다.
+ */
+export async function fetchShopifyShopMeta(origin: string): Promise<ShopifyShopMeta | null> {
+  return (await fetchShopifyShopMetaWithStatus(origin)).meta;
 }
 
 /** URL에 Shopify Markets 로케일 프리픽스(/en-kr/products/... 등)가 있으면 그대로
@@ -439,7 +492,9 @@ export async function fetchShopifyProductJson(
   // 지오로케이션과도 무관해진다(N-4.19가 원래 얻으려던 성질은 그대로 유지).
   // junioredition(대표님 보호 지정)으로 회귀 없음을 확인했다 — 파라미터 없음/
   // ?country=GB/?currency=GBP 세 경우 모두 33.00으로 동일하다.
-  const shopMeta = await fetchShopifyShopMeta(origin);
+  /* 🔵 D8 — 같은 요청이다(추가 HTTP 0). 달라진 것은 「왜 null 인지」를 같이 받는 것뿐이다. */
+  const shopMetaFetch = await fetchShopifyShopMetaWithStatus(origin);
+  const shopMeta = shopMetaFetch.meta;
   const shopCountry = shopMeta?.country ?? null;
   const shopCurrency = shopMeta?.currency ?? null;
   const marketParam = shopCountry
@@ -611,6 +666,7 @@ export async function fetchShopifyProductJson(
   return {
     images,
     shopMeta,
+    shopMetaStatus: shopMetaFetch.status,
     productData: {
       title: product.title,
       brand: product.vendor,
@@ -641,7 +697,9 @@ export async function fetchShopifyProductJs(url: string): Promise<ShopifyProduct
   // 코드 필드 자체가 없어서(주석대로) 지오 기반 환산 여부를 사후 검증할 방법이
   // 아예 없다 — 그래서 요청 시점에 확정하는 이 방식이 .json보다 오히려 더
   // 필요하다.
-  const shopMeta = await fetchShopifyShopMeta(origin);
+  /* 🔵 D8 — .json 경로와 같은 이유로 상태까지 받는다(요청 수 불변). */
+  const shopMetaFetch = await fetchShopifyShopMetaWithStatus(origin);
+  const shopMeta = shopMetaFetch.meta;
   const shopCurrency = shopMeta?.currency ?? null;
   const currencyParam = shopCurrency ? `?currency=${shopCurrency}` : "";
 
@@ -685,6 +743,7 @@ export async function fetchShopifyProductJs(url: string): Promise<ShopifyProduct
   return {
     images,
     shopMeta,
+    shopMetaStatus: shopMetaFetch.status,
     productData: {
       title: product.title,
       brand: product.vendor,

@@ -1,4 +1,4 @@
-import type { ShopifyShopMeta } from "./shopify-product-json";
+import type { ShopMetaFetchStatus, ShopifyShopMeta } from "./shopify-product-json";
 
 /**
  * SMALLABLE-MARKET-PROBE-1(CPO 지시, 2026-09-13) — 시장 관측 한 건의 모양.
@@ -29,6 +29,17 @@ export interface MarketProbeResult {
    * "국가가 없다"가 아니다 — 저장부가 market_country를 null로 남기고, 통화나
    * 요청한 배송국가로 그 칸을 채우지 않는다. */
   shopMeta: ShopifyShopMeta | null;
+  /**
+   * 🔵 D8(CPO 승인, 2026-12-09) — 이 관측에서 `/meta.json` 요청이 **어떻게 끝났는지**.
+   *
+   * 🔴 **optional 로 두지 않는다.** 생산자는 둘(Shopify probe · 비-Shopify probe)뿐이고,
+   *    optional 이면 새 생산자가 이 칸을 조용히 빠뜨린다 — WU-137 의 그 구멍이다.
+   *    필수로 두면 **빠뜨리면 typecheck 가 막는다.**
+   * 🔴 그러나 `null` 은 허용한다 — 「계측하지 않은 경로」라는 정당한 값이다.
+   *    🔴 거기에 `NOT_ATTEMPTED` 를 적지 않는다: 그것은 「시도하지 않았음이 **명확한**
+   *    경우」만 쓰는 값이고(CPO 조건), 모르는 자리를 아는 값으로 바꿔 적으면 안 된다.
+   */
+  shopMetaStatus: ShopMetaFetchStatus | null;
   /** P-12A(대표님/CPO 지시, 2026-08-31) — fetchShopifyProductJson이 이미
    * 추출하던 productData.regularPrice/available을 그대로 노출한다(신규 fetch
    * 없음). regularPrice가 amount보다 클 때만 "실제 할인 중"이다. */

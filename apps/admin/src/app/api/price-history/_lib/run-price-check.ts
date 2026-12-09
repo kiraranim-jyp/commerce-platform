@@ -151,6 +151,9 @@ export function buildAdditionalMarketObservations(params: {
       sourceProductUrl: probe.sourceUrl,
       marketCode: probe.marketCode,
       marketCountry: probe.shopMeta?.country ?? null,
+      /* 🔵 D8 — probe 가 **이미 들고 있는** 값을 그대로 옮긴다(추가 HTTP 0 · 새 판정 0). */
+      shopCurrency: probe.shopMeta?.currency ?? null,
+      shopMetaStatus: probe.shopMetaStatus,
       currency: probe.currency,
       priceAmount: probe.amount,
       exchangeRate:
@@ -285,6 +288,12 @@ function buildCostBasisObservation(params: {
       // 그 매장이 /meta.json에 스스로 적어 둔 기준 국가다.
       marketCode: probe?.marketCode ?? null,
       marketCountry: probe?.shopMeta?.country ?? null,
+      /* 🔵 D8 — probe 가 없으면(= 폴백 경로) 두 칸은 **null** 이다.
+         🔴 거기에 `NOT_ATTEMPTED` 를 적지 않는다 — 그 경로에서 `/meta.json` 을
+            실제로 물었는지 여기서는 알 수 없고, CPO 조건은 「시도하지 않았음이
+            **명확할** 때만」이다. 모르는 자리는 모른다고 적는다. */
+      shopCurrency: probe?.shopMeta?.currency ?? null,
+      shopMetaStatus: probe?.shopMetaStatus ?? null,
       // GLOBAL-MARKET ③ — probe가 실제로 조회한 URL을 그대로 남긴다. 판매처
       // 식별(sellerIdentityKey)이 호스트명을 우선 쓰기 때문이다. 비-Shopify
       // (probe 실패)면 예전처럼 null 그대로다.

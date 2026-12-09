@@ -291,6 +291,9 @@ async function probeSmallableMarket(
     // smallable에는 매장 기준 국가를 선언하는 엔드포인트가 없다 — 없는 선언을
     // 요청한 배송국가로 대신 채우지 않는다(market_country는 계속 NULL이다).
     shopMeta: null,
+    /* 🔵 D8 — 🟢 이 파일에는 `/meta.json` 호출이 **한 건도 없다**(전수 확인) ⟹
+       「시도하지 않았음이 명확하다」는 CPO 조건을 충족하는 유일한 자리다. */
+    shopMetaStatus: "NOT_ATTEMPTED",
     // 정가/할인 구분은 이 JSON-LD에 없다. 현재가를 정가로 복사하면 할인이 없는
     // 상품에 가짜 할인이 생긴다 — 없으면 없는 채로 둔다.
     regularPrice: null,
