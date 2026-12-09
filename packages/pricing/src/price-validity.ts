@@ -31,6 +31,22 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
  */
 export type PriceValidity = "VALID" | "MISSING" | "INVALID" | "UNRESOLVED" | "REJECTED_CURRENCY";
 
+/**
+ * 🔴🔴 **D14(CPO 승인 2026-12-09) — 「통화 때문에 거부된 가격」이라는 술어의 주인.**
+ *
+ * 그 상태를 읽는 자리가 셋으로 늘었다(원가 선택 · 대시보드 readiness · 브랜드 표본).
+ * 각 자리에서 `=== "REJECTED_CURRENCY"` 를 따로 적으면 그 어휘의 주인이 넷이 되고,
+ * 여섯 번째 자리가 생기는 날 하나가 빠진다 — 그래서 **술어를 이 파일이 소유한다**
+ * (`PriceValidity` 를 선언한 파일이다).
+ *
+ * 🔴 이 술어는 **다른 네 상태를 묶지 않는다.** `MISSING`·`INVALID`·`UNRESOLVED` 는
+ *    「값을 못 얻었다」이고 이쪽은 「값을 얻었는데 우리가 안 쓴다」다 — 그 둘을 한
+ *    조건으로 합치면 D12 가 되돌아간다.
+ */
+export function isCurrencyRejectedPrice(validity: PriceValidity | null | undefined): boolean {
+  return validity === "REJECTED_CURRENCY";
+}
+
 export interface ResolvedSourcePrice {
   validity: PriceValidity;
   amount: number | null;

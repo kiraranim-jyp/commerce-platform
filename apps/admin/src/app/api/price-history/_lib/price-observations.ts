@@ -299,8 +299,45 @@ export function isCostBasisOriginObservation(record: { sourceLabel: string | nul
  * ORIGIN_FX가 한 건도 없는 스냅샷(이 변경 이전에만 확인된 상품)은 반환값이
  * 예전 필터 결과와 **완전히 동일**하다 — KR_MARKET/null 행이 그대로 원가로
  * 남는다. 과거 행을 지우거나 다시 계산하지 않는다(읽는 쪽만 달라진다).
+ *
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴 D14(CPO 승인 2026-12-09) — `canonicalPriceRejected` 가 «왜» 필요한가
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * GBP 매장(`www.junioredition.com`)에서 원상품 가격이 **KRW** 로 추출된 스냅샷
+ * 27건이 운영에 있다. 그 스냅샷들의 SELLER_ORIGIN 관측 75행은 전부 KRW 이고
+ * `ORIGIN_FX` 가 **한 건도 없다** — 그래서 위의 KR_MARKET 제거 규칙이 발화하지
+ * 않고, 판매처가 한국 방문자에게 보여주는 표시가가 그대로 «원가» 가 됐다.
+ * 실측: sellability GREEN「판매 추천」 4건 · 추천 판매가 역산 4/4 일치
+ * (₩177,900 + ₩12,000) / (1 − 0.10 − 0.12) = 243,461.5 → 저장된 판매가 ₩243,500.
+ *
+ * 🔴 **그 자리를 라벨 규칙으로 고치지 않는다.** 「ORIGIN_FX 없이 KR_MARKET/null
+ *    만 있으면 원가 후보 0」을 전역으로 넣으면 그 모양인 스냅샷 **140건 중 119건이
+ *    정상 상품**(GBP 74 · USD 25 · EUR 16 · EUR 4)이고 그 119건 **전건**의 원가가
+ *    사라진다(운영 전수 실측 2026-12-09). 그래서 CPO 가 그 방향을 금지했다.
+ *
+ * 🔴 **관측 행도 고치지 않는다.** `price_krw = NULL` 은 migration 040(대표님 지시
+ *    2026-08-27)이 「완전 품절이라 가격 자체가 없음」으로 이미 의미를 배정한 값이다
+ *    — 거기에 「통화 때문에 거부」라는 세 번째 뜻을 얹지 않는다.
+ *
+ * 🟢 그래서 끊는 축은 **그 스냅샷의 `canonicalProduct.priceValidity` 하나** 다.
+ *    `REJECTED_CURRENCY`(D12) 는 「값을 읽었지만 통화 정책으로 채택하지 않았다」이고,
+ *    같은 페이지에서 읽은 그 판매처의 표시가도 **같은 결함을 공유한다**.
+ *    선례도 있다 — `canComputeCost` 가 이미 `priceValidity === "VALID"` 를 본다
+ *    (market-intelligence.ts · STATIC_SNAPSHOT 분기). 이 옵션은 그 규칙을 관측
+ *    경로에도 같은 모양으로 적용하는 것뿐이다.
+ *
+ * 🔴 **옵션이 없거나 false 면 동작이 완전히 같다** — 기존 호출부·기존 데이터 회귀 0.
+ * 🔴 `KR_MARKET` / `ORIGIN_FX` / `MARKET_PROBE` 규칙은 한 줄도 바뀌지 않았고,
+ *    새 `source_label` 값도 만들지 않았다.
  */
-export function selectCostBasisOriginObservations<T extends { sourceLabel: string | null }>(records: T[]): T[] {
+export function selectCostBasisOriginObservations<T extends { sourceLabel: string | null }>(
+  records: T[],
+  opts?: { canonicalPriceRejected?: boolean },
+): T[] {
+  /* 🔴 원상품 가격 자체가 통화 정책으로 거부된 스냅샷이면 그 판매처의 관측은
+     원가 근거가 아니다 — 금액을 고르기 «전» 에 끊는다(아래 라벨 규칙 불변). */
+  if (opts?.canonicalPriceRejected === true) return [];
   const candidates = records.filter(isCostBasisOriginObservation);
   if (!candidates.some((r) => r.sourceLabel === ORIGIN_FX_SOURCE_LABEL)) return candidates;
   return candidates.filter((r) => r.sourceLabel !== KR_MARKET_SOURCE_LABEL);

@@ -5,6 +5,7 @@ import type { CanonicalProduct, PlatformId } from "@commerce/shared";
 import {
   computePriceDecision,
   computeSellability,
+  isCurrencyRejectedPrice,
   priceLevelFromVerdict,
   summarizeDomesticMarketSplit,
   type PriceLevel,
@@ -138,7 +139,13 @@ async function computePriceSummaryForSnapshot(
   // GLOBAL-ORIGIN-PRICE-WIRING-1(CEO 지시, 2026-09-13) — market-intelligence.ts와
   // 같은 이유로 같은 헬퍼를 쓴다. readiness의 원가가 화면 원가와 다른 행을
   // 읽으면 "판매 가능"과 "마진"이 서로 다른 근거 위에 서게 된다.
-  const originHistory = selectCostBasisOriginObservations(originRecords);
+  //
+  // 🔴🔴 D14(CPO 승인 2026-12-09) — market-intelligence.ts 와 **같은 이유로 같은
+  // 인자**를 넘긴다. 대시보드가 상품 상세와 다른 원가를 쓰면 같은 상품에서
+  // 「판매 추천」과 「원가 확인 필요」가 동시에 나간다(위 주석이 적어 둔 그 구멍).
+  const originHistory = selectCostBasisOriginObservations(originRecords, {
+    canonicalPriceRejected: isCurrencyRejectedPrice(product.priceValidity),
+  });
   const costPriceKrw = originHistory[0]?.priceKrw ?? null;
   const domesticRecords = [...domesticShopHistory, ...naverShoppingHistory];
   /**

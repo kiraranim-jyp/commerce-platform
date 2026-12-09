@@ -49,6 +49,7 @@ import {
   resolveBuyerImportCharge,
   resolveCategoryCostPolicy,
   resolveOverseasShipping,
+  isCurrencyRejectedPrice,
   type UnifiedPriceDecision,
   type PriceObservationRecord,
 } from "@commerce/pricing";
@@ -315,7 +316,17 @@ export async function computeMarketIntelligence(
   // 시장 가격 기준이어야 하므로(₩168,000은 판매처가 한국 방문자에게 보여주는
   // 자체 환산가다) 선택 규칙을 헬퍼 한 곳에 모았다 — 아래 costPriceKrw/costBasis/
   // 원가추세는 전부 이 배열만 읽으므로 판정 로직 자체는 그대로다.
-  const originHistory = selectCostBasisOriginObservations(originRecords);
+  //
+  // 🔴🔴 D14(CPO 승인 2026-12-09) — 원상품 가격이 **통화 정책으로 거부된** 스냅샷
+  // 에서는 그 판매처의 KR 표시가 관측을 원가 근거로 쓰지 않는다. 같은 페이지에서
+  // 읽은 같은 결함이고, 그 금액이 원가 → 마진 → 추천 판매가 → 알림까지 간 것이
+  // 운영에서 실측됐다(판매가 ₩243,500 역산 4/4 일치). 술어의 주인은
+  // `isCurrencyRejectedPrice`(packages/pricing/src/price-validity.ts)다 —
+  // 이 자리에 `=== "REJECTED_CURRENCY"` 를 적으면 그 어휘의 주인이 둘이 된다.
+  // 🟢 그 상태가 아닌 상품은 인자가 false 라 **동작이 완전히 같다**.
+  const originHistory = selectCostBasisOriginObservations(originRecords, {
+    canonicalPriceRejected: isCurrencyRejectedPrice(product.priceValidity),
+  });
 
   // P-19-B Sprint 7(CPO 지시, 2026-09-02) — "🟢 동일상품 확인" 가격과 "🟡 비교상품"
   // 시장 참고가격을 완전히 분리된 두 버킷으로 집계한다. domestic_product_links의

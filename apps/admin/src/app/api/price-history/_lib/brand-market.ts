@@ -1,6 +1,11 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { resolveBrand, stripShopifyLocalePrefix, normalizeUrl } from "@commerce/crawler";
-import { computeBrandMarketProfile, type BrandMarketProfile } from "@commerce/pricing";
+import {
+  computeBrandMarketProfile,
+  isCurrencyRejectedPrice,
+  type BrandMarketProfile,
+  type PriceValidity,
+} from "@commerce/pricing";
 import { selectCostBasisOriginObservations } from "./price-observations";
 
 /**
@@ -22,6 +27,12 @@ interface SnapshotBrandRow {
   id: string;
   brand: string | null;
   sourceUrl: string | null;
+  /** 🔴 D14(CPO 승인 2026-12-09) — 원상품 가격이 **통화 정책으로 거부된** 상품은
+   *  그 판매처 관측도 원가 근거가 아니다. 브랜드 표본은 「같은 브랜드 다른 상품의
+   *  원가」이므로 그 축이 여기서도 똑같이 필요하다 — 안 넣으면 상품 화면은 「원가
+   *  확인 필요」인데 브랜드 중위가는 그 오염 금액을 표본으로 쓴다.
+   *  🟢 workspace 전체를 끌어오지 않는다(위 주석과 같은 JSON path select 패턴). */
+  priceValidity: PriceValidity | null;
 }
 
 interface PriceObservationRow {
@@ -59,7 +70,9 @@ export async function computeBrandMarketProfileFor(brandRaw: string | undefined)
   // 값만 PostgREST JSON path select로 가볍게 조회한다.
   const { data: snapshots, error: snapErr } = await supabase
     .from("product_snapshots")
-    .select("id, brand:workspace->canonicalProduct->brand->>value, sourceUrl:workspace->canonicalProduct->>sourceUrl");
+    .select(
+      "id, brand:workspace->canonicalProduct->brand->>value, sourceUrl:workspace->canonicalProduct->>sourceUrl, priceValidity:workspace->canonicalProduct->>priceValidity",
+    );
   if (snapErr || !snapshots) return null;
 
   const matching = (snapshots as SnapshotBrandRow[]).filter(
@@ -104,10 +117,16 @@ export async function computeBrandMarketProfileFor(brandRaw: string | undefined)
     list.push(row);
     rowsBySnapshot.set(row.snapshot_id, list);
   }
+  /* 🔴 D14 — 통화 거부 상품의 snapshot id 집합. `matching` 은 이미 이 브랜드로
+     좁혀진 목록이고, 거기서 상태만 읽는다(추가 조회 0). */
+  const currencyRejectedSnapshotIds = new Set(
+    matching.filter((s) => isCurrencyRejectedPrice(s.priceValidity)).map((s) => s.id),
+  );
   const latestPerSnapshot = new Map<string, PriceObservationRow>();
   for (const [snapshotId, rows] of rowsBySnapshot) {
     const costBasis = selectCostBasisOriginObservations(
       rows.map((row) => ({ ...row, sourceLabel: row.source_label ?? null })),
+      { canonicalPriceRejected: currencyRejectedSnapshotIds.has(snapshotId) },
     );
     if (costBasis[0]) latestPerSnapshot.set(snapshotId, costBasis[0]);
   }
