@@ -1,5 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { generateJobKey } from "./job-key";
+/* 🔴 D16-B — 키 생성기는 하나다. 호출부에서 손으로 만들지 않는다. */
+import { buildSiblingKeys, siblingKeyColumns } from "./snapshot-sibling-keys";
 import type { ProductSnapshot, ProductSnapshotSummary, SnapshotWorkspaceState } from "./types";
 
 interface SnapshotRow {
@@ -324,13 +326,29 @@ export async function saveSnapshot(
       }
     }
     // 남의 스냅샷 id를 보내도 workspace가 다르면 0행이 갱신된다(덮어쓰기 불가).
-    const { data, error } = await supabase
-      .from("product_snapshots")
-      .update({ ...row, workspace: workspaceToWrite, updated_at: new Date().toISOString() })
-      .eq("id", input.id)
-      .eq("workspace_id", input.workspaceId)
-      .select()
-      .maybeSingle();
+    /* ══ 🔴🔴 D16-B ①(W1) — 두 키를 **이 update 문장의 같은 객체에** 넣는다 ════════
+       별도 UPDATE 로 따라 쓰면 「source_url 은 바뀌었는데 key 는 옛값」인 중간
+       상태가 생긴다. 🔴 canonical 키는 **실제로 쓰는** workspace(`workspaceToWrite`)
+       에서 뽑는다 — searchRun 보존이 그 칸을 바꾸지 않으므로 값은 같지만, 쓰는
+       값에서 뽑는 것이 「저장된 것과 키가 일치한다」는 불변식의 근거다. */
+    const updateKeys = siblingKeyColumns(buildSiblingKeys(input.sourceUrl, workspaceToWrite));
+    const runUpdate = (patch: Record<string, unknown>) =>
+      supabase
+        .from("product_snapshots")
+        .update({
+          ...row,
+          workspace: workspaceToWrite,
+          ...patch,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", input.id)
+        .eq("workspace_id", input.workspaceId)
+        .select()
+        .maybeSingle();
+    /* 🔴 **독립 2층** — 085 미적용 환경(키 컬럼 없음)에서도 저장이 막히지 않는다.
+       🔴 `!data`(그 스냅샷이 없다)는 **재시도하지 않는다** — 컬럼 부재가 아니다. */
+    let { data, error } = await runUpdate(updateKeys);
+    if (error) ({ data, error } = await runUpdate({}));
     if (error) return { ok: false, error: error.message };
     if (!data) return { ok: false, error: "스냅샷을 찾을 수 없습니다." };
     return { ok: true, snapshot: toSnapshot(data as SnapshotRow) };
@@ -369,21 +387,28 @@ export async function saveSnapshot(
   const productId = await createProductIdentity(supabase, input);
 
   const jobKey = await generateJobKey();
-  const { data, error } = await supabase
-    .from("product_snapshots")
-    .insert({ ...row, job_key: jobKey, product_id: productId })
-    .select()
-    .single();
-  if (error) {
-    const { data: retryData, error: retryError } = await supabase
-      .from("product_snapshots")
-      .insert(row)
-      .select()
-      .single();
-    if (retryError) return { ok: false, error: retryError.message };
-    return { ok: true, snapshot: toSnapshot(retryData as SnapshotRow) };
-  }
-  return { ok: true, snapshot: toSnapshot(data as SnapshotRow) };
+  /* ══ 🔴🔴 D16-B ①(W2·W3) — **독립 3층 폴백** ══════════════════════════════════
+     두 키를 `row` 에 넣으면 085 미적용 환경에서 L1 과 아래 바닥 층이 **같이**
+     실패해 스냅샷 저장 자체가 막힌다(= 038 이 2026-08-25 에 일으킨 「모든 소스
+     가격 저장 막힘」 회귀). 반대로 `job_key` 옆에만 넣으면 **재시도가 키를 조용히
+     버린다**(부분 기록 → 조회가 ③의 UNKNOWN 으로 떨어진다). 그래서 층을 하나 더 둔다:
+
+       L1  키 + job_key/product_id
+       L2  job_key/product_id      ← 기존 1층(키 컬럼이 없는 환경)
+       L3  row                     ← 기존 바닥 층. 🔴 필드 집합을 **한 글자도 바꾸지 않는다**
+
+     🔴 층을 건너뛰지 않는다. 🔴 L1 실패가 「키 컬럼 부재」인지 다른 이유인지
+        구분하지 않는다 — 구분하려면 오류 문구를 읽어야 하고 그것은 깨지는 축이다. */
+  const insertKeys = siblingKeyColumns(buildSiblingKeys(input.sourceUrl, input.workspace));
+  const insertOnce = (payload: Record<string, unknown>) =>
+    supabase.from("product_snapshots").insert(payload).select().single();
+  const l1 = await insertOnce({ ...row, ...insertKeys, job_key: jobKey, product_id: productId });
+  if (!l1.error) return { ok: true, snapshot: toSnapshot(l1.data as SnapshotRow) };
+  const l2 = await insertOnce({ ...row, job_key: jobKey, product_id: productId });
+  if (!l2.error) return { ok: true, snapshot: toSnapshot(l2.data as SnapshotRow) };
+  const l3 = await insertOnce(row);
+  if (l3.error) return { ok: false, error: l3.error.message };
+  return { ok: true, snapshot: toSnapshot(l3.data as SnapshotRow) };
 }
 
 /** workspace jsonb를 그대로 복제해 새 행을 만든다 — status는 항상 IN_PROGRESS로
@@ -409,18 +434,23 @@ export async function duplicateSnapshot(
   }
   const source = original as SnapshotRow;
 
-  const { data, error } = await supabase
-    .from("product_snapshots")
-    .insert({
-      source_url: source.source_url,
-      title: source.title,
-      thumbnail_url: source.thumbnail_url,
-      status: "IN_PROGRESS",
-      workspace: source.workspace,
-      workspace_id: workspaceId,
-    })
-    .select()
-    .single();
+  const dupRow = {
+    source_url: source.source_url,
+    title: source.title,
+    thumbnail_url: source.thumbnail_url,
+    status: "IN_PROGRESS",
+    workspace: source.workspace,
+    workspace_id: workspaceId,
+  };
+  /* ══ 🔴🔴 D16-B ①(W4) — 원본의 **저장된 키를 복제하지 않는다** ═════════════════
+     원본이 backfill 전이면 그 키가 NULL 이고, 복제하면 NULL 이 번져 ③의 UNKNOWN
+     을 **새로** 만든다. 🟢 키는 `source_url` 과 `workspace` 의 순수 함수이므로
+     재계산이 정답이다(계약이 `source.source_url_key` 참조를 금지한다). */
+  const dupKeys = siblingKeyColumns(buildSiblingKeys(source.source_url, source.workspace));
+  const dupInsert = (payload: Record<string, unknown>) =>
+    supabase.from("product_snapshots").insert(payload).select().single();
+  let { data, error } = await dupInsert({ ...dupRow, ...dupKeys });
+  if (error) ({ data, error } = await dupInsert(dupRow));
   if (error) return { ok: false, error: error.message };
   return { ok: true, snapshot: toSnapshot(data as SnapshotRow) };
 }

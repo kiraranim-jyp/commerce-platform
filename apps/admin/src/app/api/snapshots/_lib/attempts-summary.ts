@@ -3,6 +3,8 @@ import type { PlatformId } from "@commerce/shared";
 /* 🔴 COMMERCE-LIFECYCLE-FINAL-02 — 「같은 상품인가」 판정을 새로 만들지 않는다.
    카테고리 추천 캐시가 같은 목적으로 이미 쓰는 정규화를 그대로 부른다. */
 import { computeSourceUrlKey } from "./category-recommendation-cache";
+/* 🔴 D16-B — 복합 키 판정 owner. 이 파일에서 키를 다시 만들지 않는다. */
+import { siblingKeysMatch, siblingKeysOfRow } from "./snapshot-sibling-keys";
 
 /** 기등록 확인을 위해 훑는 스냅샷 창. 🔴 다 채우면 «모른다» 로 간다(아래). */
 const SOURCE_SCAN_LIMIT = 1000;
@@ -331,6 +333,118 @@ export async function resolveSameSourceSnapshotIds(
     if (ids.length > 0) snapshotIds = [...new Set([snapshotId, ...ids])];
   }
 
+  return { state: "RESOLVED", snapshotIds };
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵🔵 **D16-B — 복합 키 형제 조회. 🔴 아직 «배선하지 않았다».**
+ *        (CPO 승인 2026-12-10 — 격리 구현·테스트까지 · **S5 조회 전환은 미승인**)
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴🔴 **이 함수를 부르는 운영 호출부는 «없다».** 위 `resolveSameSourceSnapshotIds`
+ *    가 여전히 유일한 운영 경로다. 계약이 그 사실을 잠근다 — 배선은 S5 에서
+ *    **③ 사전 검사와 «같은 배포로»** 켠다(아래 이유).
+ *
+ * ── 위 함수와 다른 점 둘 ───────────────────────────────────────────────────
+ * ① **WHERE 가 키 위에 선다** — `.eq("source_url_key", …)`. 그래서 창(1000)이
+ *    «무관한 행» 으로 차는 일이 없어진다. 🟢 D16-C 의 host 선필터는 여기서
+ *    **불필요** 하다(정확 일치가 이미 그보다 좁다) — 🔴 그래서 위 운영 함수의
+ *    선필터를 **지우지 않는다**. 둘은 서로 다른 경로다.
+ * ② **판정이 `siblingKeysMatch` 하나로 모인다** — `source_url` 문자열을 다시
+ *    정규화하지 않는다(저장된 키를 읽는다).
+ *
+ * ── 🔴🔴 ③ NULL 사전 검사가 이 설계의 가장 위험한 자리다 ──────────────────
+ * backfill 이 **중간에 멈춘 상태** 에서 이 조회를 켜면, 키가 NULL 인 형제가
+ * `.eq(key)` 에서 **빠진다** ⟹ `hasPriorSuccessfulAttempt` 가 false ⟹
+ * 🔴 **중복 등록이 조용히 열린다.** D15 의 오차단은 「막을 게 아닌데 막는」
+ * 방향이고 이쪽은 그 **반대** 다 — 더 나쁘다.
+ *
+ * 🔴 그래서 「NULL 인 행만 건너뛰고 나머지로 판정」을 **하지 않는다**. 그 workspace
+ *    에 키 NULL 이 **한 건이라도** 있으면 즉시 UNKNOWN 이고, `resolveCreateGate`
+ *    가 **BLOCKED_UNKNOWN**(= 기존 안전 동작)을 낸다.
+ * 🔴 그 결과 backfill 중에는 그 workspace 의 신규 CREATE 가 전부 막힌다 ⟹
+ *    **backfill 은 「읽기만 하는 준비」가 아니라 운영 영향이 있는 작업** 이다.
+ */
+export async function countMissingSiblingKeyRows(
+  supabase: ReturnType<typeof getSupabaseAdmin>,
+  workspaceId: string | null,
+): Promise<{ state: "OK"; missing: boolean } | { state: "UNKNOWN" }> {
+  if (!supabase) return { state: "UNKNOWN" };
+  /* 🔴 「하나라도 있는가」만 묻는다 — 전체 개수를 세지 않는다(판단이 같고 더 싸다). */
+  let query = supabase.from("product_snapshots").select("id").is("source_url_key", null).limit(1);
+  if (workspaceId) query = query.eq("workspace_id", workspaceId);
+  const { data, error } = await query;
+  /* 🔴 검사 «자체» 가 실패하면 UNKNOWN 이다 — 이 파일의 다른 실패 경로와 같은 규약. */
+  if (error) {
+    console.warn("[attempts-summary] 형제 키 NULL 사전 검사 실패:", error.message);
+    return { state: "UNKNOWN" };
+  }
+  return { state: "OK", missing: ((data ?? []) as unknown[]).length > 0 };
+}
+
+export async function resolveSameSourceSnapshotIdsByCompositeKey(
+  snapshotId: string,
+): Promise<SameSourceSnapshotScan> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { state: "UNKNOWN" };
+
+  const { data: snap, error: snapError } = await supabase
+    .from("product_snapshots")
+    .select("workspace_id, source_url_key, canonical_url_key")
+    .eq("id", snapshotId)
+    .maybeSingle();
+  if (snapError) {
+    console.warn("[attempts-summary] 원본 상품 확인 실패(복합 키):", snapError.message);
+    return { state: "UNKNOWN" };
+  }
+  const subjectRow = snap as {
+    workspace_id?: string | null;
+    source_url_key?: string | null;
+    canonical_url_key?: string | null;
+  } | null;
+  if (!subjectRow) return { state: "UNKNOWN" };
+
+  const workspaceId = subjectRow.workspace_id ?? null;
+  const subject = siblingKeysOfRow(subjectRow);
+  /* 🔴 주체 자신의 키가 없으면 판정할 수 없다 — 「형제가 없다」로 읽지 않는다. */
+  if (!subject.sourceUrlKey) return { state: "UNKNOWN" };
+
+  const precheck = await countMissingSiblingKeyRows(supabase, workspaceId);
+  if (precheck.state === "UNKNOWN") return { state: "UNKNOWN" };
+  if (precheck.missing) {
+    console.warn("[attempts-summary] 형제 키가 비어 있는 행이 있다 — 기등록 여부를 확정할 수 없다");
+    return { state: "UNKNOWN" };
+  }
+
+  let query = supabase
+    .from("product_snapshots")
+    .select("id, source_url_key, canonical_url_key")
+    .eq("source_url_key", subject.sourceUrlKey)
+    .order("created_at", { ascending: false })
+    .limit(SOURCE_SCAN_LIMIT);
+  if (workspaceId) query = query.eq("workspace_id", workspaceId);
+  const { data: siblings, error: siblingError } = await query;
+  if (siblingError) {
+    console.warn("[attempts-summary] 같은 원본 상품 조회 실패(복합 키):", siblingError.message);
+    return { state: "UNKNOWN" };
+  }
+  const rows = (siblings ?? []) as {
+    id: string;
+    source_url_key: string | null;
+    canonical_url_key: string | null;
+  }[];
+  /* 🔴 창 포화 규약은 **한 글자도 바꾸지 않는다** — 좁아진 범위에서도 차면 «모른다» 다. */
+  if (rows.length >= SOURCE_SCAN_LIMIT) {
+    console.warn(
+      `[attempts-summary] 스냅샷 스캔 한도(${SOURCE_SCAN_LIMIT}) 도달 — 기등록 여부를 확정할 수 없다`,
+    );
+    return { state: "UNKNOWN" };
+  }
+  const ids = rows
+    .filter((row) => siblingKeysMatch(subject, siblingKeysOfRow(row)))
+    .map((row) => row.id);
+  const snapshotIds = ids.length > 0 ? [...new Set([snapshotId, ...ids])] : [snapshotId];
   return { state: "RESOLVED", snapshotIds };
 }
 

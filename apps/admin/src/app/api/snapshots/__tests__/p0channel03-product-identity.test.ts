@@ -98,11 +98,25 @@ describe("④ 🔴 정체성이 없다고 셀러의 분석 결과를 버리지 �
   });
 
   it("job_key 와 같은 원칙 — 없어도 스냅샷은 저장된다", () => {
-    /* 재시도 경로는 row 만 쓴다(job_key·product_id 없이). 컬럼이 없는 환경에서도
-       저장 자체가 막히지 않는다. */
-    const retry = SRC.slice(SRC.indexOf("if (error) {", SRC.indexOf("const jobKey")));
-    expect(retry).toContain(".insert(row)");
-    expect(retry).not.toContain("product_id");
+    /* 🔴 D16-B(2026-12-10)에서 층이 **셋** 이 됐다(L1 키+job_key → L2 job_key → L3 row).
+       바닥 층은 여전히 `row` «만» 쓴다 — 컬럼이 없는 환경에서도 저장이 막히지 않는다.
+       🔴 원래 앵커(`if (error) {`)는 그 refactor 뒤 **다른 함수** 를 집었다(FAIL 로 드러났다) ⟹
+          범위를 `const jobKey` ~ `duplicateSnapshot` 선언으로 고정하고 **층 순서까지** 단언한다. */
+    const inserts = SRC.slice(
+      SRC.indexOf("const jobKey"),
+      SRC.indexOf("export async function duplicateSnapshot("),
+    );
+    expect(inserts).toContain("insertOnce(row)");
+    /* 🔴 바닥 층 호출에 다른 칸이 붙으면 085 미적용 환경에서 저장이 막힌다 */
+    expect(inserts).not.toContain("insertOnce({ ...row })");
+    expect(inserts).not.toContain("insertOnce({ ...row, ...insertKeys })");
+    /* 🟢 층 순서 — 키 층 → job_key 층 → 바닥 층 */
+    const l1 = inserts.indexOf("...insertKeys,");
+    const l2 = inserts.indexOf("insertOnce({ ...row, job_key: jobKey, product_id: productId })");
+    const l3 = inserts.indexOf("insertOnce(row)");
+    expect(l1).toBeGreaterThan(-1);
+    expect(l1).toBeLessThan(l2);
+    expect(l2).toBeLessThan(l3);
   });
 });
 

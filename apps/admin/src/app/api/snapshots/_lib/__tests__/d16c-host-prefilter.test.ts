@@ -209,10 +209,26 @@ describe("D16-C ⑤ D15 는 이 변경에 «포함되지 않는다»", () => {
     expect(prefilterKeeps(dress, sandalRow)).toBe(true);
   });
 
-  it("E-2 🔴 이 파일은 canonicalProduct 를 보지 않는다 — 복합 키는 D15 범위다", () => {
-    const SRC = readFileSync(new URL("../attempts-summary.ts", import.meta.url), "utf8");
-    expect(SRC).not.toContain("canonicalProduct");
-    expect(SRC).not.toContain("canonical_url_key");
+  it("E-2 🔴 **운영 경로** 는 복합 키를 보지 않는다 — D16-C 는 선필터일 뿐이다", () => {
+    /* 🔴 D16-B(2026-12-10)에서 이 계약을 **갱신·강화** 했다. 원래는 「이 파일에
+       `canonical_url_key` 가 없다」였는데, D16-B 가 **배선하지 않은** 복합 키 함수를
+       같은 파일에 **추가** 하면서 그 단언이 범위를 넘어섰다(FAIL 로 드러났다).
+       🟢 지켜야 할 불변식은 「D16-C 가 운영 판정을 바꾸지 않았다」이고, 그것은
+          **운영 함수 본문** 에 대한 단언이어야 한다. 🔴 느슨하게 하지 않고 **좁혔다**. */
+    const RAW = readFileSync(new URL("../attempts-summary.ts", import.meta.url), "utf8");
+    /* 🔴 **주석을 벗긴다** — 안 벗기면 D16-B 의 설명 주석이 슬라이스에 들어와
+       이 단언이 거짓 FAIL 을 낸다(이 저장소에서 여덟 번 걸린 함정 · 실제로 걸렸다). */
+    const SRC = RAW.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    const live = SRC.slice(
+      SRC.indexOf("export async function resolveSameSourceSnapshotIds("),
+      SRC.indexOf("export async function countMissingSiblingKeyRows("),
+    );
+    expect(live.length).toBeGreaterThan(500);
+    expect(live).not.toContain("canonicalProduct");
+    expect(live).not.toContain("canonical_url_key");
+    expect(live).not.toContain("siblingKeysMatch");
+    /* 🟢 그 함수의 최종 비교는 여전히 `source_url` 정규화다 */
+    expect(live).toContain("computeSourceUrlKey(row.source_url) === key");
   });
 });
 

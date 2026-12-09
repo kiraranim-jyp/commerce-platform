@@ -78,7 +78,7 @@ vi.mock("@/lib/supabase-admin", () => {
       if ("workspace_id" in s.eq) rows = rows.filter((r) => r.workspace_id === s.eq.workspace_id);
       /* 🔴 WHERE 를 다 적용한 «뒤» 에 limit 을 자른다 — PostgREST 순서 그대로다. */
       for (const [col, pattern] of Object.entries(s.ilike)) {
-        rows = rows.filter((r) => ilikeMatches((r as Record<string, unknown>)[col], pattern));
+        rows = rows.filter((r) => ilikeMatches((r as unknown as Record<string, unknown>)[col], pattern));
       }
       return s.limit ? rows.slice(0, s.limit) : rows;
     }
