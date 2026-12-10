@@ -84,6 +84,24 @@ vi.mock("../shopify-product-json", async (importOriginal) => {
       calls.push(url);
       return Promise.resolve(fakeFetch(url));
     }),
+    /**
+     * 🔴🔴 **S1 이후 probe 의 의존이 `…WithOutcome` 으로 옮겨졌다.**
+     *
+     * 🔴 이 줄이 없으면 `importOriginal` 스프레드 때문에 **실제 구현이 남아**
+     *    probe 가 **진짜 네트워크를 친다**(실측: 2147ms · 실가격 214300 이 들어왔다).
+     *    「mock 했으니 오프라인이다」를 전제로 두면 안 되는 자리다.
+     * 🟢 **같은 가짜 하나** 에서 파생시킨다 — 가짜가 둘이 되면 두 경로가 다른 값을 낸다.
+     */
+    fetchShopifyProductJsonWithOutcome: vi.fn((url: string) => {
+      calls.push(url);
+      const result = fakeFetch(url);
+      return Promise.resolve({
+        result,
+        failure: result ? null : "PRODUCT_DATA_MISSING",
+        httpStatus: result ? 200 : 404,
+        redirected: false,
+      });
+    }),
     fetchShopifyShopMeta: vi.fn(() =>
       Promise.resolve({ country: "GB", currency: "GBP", shipsToCountries: ["GB", "KR", "AU"] }),
     ),

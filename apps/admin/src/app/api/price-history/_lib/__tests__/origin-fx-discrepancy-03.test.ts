@@ -221,9 +221,23 @@ describe("MI-ORIGIN-FX-DISCREPANCY-03 — 미규명 2건의 원인", () => {
     /** 🟢 그리고 실제로 URL 에 다시 실어 보낸다. */
     expect(probeSrc, "🟢 쿼리로 다시 붙인다").toContain("?variant=${selectedVariantId}");
     /** 🔴 두 진입점 **모두** 에 전달한다 — 하나만 하면 한 스냅샷 안에서 옵션이 갈린다. */
-    expect(probeSrc, "🟢 기본 조회(원본)").toContain('probeMarket(origin, handle, "", requested.id)');
-    expect(probeSrc, "🟢 기본 조회(en-kr)").toContain('probeMarket(origin, handle, "en-kr", requested.id)');
-    expect(probeSrc, "🟢 확장 조회").toContain("probeMarket(origin, handle, code, requested.id)");
+    /**
+     * 🔵 **S1 이후** — 두 진입점은 `probeMarketWithOutcome` 을 부른다(사유를 같이 받는다).
+     * 🔴 **단언을 느슨하게 하지 않았다** — 함수 이름만 바꾸고 「두 시장 모두에 같은
+     *    옵션을 넘긴다」는 성질은 그대로 본다. 🟢 그리고 **옛 이름이 남아 있지 않은지** 도
+     *    같이 단언한다(둘이 공존하면 한쪽이 옵션을 잃는다).
+     */
+    expect(probeSrc, "🟢 기본 조회(원본)").toContain('probeMarketWithOutcome(origin, handle, "", requested.id)');
+    expect(probeSrc, "🟢 기본 조회(en-kr)").toContain(
+      'probeMarketWithOutcome(origin, handle, "en-kr", requested.id)',
+    );
+    expect(probeSrc, "🟢 확장 조회").toContain("probeMarketWithOutcome(origin, handle, code, requested.id)");
+    /**
+     * 🔴 **강화** — 옛 이름으로 «직접» 부르는 곳이 남아 있으면 그 경로는 사유를 잃는다.
+     *    `probeMarket(` 는 **위임 껍데기의 선언 한 곳** 에만 있어야 한다.
+     */
+    const bare = probeSrc.split("probeMarket(origin, handle").length - 1;
+    expect(bare, "🔴 옛 이름 직접 호출이 남아 있다").toBe(0);
 
     /**
      * 🔴🔴 **WIRING-04A 보완 — 「명시했는데 쓸 수 없으면 가격을 내놓지 않는다」.**
@@ -245,9 +259,14 @@ describe("MI-ORIGIN-FX-DISCREPANCY-03 — 미규명 2건의 원인", () => {
      */
     expect(probeSrc, "🟢 URL 은 여전히 handle 로 조립한다").toContain("/products/${handle}`");
     expect(probeSrc, "🟢 `.json` 은 쿼리 «앞» 이다").toContain("${base}.json${variantQuery}");
-    expect(probeSrc, "🟢 가격/통화가 없으면 관측을 만들지 않는다(조용한 대체 금지)").toContain(
-      "if (!price || !price.currency) return null;",
-    );
+    /**
+     * 🔵 **S1 이후** — 같은 게이트가 `{` 블록이 됐다(사유를 같이 돌려주기 때문).
+     * 🔴 **성질은 그대로 본다** — ⒜ 그 조건이 있고 ⒝ 그 분기에서 **관측을 만들지 않는다**.
+     *    🟢 `result: null` 까지 단언하므로 「조용한 대체」가 들어오면 FAIL 한다.
+     */
+    expect(probeSrc, "🟢 가격/통화 게이트가 있다").toContain("if (!price || !price.currency) {");
+    const gate = probeSrc.slice(probeSrc.indexOf("if (!price || !price.currency) {"));
+    expect(gate.slice(0, 700), "🟢 그 분기는 관측을 만들지 않는다(조용한 대체 금지)").toContain("result: null,");
     expect(probeSrc, "🟢 배송 가능 게이트가 그대로다").toContain("marketMayBeObserved");
   });
 

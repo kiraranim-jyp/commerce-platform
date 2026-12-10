@@ -1,4 +1,5 @@
 import type { MarketProbeResult } from "./market-probe-result";
+import type { MarketProbeContext } from "./market-probe-outcome";
 import { probeAdditionalShopifyMarkets } from "./shopify-market-probe";
 import { extractShopifyHandle } from "./shopify-product-json";
 import { isSmallableProductUrl, probeSmallableMarkets } from "./smallable-market-probe";
@@ -58,11 +59,19 @@ export function supportsSiteMarketProbe(url: string): boolean {
 export async function probeAdditionalMarkets(
   sourceUrl: string,
   excludeMarketCodes: string[],
+  /**
+   * 🔵 **S1** — Shopify 경로에만 전달한다.
+   *
+   * 🔴 사이트별 probe(smallable)에는 **넘기지 않는다** — 그 경로는 Shopify JSON 을
+   *    쓰지 않아 사유 분류의 owner 가 없다. 넘기면 「계측된다」는 거짓이 된다.
+   *    ⟹ 이번 계측 범위는 **Shopify probe** 이고 그 사실을 코드로도 적어 둔다.
+   */
+  context?: MarketProbeContext,
 ): Promise<MarketProbeResult[]> {
   // Shopify 판별이 먼저다. handle을 뽑을 수 있으면 그 상품은 Shopify이고, 그
   // 경우 아래 사이트별 목록은 쳐다보지도 않는다(기존 동작 보존).
   if (extractShopifyHandle(sourceUrl)) {
-    return probeAdditionalShopifyMarkets(sourceUrl, excludeMarketCodes);
+    return probeAdditionalShopifyMarkets(sourceUrl, excludeMarketCodes, context);
   }
   const site = SITE_MARKET_PROBES.find((probe) => probe.supports(sourceUrl));
   return site ? site.probe(sourceUrl, excludeMarketCodes) : [];

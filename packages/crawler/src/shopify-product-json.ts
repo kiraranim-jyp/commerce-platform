@@ -3,6 +3,10 @@ import type { ExtractedProductData, SelectedVariantResolution } from "./product-
 import { fetchWithDomainRateLimit } from "./rate-limit/domain-rate-limiter";
 import type { ImageCandidate } from "./strategies/types";
 import { hasRealOptionAxes } from "./utils/real-option-axes";
+import {
+  probeRedirected,
+  type MarketProbeFailure,
+} from "./market-probe-outcome";
 
 const FETCH_TIMEOUT_MS = 10000;
 const CHROME_UA =
@@ -387,12 +391,60 @@ export function stripShopifyLocalePrefix(url: string): string {
  * 추출) 목적으로 호출하는 곳(shopify.site-strategy.ts)은 호출 전에 로케일
  * 프리픽스를 직접 벗겨서 넘겨야 한다 — 그 이유는 그 파일의 주석 참고
  * (N-3.76 2차, en-kr URL이 실제 통화를 KRW로 잘못 표시한 버그). */
+/**
+ * 🔵 **S1** — Shopify 상품 JSON 조회 한 번의 결과. 🔴 성공·실패를 **같은 모양** 으로 담는다.
+ *
+ * 🔴 `result === null` 이면 `failure` 가 반드시 있고, `result !== null` 이면 `failure` 는 null 이다.
+ *    (그 불변식을 계약으로 잠근다 — 한쪽만 채워진 「실패인데 사유 없음」 상태를 만들지 않는다.)
+ */
+export interface ShopifyProductJsonAttempt {
+  result: ShopifyProductResult | null;
+  failure: MarketProbeFailure | null;
+  /** 🔴 응답이 온 경우에만 숫자다. 응답이 없으면 null(0 으로 채우지 않는다). */
+  httpStatus: number | null;
+  /** 🔴 null = 확인 못 함. `false` 와 다르다. */
+  redirected: boolean | null;
+}
+
+/**
+ * 응답은 왔는데 상품 데이터가 없을 때의 사유.
+ *
+ * 🔴 **우선순위가 정책이다** — 도착지가 달랐다면 `REDIRECT` 가 더 유용하다(그 URL 이
+ *    다른 곳으로 갔다는 사실을 말해 준다). 도착지를 확인할 수 없거나 같았다면
+ *    `PRODUCT_DATA_MISSING` 이다. 🔴 `redirected === null`(확인 못 함)을
+ *    `REDIRECT` 로 올리지 않는다 — 모르는 것을 안다고 적지 않는다.
+ */
+function jsonFailure(redirected: boolean | null): MarketProbeFailure {
+  return redirected === true ? "REDIRECT" : "PRODUCT_DATA_MISSING";
+}
+
 export async function fetchShopifyProductJson(
   url: string,
   options?: { forceCanonicalMarket?: boolean },
 ): Promise<ShopifyProductResult | null> {
+  return (await fetchShopifyProductJsonWithOutcome(url, options)).result;
+}
+
+/**
+ * 🔵 **S1** — 위와 **같은 조회** 를 하면서 `null` 의 사유까지 돌려준다.
+ *
+ * 🔴 조회 동작은 한 글자도 바뀌지 않았다 — 요청 URL·헤더·timeout·market 파라미터·
+ *    가격 선택 규칙이 그대로다. 바뀐 것은 **왜 null 인지 적어서 돌려준다** 는 것뿐이다.
+ * 🔴 실패를 되살리려고 다른 URL 로 다시 부르지 않는다(추가 HTTP **0**).
+ * 🟢 기존 호출부는 `fetchShopifyProductJson` 그대로 쓴다(변경 0) — WU-075 선례.
+ */
+export async function fetchShopifyProductJsonWithOutcome(
+  url: string,
+  options?: { forceCanonicalMarket?: boolean },
+): Promise<ShopifyProductJsonAttempt> {
   const handle = extractShopifyHandle(url);
-  if (!handle) return null;
+  if (!handle) {
+    // 🔴 probe 경로에서는 **도달하지 않는다** — `probeOriginAndKrMarkets` 가 handle 을
+    //    먼저 확인하고 없으면 probe 자체를 하지 않는다. 후보 경로에서만 올 수 있다.
+    // 🔴 CPO 가 고정한 여섯 사유에 「Shopify 가 아니다」가 없으므로 **일곱 번째를
+    //    만들지 않고** `UNCLASSIFIED` 로 적는다.
+    return { result: null, failure: "UNCLASSIFIED", httpStatus: null, redirected: null };
+  }
   const origin = new URL(url).origin;
   // PRICE-ACCURACY-REGRESSION-1.1(CPO 결정, 2026-09-11) — forceCanonicalMarket은
   // "로케일을 벗긴다"가 아니라 "매장 기준 market으로 고정한다"는 뜻이다. 벗기기
@@ -449,27 +501,39 @@ export async function fetchShopifyProductJson(
       : "";
   const currencyParam = !localePrefix ? marketParam : "";
 
+  // 🟢 **같은 문자열** 을 변수로만 올렸다(동작 불변) — 도착지와 비교하기 위해서다.
+  const requestedUrl = `${origin}${localePrefix}/products/${handle}.json${currencyParam}`;
   let response: Response;
   try {
     response = await fetchWithDomainRateLimit(
-      `${origin}${localePrefix}/products/${handle}.json${currencyParam}`,
+      requestedUrl,
       {
         headers: { Accept: "application/json", "User-Agent": CHROME_UA },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       },
     );
   } catch {
-    return null;
+    // DNS·TLS·timeout·abort — 응답이 **없으므로** 리다이렉트는 확인 불가(null).
+    return { result: null, failure: "REQUEST_EXCEPTION", httpStatus: null, redirected: null };
   }
-  if (!response.ok) return null;
+  // 🟢 `fetch` 가 **이미 따라간** 결과를 읽기만 한다 ⟹ 추가 HTTP 0.
+  // 🔴 이 값으로 **차단하지 않는다** — 리다이렉트했어도 상품·가격이 있으면 성공이다.
+  const redirected = probeRedirected(requestedUrl, response.url);
+  if (!response.ok) {
+    // 🔴 HTTP 오류가 리다이렉트보다 **구체적** 이므로 먼저 분류한다.
+    //    리다이렉트 사실은 `redirected` 칸에 **따로** 남아 둘 다 잃지 않는다.
+    return { result: null, failure: "HTTP_ERROR", httpStatus: response.status, redirected };
+  }
 
   let product: ShopifyJsonProduct | undefined;
   try {
     product = ((await response.json()) as { product?: ShopifyJsonProduct }).product;
   } catch {
-    return null;
+    return { result: null, failure: jsonFailure(redirected), httpStatus: response.status, redirected };
   }
-  if (!product) return null;
+  if (!product) {
+    return { result: null, failure: jsonFailure(redirected), httpStatus: response.status, redirected };
+  }
 
   const images: ImageCandidate[] = (product.images ?? [])
     .filter((img) => Boolean(img.src))
@@ -608,7 +672,7 @@ export async function fetchShopifyProductJson(
         })
     : [];
 
-  return {
+  const result: ShopifyProductResult = {
     images,
     shopMeta,
     productData: {
@@ -626,6 +690,9 @@ export async function fetchShopifyProductJson(
       shopifyProductType: product.product_type,
     },
   };
+  // 🔴 **성공도 기록한다** — 「성공 ↔ null」 구분이 기록의 일부다(CPO §3).
+  //    리다이렉트했어도 여기 오면 성공이고 `failure` 는 null 이다.
+  return { result, failure: null, httpStatus: response.status, redirected };
 }
 
 /** .json이 실패했을 때(커스텀 테마가 응답 스키마를 바꿨거나 일시적 오류인 경우)의

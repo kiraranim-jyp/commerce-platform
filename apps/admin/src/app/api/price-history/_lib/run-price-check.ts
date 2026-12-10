@@ -335,7 +335,20 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
      * 읽을지는 저장이 아니라 조회가 정한다(selectCostBasisOriginObservations).
      * N-4.18-Q3 P0-2가 남긴 KR_MARKET 행 자체는 그대로다 — 삭제도 수정도 없다.
      */
-    const marketProbe = await probeOriginAndKrMarkets(input.sourceUrl).catch(() => null);
+    /**
+     * 🔵 **S1 역할 선언(CPO 작업지시 2026-12-10)** — 이 호출의 대상은 **원본** 이다.
+     *
+     * 🔴 추정이 아니라 **추적된 사실** 이다 — `input.sourceUrl` 의 생산자는
+     *    `check/route.ts` 의 `product.sourceUrl`(= 스냅샷 `canonicalProduct`)이고
+     *    그것은 사용자가 입력한 해외 상품 URL 이다. **AI Search 후보 URL 이 이 자리에
+     *    오는 경로는 없다** — 후보는 `factsFromProductUrl` 을 쓰고 probe 를 거치지 않는다.
+     * 🔴 그러므로 이 실패를 **후보 수집 실패로 분류하지 않는다.**
+     * 🟢 `ref` 는 기존 관측 행과 잇기 위한 식별자다(관측은 snapshot 단위로 저장된다).
+     */
+    const marketProbe = await probeOriginAndKrMarkets(input.sourceUrl, {
+      role: "ORIGIN",
+      ref: input.snapshotId,
+    }).catch(() => null);
     const exchangeRates = await fetchLiveExchangeRates();
 
     /**
@@ -421,7 +434,11 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
     // originAlreadyChecked(cron 재실행)일 때는 이 블록 자체에 도달하지 않는다 —
     // 기존 "오늘 이미 확인했으면 아무것도 하지 않는다" 동작을 그대로 둔다.
     if (marketProbe || supportsSiteMarketProbe(input.sourceUrl)) {
-      const extraProbes = await probeAdditionalMarkets(input.sourceUrl, BASIC_PROBE_MARKET_CODES).catch(() => []);
+      /** 🔵 **S1** — 위와 **같은 원본 URL** 이므로 역할도 같다(두 경로가 달라지지 않는다). */
+      const extraProbes = await probeAdditionalMarkets(input.sourceUrl, BASIC_PROBE_MARKET_CODES, {
+        role: "ORIGIN",
+        ref: input.snapshotId,
+      }).catch(() => []);
       if (extraProbes.length > 0) {
         // 멱등성은 이제 시장까지 본다 — 같은 날 같은 snapshot+SELLER_ORIGIN에
         // 이미 저장된 market_code는 다시 쌓지 않는다(snapshot+source+

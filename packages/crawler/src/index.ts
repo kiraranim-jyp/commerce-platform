@@ -17,6 +17,7 @@ export type { ExtractionTrace } from "./scoring";
 export type { StrategySource } from "./strategies/types";
 export * from "./comparison-search";
 export * from "./market-probe-result";
+export * from "./market-probe-outcome";
 export * from "./market-probe";
 export * from "./shopify-market-probe";
 export * from "./smallable-market-probe";

@@ -2,11 +2,17 @@ import type { MarketProbeResult } from "./market-probe-result";
 import {
   extractShopifyHandle,
   extractShopifySelectedVariantId,
-  fetchShopifyProductJson,
+  fetchShopifyProductJsonWithOutcome,
   fetchShopifyShopMeta,
   shipsToCountry,
   type ShopifyShopMeta,
 } from "./shopify-product-json";
+import {
+  logMarketProbeOutcome,
+  probeHostOf,
+  type MarketProbeContext,
+  type MarketProbeMarketOutcome,
+} from "./market-probe-outcome";
 
 /**
  * Sprint N-3.2 — 한 상품 URL에 대해 여러 Shopify Markets locale(예: "en-kr")을
@@ -87,20 +93,61 @@ function resolveRequestedVariant(sourceUrl: string): { id: string | null; invali
   return { id: null, invalid: present };
 }
 
+/**
+ * 🟢 기존 서명·반환을 **그대로** 유지하는 위임 껍데기. 🔴 호출부 변경 0.
+ *
+ * 🔴 `null` 의 **의미** 가 바뀌지 않았다 — 「이 시장에서 쓸 수 있는 가격을 얻지
+ *    못했다」 그대로다. 바뀐 것은 그 사유를 **따로 꺼낼 수 있다** 는 것뿐이다.
+ */
 async function probeMarket(
   origin: string,
   handle: string,
   marketCode: string,
   selectedVariantId: string | null,
 ): Promise<ShopifyMarketProbeResult | null> {
+  return (await probeMarketWithOutcome(origin, handle, marketCode, selectedVariantId)).result;
+}
+
+/**
+ * 🔵 **S1** — 시장 하나를 조회하고 `null` 이면 **사유까지** 돌려준다.
+ *
+ * 🔴 조회 동작은 한 글자도 바뀌지 않았다 — 같은 URL, 같은 `variant` 파라미터,
+ *    같은 가격 판단(`!price || !price.currency`). 추가 HTTP **0**.
+ * 🔴 `PRICE_DATA_MISSING` 은 **여기서만** 난다 — 상품 데이터는 왔는데 가격(또는
+ *    통화)이 없는 경우이고, 그 판단의 owner 가 이 함수이기 때문이다.
+ */
+async function probeMarketWithOutcome(
+  origin: string,
+  handle: string,
+  marketCode: string,
+  selectedVariantId: string | null,
+): Promise<{ result: ShopifyMarketProbeResult | null; outcome: MarketProbeMarketOutcome }> {
   const prefix = marketCode ? `/${marketCode}` : "";
   const base = `${origin}${prefix}/products/${handle}`;
   /** 🔴 `${base}.json` 뒤에 붙인다 — 쿼리를 경로 앞에 섞으면 `.json` 이 쿼리 안으로 들어간다. */
   const variantQuery = selectedVariantId ? `?variant=${selectedVariantId}` : "";
-  const result = await fetchShopifyProductJson(`${base}${variantQuery}`);
+  const attempt = await fetchShopifyProductJsonWithOutcome(`${base}${variantQuery}`);
+  const result = attempt.result;
   const price = result?.productData.price;
-  if (!price || !price.currency) return null;
-  return {
+  if (!price || !price.currency) {
+    /**
+     * 🔴 사유가 **두 층에서** 온다 — 조회가 이미 실패했으면 그 사유를 그대로 쓰고,
+     *    조회는 성공했는데(`failure === null`) 가격이 없으면 `PRICE_DATA_MISSING` 이다.
+     * 🔴 아래 층의 사유를 `PRICE_DATA_MISSING` 으로 **덮지 않는다** — 덮으면
+     *    404 와 「가격 없음」이 다시 한 모양이 된다(이 WU 가 없애려는 그 상태다).
+     */
+    return {
+      result: null,
+      outcome: {
+        marketCode,
+        ok: false,
+        failure: attempt.failure ?? "PRICE_DATA_MISSING",
+        httpStatus: attempt.httpStatus,
+        redirected: attempt.redirected,
+      },
+    };
+  }
+  const probed: ShopifyMarketProbeResult = {
     marketCode,
     amount: price.amount,
     currency: price.currency,
@@ -110,6 +157,11 @@ async function probeMarket(
     regularPrice: result?.productData.regularPrice ?? null,
     available: result?.productData.available,
   };
+  return {
+    result: probed,
+    /** 🔴 성공도 적는다 — 리다이렉트 사실은 성공해도 보존된다. */
+    outcome: { marketCode, ok: true, failure: null, httpStatus: attempt.httpStatus, redirected: attempt.redirected },
+  };
 }
 
 /** 기본 조회 — 원본(사이트 기본, 프리픽스 없음) + 한국(en-kr) 두 곳만.
@@ -117,6 +169,15 @@ async function probeMarket(
  * handle을 못 뽑으면(Shopify가 아니거나 URL 형식이 다름) null. */
 export async function probeOriginAndKrMarkets(
   sourceUrl: string,
+  /**
+   * 🔵 **S1** — 호출부가 **말해 주는** 역할/식별자. 🔴 주지 않으면 `UNSPECIFIED` 다.
+   *
+   * 🔴 URL 모양이나 도메인에서 역할을 **추정하지 않는다** — Shopify 는 사이트 유형이고
+   *    원본/후보를 뜻하지 않는다. 「미확정」을 적는 것이 추정보다 정확하다.
+   * 🟢 optional 이라 기존 호출부(`price-intelligence/route.ts`)는 **변경 0** 이고
+   *    그 경로는 자동으로 `UNSPECIFIED` 로 기록된다(리포에 그 route 의 호출자가 없다).
+   */
+  context?: MarketProbeContext,
 ): Promise<{ origin: ShopifyMarketProbeResult | null; kr: ShopifyMarketProbeResult | null } | null> {
   const handle = extractShopifyHandle(sourceUrl);
   if (!handle) return null;
@@ -130,11 +191,18 @@ export async function probeOriginAndKrMarkets(
    *    🔴 첫 구매가능 옵션으로 **갈아타지 않는다** — 그것이 이 WU 가 막는 동작이다.
    */
   if (requested.invalid) return { origin: null, kr: null };
-  const [originResult, krResult] = await Promise.all([
-    probeMarket(origin, handle, "", requested.id),
-    probeMarket(origin, handle, "en-kr", requested.id),
+  const [originAttempt, krAttempt] = await Promise.all([
+    probeMarketWithOutcome(origin, handle, "", requested.id),
+    probeMarketWithOutcome(origin, handle, "en-kr", requested.id),
   ]);
-  return { origin: originResult, kr: krResult };
+  /** 🔴 호출 한 번에 **한 줄** 이다(시장마다 한 줄이 아니다 — 소음과 비용 때문). */
+  logMarketProbeOutcome({
+    role: context?.role ?? "UNSPECIFIED",
+    host: probeHostOf(sourceUrl),
+    ref: context?.ref ?? null,
+    markets: [originAttempt.outcome, krAttempt.outcome],
+  });
+  return { origin: originAttempt.result, kr: krAttempt.result };
 }
 
 /** 확장 조회 — 흔히 쓰이는 Shopify Markets locale 코드 후보를 실제로 찔러보고
@@ -220,6 +288,8 @@ function marketMayBeObserved(shopMeta: ShopifyShopMeta | null, marketCode: strin
 export async function probeAdditionalShopifyMarkets(
   sourceUrl: string,
   excludeMarketCodes: string[],
+  /** 🔵 **S1** — 기본 조회와 **같은 통로** 다(한쪽만 두면 두 경로가 다른 말을 한다). */
+  context?: MarketProbeContext,
 ): Promise<ShopifyMarketProbeResult[]> {
   const handle = extractShopifyHandle(sourceUrl);
   if (!handle) return [];
@@ -238,6 +308,18 @@ export async function probeAdditionalShopifyMarkets(
   const candidates = EXPAND_CANDIDATE_MARKET_CODES.filter(
     (code) => !excludeMarketCodes.includes(code) && marketMayBeObserved(shopMeta, code),
   );
-  const results = await Promise.all(candidates.map((code) => probeMarket(origin, handle, code, requested.id)));
-  return results.filter((r): r is ShopifyMarketProbeResult => r !== null);
+  const attempts = await Promise.all(
+    candidates.map((code) => probeMarketWithOutcome(origin, handle, code, requested.id)),
+  );
+  logMarketProbeOutcome({
+    role: context?.role ?? "UNSPECIFIED",
+    host: probeHostOf(sourceUrl),
+    ref: context?.ref ?? null,
+    markets: attempts.map((a) => a.outcome),
+  });
+  /**
+   * 🔴 **필터는 그대로다** — 실패한 시장은 결과에서 빠진다. 사유를 적는 것이
+   *    「실패한 시장을 결과에 넣는다」가 되면 존재하지 않는 시장이 화면에 선다(N-3.2).
+   */
+  return attempts.map((a) => a.result).filter((r): r is ShopifyMarketProbeResult => r !== null);
 }

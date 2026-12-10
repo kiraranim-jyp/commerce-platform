@@ -214,7 +214,15 @@ describe("GLOBAL-MARKET ③ — 추가 시장 관측이 실제로 저장된다",
     expect(byMarket.get("en-int")).toMatchObject({ currency: "EUR", price_amount: 84, price_krw: 131040 });
 
     // 확장 조회는 이미 확인한 두 시장을 다시 찌르지 않는다.
-    expect(crawler.probeAdditionalMarkets).toHaveBeenCalledWith(baseInput().sourceUrl, ["", "en-kr"]);
+    /**
+     * 🔵 **S1 이후** — 세 번째 인자로 **역할/식별자** 를 선언한다(계측용).
+     * 🔴 **단언을 느슨하게 하지 않았다** — URL 과 제외 목록은 그대로 보고, 거기에
+     *    「원본이라고 선언했는가」를 **더** 본다. 🔴 `CANDIDATE` 가 오면 FAIL 한다.
+     */
+    expect(crawler.probeAdditionalMarkets).toHaveBeenCalledWith(baseInput().sourceUrl, ["", "en-kr"], {
+      role: "ORIGIN",
+      ref: baseInput().snapshotId,
+    });
   });
 
   /**
@@ -556,7 +564,11 @@ describe("SMALLABLE-MARKET-PROBE-1 — 비-Shopify 판매처의 시장 관측이
   it("핵심 회귀: 430632이 원가 1행 + 시장 4행(fr/kr/us/jp)으로 저장된다", async () => {
     const result = await runPriceCheck(smallableInput());
     expect(result.status).toBe("SUCCESS");
-    expect(crawler.probeAdditionalMarkets).toHaveBeenCalledWith(SMALLABLE, ["", "en-kr"]);
+    /** 🔵 **S1** — 비-Shopify 경로도 **같은 선언** 을 지난다(디스패처가 Shopify 에만 넘긴다). */
+    expect(crawler.probeAdditionalMarkets).toHaveBeenCalledWith(SMALLABLE, ["", "en-kr"], {
+      role: "ORIGIN",
+      ref: expect.any(String),
+    });
 
     const rows = supabaseRef.current!.rows;
     expect(rows).toHaveLength(5);
