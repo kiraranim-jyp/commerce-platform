@@ -1,37 +1,123 @@
 -- ════════════════════════════════════════════════════════════════════════════
--- RODM-01 — 국내 후보 연결 상태 측정 SQL (초안 · 실행 전)
--- CPO 작업지시서 DOMESTIC READ-ONLY MEASUREMENT (2026-12-11)
+-- RODM-01/02 — 국내 후보 연결 상태 측정 SQL (초안 · 운영 실행 전)
+-- CPO DOMESTIC READ-ONLY MEASUREMENT (2026-12-11) + RODM-02 SQL VALIDATION
 -- ════════════════════════════════════════════════════════════════════════════
 --
--- 🔴 이 파일은 **아직 실행되지 않았다.** 운영 DB 접속 0 · SELECT 실행 0.
--- 🔴 SELECT 전용 — INSERT/UPDATE/DELETE/UPSERT/DDL/RPC/함수생성 **0**.
--- 🔴 출력하지 않는 것 — 원본 URL · 상품 제목 · 상호명 · 판매처 도메인 · 브랜드명.
---    모든 질의가 **집계 숫자** 만 돌려준다(개수 · 분포 · 기간).
--- 🔴 NULL · 고아 · 미관측을 **0 으로 치환하지 않는다** — 각각 자기 칸으로 센다.
+-- 🔴 **운영 DB 에서 아직 실행되지 않았다.** 접속 0 · SELECT 0.
+-- 🟢 격리 PostgreSQL(PGlite · WASM)에서 **파싱·계획·실행을 검증했다** —
+--    하니스 `scripts/rodm-02-sql-validation.mjs` · 결과 `docs/RODM-02-SQL-VALIDATION.md`.
+-- 🔴 SELECT 전용 — 쓰기/DDL/RPC 0. 집계 숫자만 반환하고 URL·제목·상호명·도메인을 내지 않는다.
+-- 🔴 NULL · 고아 · 미관측 · 미계측을 **0 으로 치환하지 않는다**.
 --
--- ── 기간 기준(섞지 않는다) ──────────────────────────────────────────────────
---   P1  2026-11-05 이후  producers / funnel / producerMarkets / weakDropped
---   P2  2026-12-07 이후  위 + candidatePool(수집 단계표)
---   🔴 기간 축은 `workspace->'searchRun'->>'at'` 이다. **`updated_at` 이 아니다** —
---      `saveSnapshotSearchRun` 이 쓰기마다 `updated_at` 을 갱신하므로 그 칸은
---      「분석 시각」이 아니다(셀러 편집과 구별되지 않는다).
---   🔴 P1 과 P2 의 분모가 다르다 ⟹ **하나의 전환율로 합산하지 않는다.**
+-- ── 🔵 기간 축 — `searchRun.at` 이고 «형식을 가정하지 않는다» ────────────────
+--   🟢 코드상 생산자는 **하나** 다 — `check/route.ts:572` 의 `saveSnapshotSearchRun` 이
+--      `:573` 에서 `new Date().toISOString()` 을 넣는다 ⟹ 고정폭 UTC `…Z`.
+--   🔴 그러나 「과거 코드나 수동 편집이 다른 형식을 남겼는가」는 **운영 조회 없이 확인
+--      불가** 다 ⟹ 🟢 ⒜ **Q0 이 형식을 전수로 센다**(가정을 먼저 증명한다)
+--      ⒝ 기간 조건은 **정규식으로 모양을 거른 뒤 `timestamptz` 로 비교** 한다.
+--   🔴🔴 **텍스트 비교를 쓰지 않는다** — `+09:00` 과 `Z` 가 섞이면 사전순이 시간순과
+--        어긋난다(CPO 지적 · PGlite 에서 **실제로 재현** 했다 — P1 분모 텍스트 7 ↔ 실제 4).
+--   🔴🔴 **Q0 의 `at_other`·`at_not_string` 이 0 이 아니면 기간 질의를 돌리지 않는다** —
+--        그 행들의 시각을 모르는 채 P1/P2 분모를 만들면 조용히 틀린다.
+--   🔴 `updated_at` 을 기간 축으로 쓰지 않는다 — 쓰기마다 갱신되므로 분석 시각이 아니다.
+--
+--   P1  2026-11-05 이후   producers / funnel / producerMarkets / weakDropped
+--   P2  2026-12-07 이후   위 + candidatePool(수집 단계표)
+--   🔴 분모가 다르다 ⟹ **하나의 전환율로 합산하지 않는다.**
+--   🔴 P1 의 실제 하한은 **11-06** 일 수 있다 — 보존 수정(`83e70ee5`) 전에는 셀러 편집이
+--      `searchRun` 을 지웠다. Q1·Q10 이 그 차이를 드러낸다.
+--
+-- ── 허용 `at` 모양 — Q0 의 분류와 기간 가드가 **같은 정규식** 을 쓴다 ──────────
+--   S1  YYYY-MM-DDTHH:MM:SS(.s+)?Z          ← `toISOString()` 의 산출
+--   S2  YYYY-MM-DDTHH:MM:SS(.s+)?±HH:MM     ← 오프셋 표기
+--   🔴 그 외 문자열은 **캐스트하지 않는다**(CASE 가 막는다) — 한 행이 질의 전체를
+--      죽이는 자리였다(PGlite 에서 Q1·Q3 가 실제로 죽었다).
+--   🔴🔴 그리고 **정규식만으로는 달력을 검증할 수 없다** — `2026-02-30T00:00:00.000Z` 는
+--        모양이 맞고 캐스트는 실패한다 ⟹ 가드가 `pg_input_is_valid` 를 **AND** 로 쓴다.
+--        🔴 그 함수 **단독도 안 된다** — `'now'`·`'infinity'` 를 true 로 통과시킨다(실측).
 --
 -- ── 실행 전 필요한 권한(전 질의 공통) ───────────────────────────────────────
 --   SELECT on  product_snapshots · domestic_product_links ·
 --              price_observations · domestic_price_sources
---   🔴 RLS 가 네 표 전부에 켜져 있고 `CREATE POLICY` 가 확인되지 않았다 ⟹
---      SELECT 만 부여한 일반 역할은 **행을 0건 돌려받을 수 있다**(deny-all).
---      → 설계 문서 `docs/RODM-01-READONLY-MEASUREMENT.md` §4·§6 참조.
---   🔴 쓰기 권한 불필요 · DDL 불필요 · 함수 생성 불필요.
+--   🔴 RLS 가 네 표 전부에 켜져 있고 정책이 확인되지 않았다 ⟹ SELECT 만 부여한 일반
+--      역할은 **0건** 을 받는다(deny-all · PGlite 실측). 권한 설계는
+--      `docs/RODM-01-READONLY-MEASUREMENT.md` 와 `docs/RODM-02-ACCESS-SCOPE.md` 를 본다.
 --
--- ── fan-out 방지 원칙 ───────────────────────────────────────────────────────
---   🔴 snapshot → link → observation 을 **한 번에 JOIN 해서 행을 세지 않는다.**
---      링크가 N 개이고 관측이 M 개면 단순 조인은 N×M 행을 만들어 두 수를 모두
---      부풀린다. 아래 B 층은 테이블별 **사전 집계 CTE** 로만 묶는다.
---   🟢 구조적 보증 — `domestic_product_links` 에 `unique (snapshot_id, source_id)`
---      가 있어 (스냅샷, 판매처) 중복 링크는 생기지 않는다. 관측에는 그런 제약이
---      없으므로 관측 쪽은 **반드시** 사전 집계한다.
+-- ── fan-out 방지 ────────────────────────────────────────────────────────────
+--   🔴 snapshot → link → observation 을 한 번에 JOIN 해서 행을 세지 않는다(링크 N × 관측 M).
+--   🟢 B 층은 **사전 집계 CTE** 로만 묶는다 — PGlite 에서 **3링크 × 4관측** fixture 로
+--      검증했다(links 3 · obs 4 · 🔴 단순 조인이라면 12).
+--   🟢 `UNIQUE (snapshot_id, source_id)` 가 링크 중복을 막는다. 🔴 관측에는 그 제약이
+--      **없다** ⟹ 관측은 **반드시** 사전 집계한다.
+
+
+-- ════════════════════════════════════════════════════════════════════════════
+-- Q0 층 — 전제 검증 (🔴 **이것을 가장 먼저 돌린다**)
+-- ════════════════════════════════════════════════════════════════════════════
+
+-- ──────────────────────────────────────────────────────────────────────────────
+-- Q0  측정 질문   `searchRun.at` 이 실제로 어떤 형식으로 저장돼 있는가
+--     분모        product_snapshots 전수
+--     분자        모양별 행 수(없음 / 객체 아님 / at 없음 / 문자열 아님 / S1 / S2 / 그 외)
+--     해석        🔴🔴 `at_other` 또는 `at_not_string` 이 **0 이 아니면 기간 질의를
+--                 돌리지 않는다.** 🟢 `at_iso_offset` 이 0 이 아니면 **텍스트 비교로는
+--                 안 된다** 는 직접 증거다(이 파일이 timestamptz 비교를 쓰는 이유).
+--     측정불가    형식이 «언제» 바뀌었는지 — 이력이 없다
+--     권한        SELECT product_snapshots
+-- ──────────────────────────────────────────────────────────────────────────────
+SELECT
+  -- 🔵🔵 **가장 먼저 읽는 값** — 운영 PostgreSQL 버전. 160000 미만이면 아래 Q0b 와
+  --    기간 가드의 `pg_input_is_valid` 가 **파싱되지 않는다**(설계 문서의 PG15 대안을 쓴다).
+  current_setting('server_version_num')                                 AS server_version_num,
+  count(*)                                                              AS snapshots_total,
+  count(*) FILTER (WHERE NOT (workspace ? 'searchRun'))                 AS no_searchrun,
+  count(*) FILTER (WHERE workspace ? 'searchRun'
+                     AND jsonb_typeof(workspace -> 'searchRun') <> 'object')
+                                                                        AS searchrun_not_object,
+  count(*) FILTER (WHERE jsonb_typeof(workspace -> 'searchRun') = 'object'
+                     AND NOT (workspace -> 'searchRun' ? 'at'))         AS no_at,
+  count(*) FILTER (WHERE workspace -> 'searchRun' ? 'at'
+                     AND jsonb_typeof(workspace -> 'searchRun' -> 'at') <> 'string')
+                                                                        AS at_not_string,
+  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at')
+                         ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?Z$')
+                                                                        AS at_iso_utc,
+  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at')
+                         ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?[+-]([01][0-9]|2[0-3]):[0-5][0-9]$')
+                                                                        AS at_iso_offset,
+  count(*) FILTER (WHERE jsonb_typeof(workspace -> 'searchRun' -> 'at') = 'string'
+                     AND NOT ((workspace -> 'searchRun' ->> 'at')
+                              ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'))
+                                                                        AS at_other
+FROM product_snapshots;
+
+-- ──────────────────────────────────────────────────────────────────────────────
+-- Q0b 🔴 **PG16+ 전용** — Q0 의 `server_version_num` 이 160000 이상일 때만 실행한다.
+--     측정 질문   정규식은 통과하지만 **실제로는 캐스트되지 않는** 행이 있는가
+--     분모        모양이 맞는 행(`shape_ok`)
+--     분자        캐스트 가능 / 불가능
+--     해석        🔴🔴 **정규식만으로는 달력을 검증할 수 없다** — `2026-02-30T00:00:00.000Z`
+--                 는 모양이 맞고 캐스트는 실패한다. PGlite 검증에서 그 한 행이 Q1·Q3 를
+--                 **죽였다**(실측). 🟢 그래서 기간 가드가 정규식 **과** `pg_input_is_valid`
+--                 **둘** 을 쓴다. 이 질의는 그 구멍의 실제 크기를 센다.
+--                 🔴 `shape_ok_not_castable` 이 0 이 아니면 그 행은 기간 질의에서
+--                 **제외된다** — 「P1 밖」이 아니라 **「시각 불명」** 으로 읽는다.
+--     측정불가    그 행의 «실제» 분석 시각
+--     권한        SELECT product_snapshots
+-- ──────────────────────────────────────────────────────────────────────────────
+SELECT
+  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$')                              AS shape_ok,
+  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+                     AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz'))        AS shape_ok_and_castable,
+  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+                     AND NOT pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz'))    AS shape_ok_not_castable,
+  -- 🟢 `'now'`·`'infinity'` 는 `pg_input_is_valid` 가 **true** 를 주고 실제로 캐스트된다
+  --    (PGlite 실측) ⟹ 그 둘을 막는 것은 **정규식** 이다. 두 가드가 서로를 보완한다.
+  count(*) FILTER (WHERE jsonb_typeof(workspace -> 'searchRun' -> 'at') = 'string'
+                     AND NOT ((workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$')
+                     AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz'))        AS castable_but_wrong_shape
+FROM product_snapshots;
+
 
 
 -- ════════════════════════════════════════════════════════════════════════════
@@ -50,10 +136,14 @@ SELECT
   count(*)                                                             AS snapshots_total,
   count(*) FILTER (WHERE workspace ? 'searchRun')                      AS with_searchrun,
   count(*) FILTER (WHERE workspace -> 'searchRun' ? 'at')              AS with_searchrun_at,
-  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at')
-                         >= '2026-11-05T00:00:00Z')                    AS p1_since_1105,
-  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'at')
-                         >= '2026-12-07T00:00:00Z')                    AS p2_since_1207,
+  count(*) FILTER (WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+                           AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+                           THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+                         >= '2026-11-05T00:00:00Z'::timestamptz)                    AS p1_since_1105,
+  count(*) FILTER (WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+                           AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+                           THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+                         >= '2026-12-07T00:00:00Z'::timestamptz)                    AS p2_since_1207,
   -- 🔴 `candidatePool` 은 생산자가 하나도 안 돌면 **null** 이다 ⟹
   --    「계측 없음」과 「0 이었다」가 구별된다. 두 칸을 각자 센다.
   count(*) FILTER (WHERE workspace -> 'searchRun' ? 'candidatePool')   AS candidatepool_key_present,
@@ -78,7 +168,10 @@ FROM product_snapshots;
 WITH runs AS (
   SELECT workspace -> 'searchRun' AS sr
   FROM product_snapshots
-  WHERE (workspace -> 'searchRun' ->> 'at') >= '2026-11-05T00:00:00Z'
+  WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+          THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+          >= '2026-11-05T00:00:00Z'::timestamptz
     AND jsonb_typeof(workspace -> 'searchRun' -> 'producers') = 'object'
 )
 SELECT
@@ -112,19 +205,37 @@ WITH runs AS (
   SELECT workspace -> 'searchRun' -> 'funnel' AS f,
          workspace -> 'searchRun' AS sr
   FROM product_snapshots
-  WHERE (workspace -> 'searchRun' ->> 'at') >= '2026-11-05T00:00:00Z'
+  WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+          THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+          >= '2026-11-05T00:00:00Z'::timestamptz
     AND jsonb_typeof(workspace -> 'searchRun' -> 'funnel') = 'object'
 )
 SELECT
   m.key                                                          AS market,
   count(*)                                                       AS runs_with_funnel,
-  sum((m.value ->> 'candidates')::numeric)                       AS candidates,
-  sum((m.value ->> 'SAME')::numeric)                             AS same_cnt,
-  sum((m.value ->> 'PRESUMED_SAME')::numeric)                    AS presumed_same_cnt,
-  sum((m.value ->> 'SIMILAR')::numeric)                          AS similar_cnt,
-  sum((m.value ->> 'CONFLICT')::numeric)                         AS conflict_cnt,
-  sum((m.value ->> 'withPrice')::numeric)                        AS with_price,
-  sum((m.value ->> 'sameOrPresumedWithPrice')::numeric)          AS same_or_presumed_with_price
+  -- 🔴 PGlite 검증에서 D-3 계약이 이 자리의 **무가드 캐스트 12개** 를 잡았다.
+  --    고정 키라도 값이 숫자가 아니면 캐스트가 질의를 죽인다 ⟹ 타입으로 거르고
+  --    거른 **행 수** 를 같이 낸다(조용히 버리지 않는다).
+  count(*) FILTER (WHERE jsonb_typeof(m.value) <> 'object'
+                      OR jsonb_typeof(m.value -> 'candidates') <> 'number'
+                      OR jsonb_typeof(m.value -> 'SAME') <> 'number'
+                      OR jsonb_typeof(m.value -> 'withPrice') <> 'number')
+                                                                 AS rows_nonnumeric,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'candidates') = 'number'
+           THEN (m.value ->> 'candidates')::numeric END)                       AS candidates,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'SAME') = 'number'
+           THEN (m.value ->> 'SAME')::numeric END)                             AS same_cnt,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'PRESUMED_SAME') = 'number'
+           THEN (m.value ->> 'PRESUMED_SAME')::numeric END)                    AS presumed_same_cnt,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'SIMILAR') = 'number'
+           THEN (m.value ->> 'SIMILAR')::numeric END)                          AS similar_cnt,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'CONFLICT') = 'number'
+           THEN (m.value ->> 'CONFLICT')::numeric END)                         AS conflict_cnt,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'withPrice') = 'number'
+           THEN (m.value ->> 'withPrice')::numeric END)                        AS with_price,
+  sum(CASE WHEN jsonb_typeof(m.value -> 'sameOrPresumedWithPrice') = 'number'
+           THEN (m.value ->> 'sameOrPresumedWithPrice')::numeric END)          AS same_or_presumed_with_price
 FROM runs
 CROSS JOIN LATERAL jsonb_each(runs.f) AS m
 GROUP BY m.key
@@ -143,11 +254,21 @@ ORDER BY m.key;
 -- ──────────────────────────────────────────────────────────────────────────────
 SELECT
   count(*)                                                      AS runs_with_weakdropped,
-  sum((workspace -> 'searchRun' ->> 'weakDropped')::numeric)     AS weak_dropped_total,
-  count(*) FILTER (WHERE (workspace -> 'searchRun' ->> 'weakDropped')::numeric > 0)
+  -- 🔴 PGlite 검증에서 **이 캐스트가 질의를 죽였다**(`weakDropped: "x"`) ⟹ 타입으로
+  --    거르고 거른 수를 `non_numeric` 으로 **같이 낸다**(조용히 버리지 않는다).
+  count(*) FILTER (WHERE jsonb_typeof(workspace -> 'searchRun' -> 'weakDropped') <> 'number')
+                                                                AS non_numeric,
+  sum((workspace -> 'searchRun' ->> 'weakDropped')::numeric)
+    FILTER (WHERE jsonb_typeof(workspace -> 'searchRun' -> 'weakDropped') = 'number')
+                                                                AS weak_dropped_total,
+  count(*) FILTER (WHERE jsonb_typeof(workspace -> 'searchRun' -> 'weakDropped') = 'number'
+                     AND (workspace -> 'searchRun' ->> 'weakDropped')::numeric > 0)
                                                                 AS runs_nonzero
 FROM product_snapshots
-WHERE (workspace -> 'searchRun' ->> 'at') >= '2026-11-05T00:00:00Z'
+WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+          THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+          >= '2026-11-05T00:00:00Z'::timestamptz
   AND workspace -> 'searchRun' ? 'weakDropped';
 
 
@@ -164,21 +285,38 @@ WHERE (workspace -> 'searchRun' ->> 'at') >= '2026-11-05T00:00:00Z'
 WITH runs AS (
   SELECT workspace -> 'searchRun' -> 'candidatePool' AS cp
   FROM product_snapshots
-  WHERE (workspace -> 'searchRun' ->> 'at') >= '2026-12-07T00:00:00Z'
+  WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+          THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+          >= '2026-12-07T00:00:00Z'::timestamptz
     AND jsonb_typeof(workspace -> 'searchRun' -> 'candidatePool' -> 'byProducer') = 'object'
 )
 SELECT
   b.key                                                 AS producer,
   count(*)                                              AS runs_with_producer,
-  sum((b.value ->> 'supplied')::numeric)                AS supplied,
-  sum((b.value ->> 'accepted')::numeric)                AS accepted,
-  sum((b.value ->> 'usable')::numeric)                  AS usable,
-  sum((b.value ->> 'miEligible')::numeric)              AS mi_eligible,
-  sum((b.value ->> 'fetchCalls')::numeric)              AS fetch_calls,
-  sum((b.value ->> 'overLimit')::numeric)               AS not_fetched_over_limit,
-  sum((b.value ->> 'dropInput')::numeric)               AS drop_input,
-  sum((b.value ->> 'droppedTotal')::numeric)            AS dropped_total,
-  sum((b.value ->> 'alreadyCandidate')::numeric)        AS already_candidate
+  -- 🔴 Q3 와 같은 이유로 타입 가드를 둔다(D-3 계약).
+  count(*) FILTER (WHERE jsonb_typeof(b.value) <> 'object'
+                      OR jsonb_typeof(b.value -> 'supplied') <> 'number'
+                      OR jsonb_typeof(b.value -> 'usable') <> 'number')
+                                                        AS rows_nonnumeric,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'supplied') = 'number'
+           THEN (b.value ->> 'supplied')::numeric END)                AS supplied,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'accepted') = 'number'
+           THEN (b.value ->> 'accepted')::numeric END)                AS accepted,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'usable') = 'number'
+           THEN (b.value ->> 'usable')::numeric END)                  AS usable,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'miEligible') = 'number'
+           THEN (b.value ->> 'miEligible')::numeric END)              AS mi_eligible,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'fetchCalls') = 'number'
+           THEN (b.value ->> 'fetchCalls')::numeric END)              AS fetch_calls,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'overLimit') = 'number'
+           THEN (b.value ->> 'overLimit')::numeric END)               AS not_fetched_over_limit,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'dropInput') = 'number'
+           THEN (b.value ->> 'dropInput')::numeric END)               AS drop_input,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'droppedTotal') = 'number'
+           THEN (b.value ->> 'droppedTotal')::numeric END)            AS dropped_total,
+  sum(CASE WHEN jsonb_typeof(b.value -> 'alreadyCandidate') = 'number'
+           THEN (b.value ->> 'alreadyCandidate')::numeric END)        AS already_candidate
 FROM runs
 CROSS JOIN LATERAL jsonb_each(runs.cp -> 'byProducer') AS b
 GROUP BY b.key
@@ -199,7 +337,10 @@ ORDER BY supplied DESC NULLS LAST;
 WITH runs AS (
   SELECT workspace -> 'searchRun' -> 'candidatePool' -> 'dropReasons' AS dr
   FROM product_snapshots
-  WHERE (workspace -> 'searchRun' ->> 'at') >= '2026-12-07T00:00:00Z'
+  WHERE (CASE WHEN (workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+          AND pg_input_is_valid(workspace -> 'searchRun' ->> 'at', 'timestamptz')
+          THEN (workspace -> 'searchRun' ->> 'at')::timestamptz END)
+          >= '2026-12-07T00:00:00Z'::timestamptz
     AND jsonb_typeof(workspace -> 'searchRun' -> 'candidatePool' -> 'dropReasons') = 'object'
 )
 SELECT
@@ -252,7 +393,11 @@ base AS (
   -- 🟢 스냅샷 한 행 = 한 행. 링크·관측은 **이미 집계돼** 들어오므로 fan-out 0.
   SELECT
     s.id,
-    (s.workspace -> 'searchRun' ->> 'at') AS analyzed_at,
+    -- 🔴 모양을 거른 뒤에만 캐스트한다 — 텍스트 비교는 `+09:00` 과 `Z` 가 섞이면
+    --    사전순이 시간순과 어긋난다(PGlite 에서 재현했다).
+    CASE WHEN (s.workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+    AND pg_input_is_valid(s.workspace -> 'searchRun' ->> 'at', 'timestamptz')
+    THEN (s.workspace -> 'searchRun' ->> 'at')::timestamptz END AS analyzed_at,
     l.links,
     o.obs,
     o.obs_with_krw
@@ -265,10 +410,10 @@ scoped AS (
   SELECT 'ALL'::text   AS label, links, obs, obs_with_krw FROM base
   UNION ALL
   SELECT 'P1_SINCE_1105', links, obs, obs_with_krw FROM base
-   WHERE analyzed_at >= '2026-11-05T00:00:00Z'
+   WHERE analyzed_at >= '2026-11-05T00:00:00Z'::timestamptz
   UNION ALL
   SELECT 'P2_SINCE_1207', links, obs, obs_with_krw FROM base
-   WHERE analyzed_at >= '2026-12-07T00:00:00Z'
+   WHERE analyzed_at >= '2026-12-07T00:00:00Z'::timestamptz
 )
 SELECT
   label,
@@ -385,8 +530,9 @@ SELECT
   -- 🔴 `CASE` 로 캐스트를 감싼다 — WHERE 가 SELECT 식보다 먼저 평가된다는 보장이 없어
   --    WHERE 의 정규식만으로는 「한 행이 질의를 죽이는」 모양을 막지 못한다.
   date_trunc('week',
-    CASE WHEN (s.workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
-         THEN (s.workspace -> 'searchRun' ->> 'at')::timestamptz END) AS analysis_week,
+    CASE WHEN (s.workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
+    AND pg_input_is_valid(s.workspace -> 'searchRun' ->> 'at', 'timestamptz')
+    THEN (s.workspace -> 'searchRun' ->> 'at')::timestamptz END) AS analysis_week,
   count(*)                                                               AS snapshots,
   count(l.snapshot_id)                                                   AS with_link,
   count(o.snapshot_id)                                                   AS with_domestic_obs,
@@ -398,7 +544,7 @@ LEFT JOIN obs_agg  o ON o.snapshot_id = s.id
 -- 🔴 `date_trunc` 는 실제 timestamptz 가 필요하다 ⟹ **모양을 먼저 거른다.**
 --    한 행이라도 ISO 가 아니면 캐스트가 질의 «전체» 를 죽인다.
 WHERE s.workspace -> 'searchRun' ? 'at'
-  AND (s.workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+  AND (s.workspace -> 'searchRun' ->> 'at') ~ '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$'
 GROUP BY 1
 ORDER BY 1;
 

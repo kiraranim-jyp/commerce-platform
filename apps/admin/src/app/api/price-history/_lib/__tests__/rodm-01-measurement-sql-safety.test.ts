@@ -128,3 +128,54 @@ describe("RODM-01 §C — 분모와 fan-out", () => {
     }
   });
 });
+
+describe("RODM-02 §D — 기간 가드와 전제 검증 (PGlite 검증 결과를 계약으로 잠근다)", () => {
+  it("D-1 🔴🔴 기간 가드는 **정규식 «과»** `pg_input_is_valid` 를 **둘 다** 쓴다", () => {
+    /**
+     * 🔴 왜 둘인가 — PGlite 실측에서 각자 혼자서는 뚫렸다.
+     * ```
+     * 정규식만             → `2026-02-30T00:00:00.000Z` 가 통과하고 캐스트가 **질의를 죽였다**
+     * pg_input_is_valid 만 → `'now'`·`'infinity'` 가 **true** 를 받고 실제로 캐스트된다
+     * ```
+     */
+    const guards = [...SQL.matchAll(/CASE WHEN[\s\S]{0,900}?THEN[\s\S]{0,120}?::timestamptz END/g)]
+      .map((m) => m[0]);
+    expect(guards.length, "기간 가드가 없다").toBeGreaterThanOrEqual(8);
+    for (const g of guards) {
+      expect(g, `정규식이 빠진 가드: ${g.slice(0, 60)}`).toMatch(/~\s*'\^\[0-9\]\{4\}/);
+      expect(g, `pg_input_is_valid 가 빠진 가드: ${g.slice(0, 60)}`).toContain("pg_input_is_valid");
+    }
+    /** 🔴 느슨한 정규식(월·시 범위를 검사하지 않는 것)으로 되돌아가지 않는다. */
+    expect(SQL).not.toMatch(/\^\[0-9\]\{4\}-\[0-9\]\{2\}-\[0-9\]\{2\}T\[0-9\]\{2\}/);
+    expect(SQL).toContain("(0[1-9]|1[0-2])");
+  });
+
+  it("D-2 🔵 `Q0` 가 **첫 질의** 이고 `server_version_num` 을 첫 칸으로 낸다", () => {
+    const statements = SQL.split(";").map((x) => x.trim()).filter(Boolean);
+    expect(statements[0]).toContain("current_setting('server_version_num')");
+    expect(statements[0]).toContain("at_other");
+    /** 🔴 Q0 는 PG13 에서도 파싱돼야 한다 — `pg_input_is_valid`(PG16+)를 쓰지 않는다. */
+    expect(
+      statements[0].includes("pg_input_is_valid"),
+      "Q0 가 PG16+ 함수를 쓰면 PG15 에서 버전조차 못 읽는다",
+    ).toBe(false);
+  });
+
+  it("D-3 🔴 숫자 캐스트는 **전부** 타입 가드를 갖는다", () => {
+    /**
+     * 🔴 PGlite 에서 `weakDropped: "x"` 가 Q3b 를 죽였다 — 그때 가드가 빠져 있었다.
+     * 🔴 그리고 이 계약이 Q3·Q4 의 **고정 키 캐스트 12개** 를 잡았다(실행 검증은 그걸
+     *    못 잡았다 — fixture 가 그 자리에 늘 숫자를 넣었다). 두 축이 서로를 보완한다.
+     * 🔴 **정규식을 쓰지 않는다** — 스크립트로 쓰다 `[^\n]` 의 백슬래시가 소실돼 이 파일이
+     *    구문 오류가 됐다(이 트랙 세 번째). 줄로 나눈다.
+     */
+    const casts = SQL.split("\n").filter((l) => l.includes("::numeric"));
+    expect(casts.length).toBeGreaterThan(0);
+    const unguarded = casts.filter((line) => {
+      const at = SQL.indexOf(line);
+      const around = SQL.slice(Math.max(0, at - 320), at + 320);
+      return !around.includes("jsonb_typeof");
+    });
+    expect(unguarded, `타입 가드 없는 numeric 캐스트: ${unguarded.join(" | ").slice(0, 200)}`).toEqual([]);
+  });
+});

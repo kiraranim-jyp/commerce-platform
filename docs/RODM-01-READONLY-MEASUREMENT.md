@@ -3,7 +3,17 @@
 > 🔴 **이 문서는 설계와 SQL 초안이다.** 운영 DB 접속 **0** · SELECT 실행 **0** ·
 > 역할 생성 **0** · GRANT/REVOKE **0** · CREATE POLICY **0** · migration **0**.
 > 🔴 **운영 코드 변경 0 · 배포 0 · push 0.**
-> 🟢 SQL 전문은 `docs/rodm-01-domestic-measurement.sql`(질의 **12**).
+> 🟢 SQL 전문은 `docs/rodm-01-domestic-measurement.sql`.
+>
+> 🔵🔵 **[2026-12-11 갱신 — RODM-02 가 이 문서의 세 곳을 «실측으로» 바꿨다]**
+> ```
+> ① 기간 비교 — 이 문서는 「텍스트 비교」를 권했다. 🔴 **그것이 틀렸다**(CPO 지적).
+>    PGlite 실측에서 P1 분모가 **텍스트 7 ↔ timestamptz 4** 로 갈렸다 ⟹ SQL 은 이제
+>    **정규식 + `pg_input_is_valid`** 가드를 쓴다. 상세 `docs/RODM-02-SQL-VALIDATION.md`
+> ② 질의 수 **12 → 14** — `Q0`(형식 전수) · `Q0b`(캐스트 가능성)가 추가됐다
+> ③ §4·§5 의 권한 설계는 **실측으로 확인됐고 대안이 셋으로 늘었다**(workspace 한정 B 추가)
+>    ⟹ 🔵 **권한은 `docs/RODM-02-ACCESS-SCOPE.md` 를 읽는다**(이 문서보다 그쪽이 최신이다)
+> ```
 
 ---
 
