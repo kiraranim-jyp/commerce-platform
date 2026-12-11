@@ -1,0 +1,31 @@
+# WU-152 ④ 정리 — 복원 후 해시 (대상: WU-151-TREE-HASHES.txt 1~29행 «만»)
+# sha256<TAB>bytes<TAB>path
+f42862da647925161a2cda7f909da3a5660fe57a31f3bd16616ddf7d0ab0ea43	220101	apps/admin/src/app/api/price-history/_lib/__tests__/fixtures/mmse01-firstpass.json
+7777f4a8dae026168003efc2b2ecb77f17bc6bad9154cbdf672960a704f84703	93748	apps/admin/src/app/api/price-history/_lib/__tests__/fixtures/mmse02-code-evidence.json
+5232238ce031dc1741d9082578502d6ed99bc1929a4a1b5121fd01d46b35684e	27441	apps/admin/src/app/api/price-history/_lib/__tests__/fixtures/uied01-unified.json
+5c18a6c47870c6aaf840fcfd473ba0573489991bb5b6ef45ed47e8e4cc755010	88076	apps/admin/src/app/api/price-history/_lib/__tests__/fixtures/uied02-response.json
+f937faded3cc49d8c2531ad386d3852ccaf3bfd3a62471a46c7b73d88d9a0da8	16191	apps/admin/src/app/api/price-history/_lib/__tests__/fixtures/uied03-failure-states.json
+1db6e79ac0b607ba4fe9b37a44ca6e1f1a6bab166767513fb0f9f9501172aedd	12519	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/a07-both-fulltext-axes.json
+dde0790746cc6e4bd4232b3d94fd8eba15ab4ccd76bb4b1db1b58adabaea35e3	21207	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/a11-fulltext-axes-boosted.json
+ab3661dab1b5e190187c7defb896d3b2300fda9cfccfae38b46f668556d3d338	5660	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/ai-search-new-item-intent.json
+933bf7f5b73c87f10225d89544e79dce4aeeb0f54f6c008ad2c30ecb8fee4493	5217	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/apify-ab-readiness.json
+dd9306f83fd42acfb1684accc465e95c8f0806fd76794e723633ac7dafd81803	8509	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/domestic-discovery-gap.json
+f2edc5fe381e931ebad8ed097f60a72887b3b4e361a48e018aedabdb0aede44e	6553	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/g8-baseline-cause.json
+84334f251343f528e87c9a14e2beaab3c083f728d6bbd173be3e47aa5295a061	5230	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/g8-join-host-integrity.json
+0608eedbfe0ab1bea5c0bacf436fd89ac16f652f3fbb504043807b7f53b81e01	3588	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/gt-latest-recount.json
+0bcb17fccc3ba1b3a0f74ae8b502fb22b0f1c0e41d8e8ef8e1b5c572f0165688	5124	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/kids-flow-verification.json
+2d19a01411d01a2ecd0816019ff0aae9dead68c016943a938061a9c5cab85643	8107	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/kids-identity-strategy-stabilization.json
+3bc1e9e05ed88fb03abd2119d511b8c23ae2e4941d0c7819b7acda67bef908ac	7636	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/kids-mi-stabilization-entry.json
+88c6e068ff061279e8f436d26dfec1427b2d8b748ae77239bd2370cc3d53e42f	12243	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/kids-mi-universal-readiness.json
+8e803e68bea895979b1bbf2f72f913efafbe8d3bcd703ae3d156b1bdc484c165	39893	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mdcp-01-description-comparison-control.json
+6e6c547ff9713f3f58115fcb3165d3549805531c095416580ced4ffa98589f81	20196	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mi-composite-identity-eval.json
+6f7889ce9dadc5186587f426df086347068a7452920d353ca147cce27b2a1234	18614	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mi-operational-code-counterfactual.json
+97f8be9c7615cc5e2a90328e17cf96d732664dc32050906ecf1c8d7b09b0207f	92653	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mllc-01-labeled-code-counterfactual.json
+0bc4628262b92b11c19535ab2935bbf2be25016ef9265fcb50ca6953dbd141b9	3560	apps/admin/src/app/api/price-history/_lib/__tests__/preserved/step-a1-item-condition-evidence.json
+77df42a2b752f24e56841fedd8467e20006474fe673e4d15d74c9a1ff6d09bc9	3777	apps/admin/src/app/pipeline/commerce/__tests__/baselines/ceo22-keys.json
+dafd96b8ab9212fb133f60d48474095213b3ed2f9ca1d2eac22e8206b724ebb1	1183467	docs/MI-REEVAL-STEP3-KEYWORDS.json
+724c9b421c8a11d246d21491681140e3d70af96b7982881309ee7d7e52e6067e	22999	docs/MI-REEVAL-STEP4-BASELINE.json
+683196d6529458a30696f21b38800d0f09d017b74391f48ac5f94bfd74017da5	119453	docs/MI-REEVAL-STEP5-SHADOW.json
+475d070d691a8dbe00219127f18c4609e9b7e0c92e83f45286b9f321d9909f37	3758	docs/MI-REEVAL-STEP6A-HOLD-PROMOTION.json
+2cdeae16e93a7c0d61787de7393ded41ecb1b97c090a8620e6c5a3193871bbcc	2736	docs/MI-REEVAL-STEP6B-COLOR-GUARD.json
+546cf9f354d2fab64b2af73eade1f8087bb5086f5f537ac05a93feb23d1c74c2	10344	docs/MI-REEVAL-STEP7-EXTRACT-FIX-V2.json
