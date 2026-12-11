@@ -528,8 +528,8 @@ describe("F. 🔴 운영 실측(2026-11-19 상한)", () => {
 
 /* ══════════════════ G. 구조적 위험 — 원상품 해석 ══════════════════ */
 
-describe("G. 🔴 원상품 해석이 던지면 저장 자체가 500 이다", () => {
-  it("G-1 `color` 칸이 없는 레거시 스냅샷에서 `buildProductIdentityDna` 가 **던진다** · 라우트에 try 가 없다", () => {
+describe("G. 🔵 원상품 해석이 던져도 저장·복원이 산다(WU-154 에서 막았다)", () => {
+  it("G-1 `color` 칸이 없는 레거시 스냅샷에서 `buildProductIdentityDna` 가 **던진다** · 🔵 라우트가 그것을 감싼다(WU-154)", () => {
     const legacy = backfillCanonicalProduct({
       sourceUrl: "https://x.example/p",
       title: { value: "t", source: "ORIGINAL" },
@@ -539,16 +539,30 @@ describe("G. 🔴 원상품 해석이 던지면 저장 자체가 500 이다", ()
     } as never);
     expect(() => buildProductIdentityDna(legacy)).toThrow();
     /**
-     * 🔴 `resolveOrigin` 은 그 호출을 **감싸지 않는다** ⟹ 그런 스냅샷에서는 GET/POST 가
-     *    500 이 되고 **판정 저장과 이력 복원이 동시에 죽는다**.
-     * 🔴 운영에 그런 스냅샷이 몇 건인지는 이 덤프로 **측정할 수 없다**(canonicalProduct 미포함).
+     * 🔵🔵 **[WU-154 에서 갱신됨 — 이 단언은 «뒤집혔고» 그것이 수정의 증거다]**
+     *
+     * 🔴 WU-153 은 여기서 「`resolveOrigin` 이 그 호출을 **감싸지 않는다**」를 사실로
+     *    잠갔다 ⟹ 그런 스냅샷에서 GET/POST 가 500 이 되어 **저장과 복원이 동시에
+     *    죽었다**. 🟢 CPO 가 ③ 을 좁은 범위로 승인해 WU-154 가 그 자리를 막았다.
+     * 🔴 **owner 는 그대로** 다 — 위 `toThrow()` 가 여전히 참이다(식별 정책 변경 0).
+     * 🟢 행동 증거는 운영 route 를 직접 부르는 `wu154-resolve-origin-defense.test.ts` 다
+     *    (여기는 **배선** 만 본다 — 소스 앵커는 행동을 증명하지 못한다 · WU-110 교훈).
      */
     const fn = SRC.route.slice(
       SRC.route.indexOf("async function resolveOrigin"),
       SRC.route.indexOf("export async function GET"),
     );
     expect(fn).toContain("buildProductIdentityDna(product)");
-    expect(fn).not.toContain("try");
+    /** 🟢 감싼다. */
+    expect(fn).toContain("try {");
+    /** 🔴 **조용히 삼키지 않는다** — 스냅샷 id 와 사유를 남긴다. */
+    expect(fn).toContain("console.warn(");
+    expect(fn).toContain("원상품 품번 해석 실패");
+    /** 🔴 **「모른다」로 두고 다른 원상품으로 대체하지 않는다**(DB `sku` 폴백 금지). */
+    expect(fn).toContain("return { originCode: null };");
+    expect(fn).not.toContain("sku");
+    /** 🔴 스냅샷 없음은 **여전히 404 축** 이다(방어로 뭉개지 않는다). */
+    expect(fn).toContain("if (!snapshot) return null;");
   });
 });
 

@@ -28,13 +28,55 @@ import {
  *    지금 열린 스냅샷의 **품번** 을 같이 넘겨야 그 이력이 화면에 올라온다.
  * 🟢 품번은 **새로 계산하지 않는다** — 운영 `buildProductIdentityDna` 가 낸 값을 읽는다.
  */
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴🔴 WU-154 STEP 4 — **칸이 «없는» 스냅샷에서 이 함수가 던지면 저장과 복원이
+ *    «동시에» 죽는다.** 그래서 여기만 막는다.
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 재현 가능한 근거(추정이 아니다):
+ * ```
+ * IPES-D §2 실측(2026-11-06) — 운영 스냅샷 **619건 중 `modelName` 키가 아예 없는
+ *   것 44건** ⟹ `product.modelName.value` 가 TypeError 로 던져
+ *   `buildProductIdentityDna` 자체가 실패했다(그 44건은 후보 발견이 0 이었다).
+ *   🟢 그 칸은 optional 접근으로 고쳐졌다 — 🔴 그러나 **남은 칸이 있다**:
+ *     backfill 이 메우지 «않는» `brand` · `color` · `title`,
+ *     그리고 `backfillCanonicalProduct` 자신이 읽는 `raw.price.value`.
+ * ```
+ * 🔴 이 route 의 GET/POST 는 **둘 다** 이 함수를 먼저 부른다 ⟹ 던지면
+ *    ⒜ 📚 이력 복원이 죽고 ⒝ 셀러 판정 **저장도** 죽는다(같은 500).
+ *
+ * 🔴🔴 **하는 일과 하지 않는 일을 가른다**:
+ * ```
+ * ✅ 스냅샷이 없으면 그대로 `null` → 404 (**동작 불변**)
+ * ✅ 해석에 성공하면 **한 글자도 바뀌지 않는다**(같은 owner · 같은 대문자화)
+ * ✅ 해석이 던지면 `originCode: null` = **「모른다」** 로 두고 경로를 살린다
+ * 🔴 오류를 **조용히 삼키지 않는다** — 스냅샷 id 와 메시지를 로그에 남긴다
+ * 🔴 **다른 원상품으로 대체하지 않는다** — DB `sku` 칸을 폴백으로 끌어오지 않는다
+ *    (그것이 CPO 가 두 번 정정한 「DB `sku` ≠ 운영 `brandModelCode`」 혼용이다)
+ * 🔴 식별 정책을 바꾸지 않는다 — `buildProductIdentityDna` 는 **그대로** 다
+ *    (그 함수를 optional 로 바꾸면 44건류 스냅샷의 **후보 발견 산출** 이 함께 바뀐다 ⟹
+ *     이 WU 의 범위가 아니다 · CPO 금지)
+ * ```
+ * 🔴 **대가를 적는다** — `originCode` 가 `null` 이면 아래 조회가 **snapshot 축만** 쓴다
+ *    ⟹ `origin_code` 로만 매달린 과거 GT 이력은 그 스냅샷에서 **보이지 않는다**.
+ *    🟢 그래도 「화면이 통째로 500」보다 낫고, **저장은 정상 동작** 한다.
+ */
 async function resolveOrigin(snapshotId: string, workspaceId: string) {
   const snapshot = await getSnapshot(snapshotId, workspaceId);
   if (!snapshot) return null;
-  const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
-  const dna = buildProductIdentityDna(product);
-  /** 🔴 대문자로 맞춘다 — fixture 의 GT 는 `B226AC009` 처럼 대문자이고 URL 은 소문자다. */
-  return { originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null };
+  try {
+    const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
+    const dna = buildProductIdentityDna(product);
+    /** 🔴 대문자로 맞춘다 — fixture 의 GT 는 `B226AC009` 처럼 대문자이고 URL 은 소문자다. */
+    return { originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null };
+  } catch (error) {
+    console.warn(
+      `[candidate-review] 원상품 품번 해석 실패(snapshot=${snapshotId}):`,
+      error instanceof Error ? error.message : String(error),
+    );
+    return { originCode: null };
+  }
 }
 
 export async function GET(_request: Request, { params }: { params: Promise<{ snapshotId: string }> }) {
