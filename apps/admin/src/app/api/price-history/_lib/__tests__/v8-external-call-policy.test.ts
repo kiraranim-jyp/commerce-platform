@@ -261,12 +261,24 @@ describe("V8 C. 차단/정상 시나리오 (네트워크 0)", () => {
     expect("message" in res ? res.message : "").toContain("호출하지 않습니다");
   });
 
-  it("C-1d 🔴 SmartStore(Naver) 토큰 발급 시도 → 차단", async () => {
+  it("C-1d 🔴 SmartStore(Naver) 토큰 발급 시도 → 차단(이쪽도 **포장된다**)", async () => {
     process.env.VERCEL_ENV = "preview";
     const { issueNaverAccessToken } = await import("../../../naver/_lib/client");
-    await expect(
-      issueNaverAccessToken({ clientId: "client-x", clientSecret: "$2a$04$abcdefghijklmnopqrstuv" }),
-    ).rejects.toBeInstanceOf(ExternalCallBlockedError);
+    const res = await issueNaverAccessToken({
+      clientId: "client-x",
+      /** 🔴 bcrypt salt 모양이어야 서명 단계를 지나 dispatcher 까지 간다(가짜 값이다). */
+      clientSecret: "$2a$04$abcdefghijklmnopqrstuv",
+    });
+    /**
+     * 🔴🔴 **1차에 내가 틀렸다** — `rejects` 로 단언했는데 이 owner 도 LotteON 처럼
+     *    예외를 삼켜 `{ok:false, step:"NETWORK_ERROR"}` 로 바꾼다(전수 회귀가 잡았다).
+     * 🟢 **호출은 나가지 않는다** — `causeChain` 이 그것을 이름으로 적는다.
+     */
+    expect(res.ok).toBe(false);
+    expect("step" in res ? res.step : "").toBe("NETWORK_ERROR");
+    expect("message" in res ? res.message : "").toContain("호출하지 않습니다");
+    const chain = ("causeChain" in res ? res.causeChain : []) ?? [];
+    expect(chain.join(" ")).toContain("ExternalCallBlockedError");
   });
 
   it("C-1e 🟢 **production 에서는 그 경로가 정책에 막히지 않는다**(기능 회귀 0)", () => {

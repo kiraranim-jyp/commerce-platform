@@ -8,14 +8,15 @@
 ## 0. 한 줄 상태
 
 ```
-🟢 PART 1  Preview 외부 API 차단  — **완료**(정책 1파일 · owner 7곳 · 계약 19 · 변이 1종 FAIL)
+🟢 PART 1  Preview 외부 API 차단  — **완료**(정책 1파일 · owner 7곳 · 계약 22 · 변이 1종 FAIL)
 🟡 PART 2  격리 Preview DB        — **문서화 완료 / 구축 미완료**(🔴 사용자 작업 선행 · CTO 차단)
 🟢 PART 3  043 파라미터화          — **완료**(운영 기본값 보존 · 격리 계정으로 실제 적용 성공)
 🟢 PART 4  084 PG **17.6** 검증    — **완료 21/21**(🔴 격리 인스턴스 · Production 적용 0)
 🟢 PART 5  자격 해석기 정정        — **완료**(근거 우선 · 네 출처 · 🟢 자격 결과 불변 31/31)
 🟢 PART 6  영속 근거축 배선        — **완료**(저장·읽기·폴백 · transient 와 **같은 산출**)
-🟢 PART 7  테스트 + 변이           — **완료**(신규 계약 35 · 변이 **8종 전부 FAIL → 복구**)
-🟡 PART 8  PR                     — #9 **보류 유지** · #10 **의존 유지** · 084 **독립 PR**
+🟢 PART 7  테스트 + 변이           — **완료**(신규 계약 **38**(실행 40) · 변이 **8종 전부 FAIL → 복구**)
+🟡 PART 8  PR                     — #9 **보류 유지** · #10 **의존 유지**(커밋 3 push) ·
+           084 **독립 PR #11**(main 기준 · 1 passing / 1 pending · MERGEABLE)
 ```
 
 ---
@@ -74,7 +75,7 @@ GEMINI_API_KEY  vision-evidence.ts · crawler/discovery-core/google-discovery.ts
 ### 1-C 증명 — 외부 호출 **시도 0건**(🔴 실제 네트워크 0)
 
 ```
-계약 **19** (`v8-external-call-policy.test.ts`)
+계약 **22** (`v8-external-call-policy.test.ts`)
   A 정책 10 — preview/development 거부 · production 허용 · 종류별 플래그 · `=1` 만 허용 ·
               키를 읽지 않음 · 던짐
   B 배선  6 — dispatcher 셋이 **`return` 앞** 에서 차단 · Apify 는 **POST 앞** ·
@@ -87,12 +88,13 @@ GEMINI_API_KEY  vision-evidence.ts · crawler/discovery-core/google-discovery.ts
 
 🔴🔴 **그 증명에서 나온 사실 하나를 그대로 적는다 — 채널마다 «보이는 모양» 이 다르다**:
 ```
-Coupang · SmartStore   차단이 **호출부까지 예외로 올라온다**(ExternalCallBlockedError)
-LotteON                `request()` 의 try/catch 가 그것을 **삼켜**
-                       `{ok:false, step:"NETWORK_ERROR"}` 로 바꾼다
+Coupang                차단이 **호출부까지 예외로 올라온다**(ExternalCallBlockedError)
+LotteON · SmartStore   owner 의 try/catch 가 그것을 **삼켜**
+                       `{ok:false, step:"NETWORK_ERROR", message:<차단 사유>}` 로 바꾼다
+                       🟢 SmartStore 는 `causeChain` 에 **ExternalCallBlockedError** 를 적는다
 🟢 **호출은 세 채널 모두 나가지 않는다** — 차단은 성립한다
-🔴 그러나 LotteON 화면·로그에는 「네트워크 오류」로 보인다 ⟹ 계약이 **그 사실을 단언** 한다
-   (차단 사유 문장이 `message` 에 실려 있는지까지 확인한다)
+🔴 그러나 LotteON·SmartStore 화면·로그에는 「네트워크 오류」로 보인다 ⟹ 계약이 **그 사실을
+   단언** 한다(차단 사유가 `message`·`causeChain` 에 실려 있는지까지 확인한다)
 🔴 그 포장을 **고치지 않았다** — 기존 오류 계약을 바꾸는 일이고 이번 범위가 아니다
 ```
 ```
@@ -235,11 +237,13 @@ REVIEW_REQUIRED, NOT_MATCHED}`). 🟢 **그 실패가 보고되기 «전» 에 �
 
 ---
 
-## 7. PART 7 — 테스트 (🟢 신규 계약 35 · 변이 8종)
+## 7. PART 7 — 테스트 (🟢 신규 계약 **38**(실행 40) · 변이 8종)
 
 ```
-신규  v8-external-call-policy.test.ts   **19**
-      v8-persistent-provenance.test.ts  **16**
+신규  v8-external-call-policy.test.ts   `it()` **22** (정책 10 · 배선 6 · 행동 6)
+      🔴 배선 B-1 은 **for 문** 이라 런타임 테스트는 셋이다 ⟹ 실행 수 **24**
+      v8-persistent-provenance.test.ts  **16**  (근거·출처 8 · 자격 불변 3 · 영속 배선 5)
+      합계 `it()` **38** · **실행 40**
 갱신  s2-1-domestic-aggregation-eligibility.test.ts  C-3 **강화**(31 유지)
 ```
 
@@ -271,12 +275,44 @@ packages/crawler                                **5 = 기준선**
      (타입 전용 · 로직 0)로 올리고 해석기가 re-export 한다 ⟹ 6 → **5**(기준선 복귀).
   🔴 남은 5는 전부 **기존** 구조 문제다(app 파일 cross-rootDir 3 · `@/lib` alias 1 ·
      `search-cost-ledger.test.ts` 인자 타입 1) — 이번 변경과 무관하다.
+build       `npm run build`(apps/admin) **exit 0** · 라우트 생성 정상 · Proxy(Middleware) 정상
 전수 회귀   `node scripts/regression-safe.mjs`(🔴 맨 vitest 금지 — 보호 산출물을 다시 쓴다)
-            🟢 **복원 완료 · 산출물 변경 0**(31개 재작성분 전부 HEAD 로 되돌림)
+            **Test Files 1 failed | 950 passed | 177 skipped (1128)**
+            **Tests      3 failed | 11825 passed | 305 skipped (12133)**
+            🟢 **복원 완료 · 산출물 변경 0**(이번 실행이 36건을 다시 썼고 전부 HEAD 로 되돌렸다)
+            🟢 보호 산출물 **29/29 해시 일치**(`docs/WU-152-RESTORE-HASHES.txt` 대조 · 불일치 0)
+```
+
+🔴🔴 **3 failed 는 내 변경과 무관하다 — 근거를 적는다**
+
+```
+전부 `sprint3-gate-gt-precision.test.ts` 한 파일이다(B-2 · B-3 · E-1).
+🟢 그 파일의 import 는 **`vitest` · `node:fs` · `node:path` 뿐** 이다 ⟹ 운영 코드를
+   한 줄도 부르지 않는다. 저장된 측정 산출물(`MI-REEVAL-STEP5-SHADOW.json` 등)과
+   기대값의 차이이고, 단독 실행에서도 똑같이 3 failed 다(순서 의존도 아니다).
+🔴 그러므로 「내가 깨뜨렸다」로도 「통과한다」로도 적지 않는다 — **기존 상태** 다.
+🟢 내 파일 둘은 **40/40 통과**(v8-external-call-policy 24 · v8-persistent-provenance 16).
 ```
 
 🔴 **1차 회귀 로그를 내가 잘랐다** — 백그라운드 명령을 `| tail -25` 로 받아서 vitest
 요약이 사라졌다. 🟢 파일로 다시 받아 숫자를 확정했다(아래). 「통과했다」를 숫자 없이 적지 않는다.
+
+---
+
+## 7-C. 🔴 내가 틀린 것 — 커밋 메시지의 숫자 하나
+
+```
+① PART 1 커밋 메시지에 「계약 25」라고 적었다. 🔴 **실제는 22** 다(파일의 `it()` 전수).
+   🟢 수정은 하지 않았다 — 푸시된 커밋을 force-push 로 고치는 쪽이 더 나쁘다.
+   🔴 그래서 **이 보고서와 PR 본문의 숫자가 정본** 이다. 커밋 메시지를 인용하지 않는다.
+
+② 🔴🔴 **C-1d 단언이 틀렸고 전수 회귀가 잡았다** — SmartStore 토큰 발급도 LotteON 처럼
+   예외를 **삼켜** `{ok:false}` 를 돌려주는데 나는 `rejects` 로 단언했다.
+   🔴 단독 실행으로 확인하지 않고 전수에 넣은 것이 원인이다(러너가 다른 실행 중이라
+      거부했고, 그 상태를 「나중에 확인」으로 넘겼다).
+   🟢 고친 뒤 **더 강한 단언** 이 됐다 — `step`·`message` **그리고 `causeChain` 에
+      ExternalCallBlockedError 가 적혀 있는지** 까지 본다(차단이 그 자리에서 났다는 증거).
+```
 
 ---
 
