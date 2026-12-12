@@ -15,9 +15,46 @@
 | v3 정본·통합안 (2026-12-12) | **45.2%**(불변) | **53.2%**(불변) | **22.7%**(불변) |
 | **v4 통합 (2026-12-12)** | **45.2%** | **53.2%** → 🔵 PR 대기 | **22.7%** |
 | **v5 (2026-12-12)** | **45.2%** | **53.2%** → 🔵 PR #9 + S2-1 PR 대기 | **22.7%** |
+| **v6 (2026-12-12)** | **45.2%** | **53.2%** → 🔴 Merge 0 · 배포 0 | **22.7%** |
 
 🔴 45.2% 는 **제품 완성도가 아니다** — 코드·테스트·main 반영·운영 검증의 **동일 가중
 게이트 충족률** 이다. `origin/main` 과 로컬 차이가 크므로 **Production 공정률로 읽지 않는다**.
+
+---
+
+## v6 — PR #9 Production Gate · S2-1 영속 근거축 조사 (2026-12-12) — 🟡 **Merge 보류 / 조사 완료**
+
+**산출물** `reports/V6_FINAL_REPORT.md` · `reports/V6-PART3-PERSISTENT-BASIS-DESIGN.md` ·
+측정기 `scripts/v6-link-basis-survey.mjs` · 원장 v6 누적(+160줄 · **삭제 0**)
+
+```
+🔴🔴 PART 1 — **Preview Runtime 은 접근을 열어도 검증할 수 없다**(두 사실을 갈라 적는다)
+   ⒜ 302 의 정체 = **Vercel Authentication**(에지에서 가로챈다 · `vercel.com/sso-api`)
+      🔴 CLI 인증은 돼 있으나 **토큰이 설정 파일에 없다**(OS 자격증명) ⟹ API 경로 **없음**
+   ⒝ 🔴🔴 `vercel env ls`(이름만) 실측 — `NEXT_PUBLIC_SUPABASE_*` · `SUPABASE_SERVICE_ROLE_KEY` ·
+      `ADMIN_*` 가 **Production 전용** ⟹ Preview 엔 **DB 도 로그인도 없다**
+   ⟹ SSO 를 열면 실패가 **302(에지) → 설정 오류(앱)** 로 옮겨갈 뿐이다
+🟢 SHA 일치 확인 — Preview `dpl_GaYWHYKWjTt61UEa8oZTygnhJvsc` 가 **커밋 0d6d4c9f 의 status** 다
+🔴 보호 설정 **해제·약화 0** · bypass secret **0** · share link **0** · 비밀값 노출 **0**
+🔴 **Merge 하지 않았다** — 게이트 7 중 **Preview Runtime 하나** 가 비었다(지시서 문장 그대로)
+🟢 PART 1-C Production 기준선 — `/` **200** · `/today` **307 → /login?next=%2Ftoday** ·
+   `/api/price-history/check` **401** `{"ok":false,"error":"로그인이 필요합니다."}`
+   ⟹ 🟢 401 은 **앱이 만든 정상 인증 응답** 이다(본문으로 갈랐다) ·
+      🔴 그러나 **route 존재 증거로는 쓰지 않는다**(없는 라우트도 401)
+🔴🔴 PART 3 — **영속 축은 D1 을 완전히 충족하지 못한다**(운영 전수 90 링크 · 읽기 전용)
+   ① 근거축 칸이 **없다** · `crossSellerAxes` 는 **요청 안에서 죽는다**(:677 → :2543 → upsert :2625 ✗)
+   ② `TEXT_CONFIRMED` 는 **두 길**(코드 증거 없음 / `crossSellerReserved` 차단)로 생겨 D1 3행을 못 가른다
+   ③ 복원 **불가** — 자격이 갈리는 12건 중 코드 칸 보유 **2건**(8건은 055 가 사용 금지한 칸뿐)
+   ④ provenance 조인 **0건**(V6-Q4) — 등록부는 `candidate_reviews` 에 행을 만들지 않는다
+   🔵 권고 **안 ①**(영속 링크에 자격 근거 저장 · 값은 일시 축이 이미 만든 것) · 🔴 migration 이라 **승인 대기**
+🟢 영속 축 영향(실측) — tier 자격 관측 **213 → 유효 194 · 제외 19**(전부 `NAME_ONLY`) ·
+   🔴 SIMILAR 의 67 은 **전부터 tier 가 뺐다**(S2-1 몫이 아니다 · 합치지 않는다)
+🟢 PART 4 — 계약 **28 → 31**(가격대 미형성 **행동 단언** 3건 추가) · typecheck **0** ·
+   전수 회귀 **1 failed file / 3 failed tests · 948 passed files / 11,782 passed**
+   (🔴 그 3건은 `origin/main` 에서 **동일 재현** 되는 `sprint3-gate` 다)
+🔴 운영 코드 변경 **0** · schema **0** · migration **0** · DB 쓰기 **0** · 소급 수정 **0** · 새 표본 **0**
+🟢 보호 artifact **29/29** · 사용자 MAIN **204** · wtr7 **219**(전후 동일) · `git stash` 사용 **0**
+```
 
 ---
 

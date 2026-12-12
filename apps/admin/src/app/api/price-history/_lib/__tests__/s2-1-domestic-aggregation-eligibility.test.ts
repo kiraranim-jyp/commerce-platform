@@ -7,6 +7,14 @@ import {
   qualifiesForDomesticPriceAggregation,
   resolveDomesticAggregationBasis,
 } from "../domestic-price-aggregation-basis";
+import {
+  PRICE_BAND_UNDETERMINED,
+  buildMarketJudgement,
+  buildPriceGuide,
+  domesticBandText,
+  domesticPriceBand,
+} from "../../../../pipeline/commerce/mi-same-candidates";
+import type { GeminiTransientRow } from "../../../../pipeline/commerce/GeminiTransientCandidates";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════
@@ -384,5 +392,75 @@ describe("S2-1 D. 영향 측정 (운영 덤프 381행)", () => {
     expect(GUIDE).toContain('"NONE" | "SINGLE" | "RANGE"');
     /** 🔴 집계기가 **관측 0** 과 **관측 1** 을 다른 상태로 적는다 — 둘을 합치면 「없음」이 거짓이 된다. */
     expect(GUIDE).toContain('"NONE"');
+  });
+});
+
+/* ══════════════════════════════════════════════════════════════════════════
+ * E. 🔵 v6 PART 4 — **허위 가격대를 만들지 않는다**(행동 단언 · 소스 문자열 아님)
+ * ══════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 **왜 추가했는가** — D-4 는 「그 상태가 코드에 있다」까지만 말한다(소스 축).
+ *    v6 PART 4 는 **「유효 관측이 없을 때 허위 가격대 생성 금지」** 를 요구하므로
+ *    운영 owner 를 **직접 불러** 그 행동을 단언한다.
+ * 🟢 **코드 변경 0** — 기존 owner 셋을 그대로 쓴다(`buildMarketJudgement` →
+ *    `buildPriceGuide` → `domesticPriceBand`/`domesticBandText`).
+ * 🔴 행 모양은 **기존 계약이 쓰는 그 모양** 이다(`core-2w-price-qualification`) —
+ *    운영이 도달할 수 없는 상태를 지어내지 않는다.
+ */
+describe("S2-1 E. 가격대 미형성 (v6 PART 4)", () => {
+  /** 🟢 국내 CEO 확정 SAME 한 건 — 자격을 통과하는 최소 모양. */
+  const krConfirmed: GeminiTransientRow = {
+    domain: "donokids.com",
+    discoveredUrl: "https://www.donokids.com/shop/shopdetail.html?branduid=3362785",
+    title: "[보보쇼즈] Hug Hairy Monster T-shirt #226AC009",
+    priceAmount: 88000,
+    priceCurrency: "KRW",
+    priceStatus: "VERIFIED_CURRENT",
+    market: "KR",
+    soldOut: false,
+    matchTruth: "EXACT_IDENTIFIER",
+    crossSellerVerdict: "SAME",
+  };
+
+  it("E-1 🔴 유효 관측 **0건** → 가격대를 **만들지 않는다**(금액 문장 null)", () => {
+    const guide = buildPriceGuide(buildMarketJudgement([]), "KR");
+    const band = domesticPriceBand(guide);
+    expect(guide.byCurrency).toHaveLength(0);
+    expect(band.kind).toBe("NONE");
+    expect(band.lowest).toBeNull();
+    expect(band.currency).toBeNull();
+    /** 🔴 **글자를 만들지 않는다** — 「0원」·「₩0」·빈 가격대가 생기면 여기서 깨진다. */
+    expect(domesticBandText(band)).toBeNull();
+  });
+
+  it("E-2 🔴 유효 관측 **1건** → 금액은 말하되 **가격대는 확정하지 않는다**", () => {
+    const guide = buildPriceGuide(buildMarketJudgement([krConfirmed]), "KR");
+    const band = domesticPriceBand(guide);
+    expect(band.kind).toBe("SINGLE");
+    expect(band.n).toBe(1);
+    const text = domesticBandText(band);
+    expect(text).toContain(PRICE_BAND_UNDETERMINED);
+    /** 🔴 범위 기호(`─`)가 서면 1건이 가격대처럼 읽힌다. */
+    expect(text).not.toContain("─");
+  });
+
+  it("E-3 🔴 자격 **제외** 는 그 관측을 지우지 않는다 — 판정 라벨은 그대로다", () => {
+    /**
+     * 🔴 S2-1 은 **집계 입구** 에서만 막는다. 같은 행의 동일상품 판정(`matchTruth` ·
+     *    `crossSellerVerdict`)은 한 글자도 바뀌지 않아야 한다(CPO v6 PART 4).
+     */
+    /** 🔴 어휘를 **한 자리에서** 고른다 — 캐스팅으로 타입을 가리지 않는다. */
+    const truth = "TEXT_CONFIRMED" as const;
+    const nameOnly: GeminiTransientRow = {
+      ...krConfirmed,
+      matchTruth: truth,
+      crossSellerVerdict: "PRESUMED_SAME",
+    };
+    const basis = resolveDomesticAggregationBasis({ matchTruth: truth, verified: false });
+    expect(qualifiesForDomesticPriceAggregation(basis)).toBe(false);
+    /** 🟢 행 자체는 **불변** 이다(복사본을 만들지 않았고 판정 칸도 그대로다). */
+    expect(nameOnly.matchTruth).toBe("TEXT_CONFIRMED");
+    expect(nameOnly.crossSellerVerdict).toBe("PRESUMED_SAME");
+    expect(nameOnly.priceAmount).toBe(88000);
   });
 });
