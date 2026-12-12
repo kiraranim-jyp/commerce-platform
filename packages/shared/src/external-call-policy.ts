@@ -25,19 +25,28 @@
  *
  * ── 어디에서 차단하는가 ─────────────────────────────────────────────────────
  * ```
- * 🟢 **환경축** — Vercel 이 `VERCEL_ENV` 를 넣는다(production | preview | development).
- *    `preview`·`development` ⟹ **기본 거부**.
- * 🔴 **로컬은 건드리지 않는다** — `VERCEL_ENV` 가 **없으면**(로컬·CI·CTO 하니스) 정책이
- *    발화하지 않는다. 막으면 사용자의 로컬 작업과 기존 라이브 측정 하니스가 함께 죽는다.
- *    🔴 그래서 「모든 환경 기본 거부」가 아니다 — 그 차이를 보고서에 적는다(CPO 판정 사안).
- * 🟢 `PREVIEW_BLOCK_EXTERNAL_CALLS=1` 로 **어디서든 켤 수 있다**(로컬 검증·테스트용).
+ * 🔵🔵 **V9 PART 1 — 기본 거부를 «모든 환경» 으로 올렸다**(CPO V9 결정 ②).
+ *    V8 은 Vercel `preview`·`development` 만 막았다. 🔴 그러면 로컬·CI 에서 실수로
+ *    실제 호출이 날 수 있고, CPO 가 그 구멍을 닫으라고 판정했다.
+ *
+ * 로컬 · CI · Preview      🔴 **기본 거부**
+ * Production 배포           🟢 허용 (`VERCEL_ENV === "production"` · 기존 운영 경로 유지)
  * ```
  *
- * ── 예외 (명시적 · 종류별) ──────────────────────────────────────────────────
+ * ── 예외 (명시적 · 종류별 · 범위 제한) ──────────────────────────────────────
  * ```
- * ALLOW_EXTERNAL_COMMERCE_API=1   ALLOW_EXTERNAL_APIFY=1   ALLOW_EXTERNAL_GEMINI=1
- * 🔴 **한 칸으로 셋을 전부 열지 않는다** — 커머스 등록과 Gemini 호출은 위험의 성격이 다르다.
+ * APIFY · GEMINI     ALLOW_EXTERNAL_APIFY=1 / ALLOW_EXTERNAL_GEMINI=1
+ *                    🟢 승인된 **라이브 측정** 이 이 칸으로 돈다(어디서든 opt-in 가능)
+ *
+ * COMMERCE_API       🔴🔴 **별도 보호** — CPO: 「실제 상품 등록·수정은 별도 보호 유지」
+ *                    `ALLOW_EXTERNAL_COMMERCE_API=1` **그리고**
+ *                    ⒜ CI 가 아니고(`CI` 가 비어 있고)  ⒝ Vercel 배포가 아닐 때
+ *                    (`VERCEL_ENV` 가 비어 있을 때)만 열린다 = **개발자 기계에서만**
+ *                    🔴 그래서 공유 Preview 배포나 CI 에서는 **플래그로도 열 수 없다** —
+ *                       거기서 열리면 실제 상품이 바뀌는 사고가 「환경변수 하나」가 된다
  * ```
+ * 🔴 **한 칸으로 셋을 전부 열지 않는다** — 커머스 등록과 측정 호출은 위험의 성격이 다르다.
+ * 🔴 기본 정책을 느슨하게 바꾸는 방식은 금지다(CPO 명시) — 예외는 **실행 단위** 로만 준다.
  */
 
 /** 🔴 CPO 가 지정한 세 축 그대로다 — 늘리지 않는다. */
@@ -66,23 +75,41 @@ export type ExternalCallDecision = {
  */
 export function externalCallDecision(kind: ExternalCallKind): ExternalCallDecision {
   const vercelEnv = (process.env.VERCEL_ENV ?? "").trim().toLowerCase();
-  const forced = (process.env.PREVIEW_BLOCK_EXTERNAL_CALLS ?? "").trim() === "1";
-  const isNonProductionDeployment = vercelEnv === "preview" || vercelEnv === "development";
+  /** 🟢 `CI` 는 사실상 모든 러너가 세운다(GitHub Actions 포함). */
+  const isCi = (process.env.CI ?? "").trim() !== "";
 
-  if (!forced && !isNonProductionDeployment) {
-    /** 🟢 Production 배포, 그리고 `VERCEL_ENV` 가 없는 로컬·CI — 기존 동작 그대로. */
-    return { allowed: true, reason: "정책 비활성(운영 배포 또는 로컬)" };
+  /** 🟢 **운영 배포만** 기본 허용이다 — 기존 승인된 운영 경로를 바꾸지 않는다. */
+  if (vercelEnv === "production") {
+    return { allowed: true, reason: "운영 배포 경로" };
   }
 
-  if ((process.env[ALLOW_ENV[kind]] ?? "").trim() === "1") {
-    return { allowed: true, reason: `${KIND_LABEL[kind]} 호출이 ${ALLOW_ENV[kind]} 로 명시 허용됐습니다` };
+  const optedIn = (process.env[ALLOW_ENV[kind]] ?? "").trim() === "1";
+  if (!optedIn) {
+    return {
+      allowed: false,
+      reason: `${WHERE_LABEL(vercelEnv, isCi)}에서는 ${KIND_LABEL[kind]}를 호출하지 않습니다. 실제 등록·수정·크롤링·유료 호출을 막기 위한 기본 정책이며, 필요하면 ${ALLOW_ENV[kind]}=1 로 그 종류만 허용하세요.`,
+    };
   }
 
-  const where = forced ? "이 환경" : `Vercel ${vercelEnv} 환경`;
-  return {
-    allowed: false,
-    reason: `${where}에서는 ${KIND_LABEL[kind]}를 호출하지 않습니다. 실제 등록·수정·크롤링·유료 호출을 막기 위한 설정이며, 필요하면 ${ALLOW_ENV[kind]}=1 로 그 종류만 허용하세요.`,
-  };
+  /**
+   * 🔴🔴 **커머스 쓰기 보호** — 플래그가 있어도 **공유 환경에서는 열지 않는다**.
+   * 🔴 CI·Vercel 배포에서 열리면 「실제 상품이 바뀌는 사고」가 환경변수 하나가 된다.
+   */
+  if (kind === "COMMERCE_API" && (isCi || vercelEnv !== "")) {
+    return {
+      allowed: false,
+      reason: `${WHERE_LABEL(vercelEnv, isCi)}에서는 ${KIND_LABEL[kind]} 호출을 ${ALLOW_ENV[kind]} 로도 열 수 없습니다. 실제 상품 등록·수정은 공유 환경에서 허용하지 않습니다.`,
+    };
+  }
+
+  return { allowed: true, reason: `${KIND_LABEL[kind]} 호출이 ${ALLOW_ENV[kind]} 로 명시 허용됐습니다` };
+}
+
+/** 🟢 「어디서」를 한 자리에서 만든다 — 메시지마다 다른 말을 쓰지 않는다. */
+function WHERE_LABEL(vercelEnv: string, isCi: boolean): string {
+  if (isCi) return "CI 환경";
+  if (vercelEnv !== "") return `Vercel ${vercelEnv} 환경`;
+  return "이 환경(로컬)";
 }
 
 /** 🔴 차단은 **던진다** — `undefined` 를 돌려주면 호출부가 「프록시 없음 = 직접 연결」로 읽는다. */

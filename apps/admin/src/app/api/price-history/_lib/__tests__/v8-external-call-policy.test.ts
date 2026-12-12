@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
@@ -24,9 +24,33 @@ const strip = (s: string) =>
   s.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
 const read = (rel: string) => strip(readFileSync(path.join(REPO, rel), "utf8"));
 
+
+/**
+ * 🔵 V9 — 저장소 전체에서 **허용 플래그를 쓰는 파일** 을 찾는다.
+ * 🔴 정규식을 쓰지 않는다(이 트랙에서 두 번 깨진 자리) — 단순 문자열 포함으로 본다.
+ */
+function scanForOptIn(root: string): string[] {
+  const SKIP = new Set(["node_modules", ".git", ".next", "dist", "coverage", ".turbo"]);
+  const hits: string[] = [];
+  const walk = (dir: string, rel: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (SKIP.has(e.name)) continue;
+      const abs = path.join(dir, e.name);
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) walk(abs, r);
+      else if (/\.(ts|tsx|mjs|cjs|js|json)$/.test(e.name)) {
+        if (readFileSync(abs, "utf8").includes("ALLOW_EXTERNAL_")) hits.push(r);
+      }
+    }
+  };
+  for (const top of ["apps", "packages", "scripts"]) walk(path.join(root, top), top);
+  return hits;
+}
+
 const ENV_KEYS = [
   "VERCEL_ENV",
-  "PREVIEW_BLOCK_EXTERNAL_CALLS",
+  /** 🔵 V9 — CI 도 기본 거부 대상이다(CPO 결정 ②). */
+  "CI",
   "ALLOW_EXTERNAL_COMMERCE_API",
   "ALLOW_EXTERNAL_APIFY",
   "ALLOW_EXTERNAL_GEMINI",
@@ -62,29 +86,66 @@ describe("V8 A. 정책 술어", () => {
     expect(externalCallDecision("COMMERCE_API").allowed).toBe(false);
   });
 
-  it("A-3 🟢 **production** 은 허용된다(기존 동작 불변)", () => {
+  it("A-3 🟢 **production** 은 허용된다(기존 승인된 운영 경로 유지)", () => {
     process.env.VERCEL_ENV = "production";
     for (const kind of ["COMMERCE_API", "APIFY", "GEMINI"] as const) {
       expect(externalCallDecision(kind).allowed).toBe(true);
     }
   });
 
-  it("A-4 🟢 `VERCEL_ENV` 가 **없으면**(로컬·CI·하니스) 정책이 발화하지 않는다", () => {
+  it("A-4 🔴🔴 **로컬도 기본 거부** 다(V9 에서 뒤집혔다 · CPO 결정 ②)", () => {
+    /**
+     * 🔴 V8 은 여기서 「정책 비활성」이었다 — 로컬·CI 에서 실수로 실제 호출이 날 수 있었다.
+     * 🟢 지금은 거부가 기본이고, 열려면 **그 실행에** 플래그를 준다.
+     */
     expect(process.env.VERCEL_ENV).toBeUndefined();
-    expect(externalCallDecision("COMMERCE_API").allowed).toBe(true);
-    /** 🔴 이것은 의도된 범위다 — 막으면 사용자의 로컬 작업과 라이브 측정 하니스가 함께 죽는다. */
+    for (const kind of ["COMMERCE_API", "APIFY", "GEMINI"] as const) {
+      expect(externalCallDecision(kind).allowed, kind).toBe(false);
+    }
+    expect(externalCallDecision("APIFY").reason).toContain("로컬");
   });
 
-  it("A-5 🟢 로컬에서도 **강제로 켤 수 있다**", () => {
-    process.env.PREVIEW_BLOCK_EXTERNAL_CALLS = "1";
-    expect(externalCallDecision("APIFY").allowed).toBe(false);
+  it("A-5 🔴 **CI 도 기본 거부** 다 — 그리고 메시지가 CI 라고 말한다", () => {
+    process.env.CI = "true";
+    for (const kind of ["COMMERCE_API", "APIFY", "GEMINI"] as const) {
+      expect(externalCallDecision(kind).allowed, kind).toBe(false);
+    }
+    expect(externalCallDecision("GEMINI").reason).toContain("CI 환경");
   });
 
   it("A-6 🔴 허용 플래그는 **종류별** 이다 — 하나로 셋을 열 수 없다", () => {
     process.env.VERCEL_ENV = "preview";
     process.env.ALLOW_EXTERNAL_GEMINI = "1";
+    /** 🟢 측정 축(Gemini·Apify)은 승인된 라이브 측정이 쓰므로 어디서든 opt-in 된다. */
     expect(externalCallDecision("GEMINI").allowed).toBe(true);
     expect(externalCallDecision("COMMERCE_API").allowed).toBe(false);
+    expect(externalCallDecision("APIFY").allowed).toBe(false);
+  });
+
+  it("A-6b 🔴🔴 **커머스는 공유 환경에서 플래그로도 열리지 않는다**(별도 보호)", () => {
+    /**
+     * 🔴 CPO: 「실제 상품 등록·수정은 별도 보호 유지」. 공유 Preview·CI 에서 열리면
+     *    실제 상품이 바뀌는 사고가 **환경변수 하나** 가 된다.
+     */
+    process.env.ALLOW_EXTERNAL_COMMERCE_API = "1";
+    for (const env of ["preview", "development"]) {
+      process.env.VERCEL_ENV = env;
+      delete process.env.CI;
+      const d = externalCallDecision("COMMERCE_API");
+      expect(d.allowed, env).toBe(false);
+      expect(d.reason, env).toContain("로도 열 수 없습니다");
+    }
+    delete process.env.VERCEL_ENV;
+    process.env.CI = "1";
+    expect(externalCallDecision("COMMERCE_API").allowed).toBe(false);
+  });
+
+  it("A-6c 🟢 커머스 opt-in 은 **개발자 기계에서만** 열린다", () => {
+    expect(process.env.VERCEL_ENV).toBeUndefined();
+    expect(process.env.CI).toBeUndefined();
+    process.env.ALLOW_EXTERNAL_COMMERCE_API = "1";
+    expect(externalCallDecision("COMMERCE_API").allowed).toBe(true);
+    /** 🔴 그래도 다른 두 종류는 여전히 닫혀 있다. */
     expect(externalCallDecision("APIFY").allowed).toBe(false);
   });
 
@@ -216,6 +277,38 @@ describe("V8 B. 배선 — owner 가 실제로 그 술어를 부른다", () => {
       "packages/crawler/src/comparison-search/index.ts",
     ]) {
       expect(read(rel)).not.toContain("assertExternalCallAllowed");
+    }
+  });
+});
+
+describe("V9 D. 예외는 **실행 단위** 로만 준다", () => {
+  it("D-1 🔴🔴 **전역 허용이 없다** — opt-in 을 쓰는 파일이 선언된 둘뿐이다", () => {
+    /**
+     * 🔴 CPO V9: 「기본 정책을 느슨하게 바꾸는 방식은 금지」. 가장 쉬운 위반이
+     *    **공용 setup 파일이나 vitest config 에서 플래그를 켜는 것** 이다 —
+     *    그러면 전수 회귀가 「외부 호출 0」을 증명하지 못한다.
+     * 🟢 그래서 **쓰는 자리를 전수로 고정** 한다. 새 파일이 켜면 이 계약이 FAIL 한다.
+     */
+    const ALLOWED_FILES = [
+      /** 이 계약 파일 자신 — 정책을 재는 곳이다. */
+      "apps/admin/src/app/api/price-history/_lib/__tests__/v8-external-call-policy.test.ts",
+      /** 🟢 Gemini 호출 «모양» 을 fetch 스텁으로 재는 측정 경계 **셋**(V9 PART 1). */
+      "packages/crawler/src/discovery-benchmark/__tests__/p54c-google-discovery.test.ts",
+      "packages/crawler/src/discovery-benchmark/__tests__/mi-p0-02-whitelist.test.ts",
+      "apps/admin/src/app/api/price-history/_lib/__tests__/mi-gemini-005-negative.test.ts",
+      /** 정책 owner 자신. */
+      "packages/shared/src/external-call-policy.ts",
+    ];
+    const found = scanForOptIn(REPO).sort();
+    expect(found).toEqual([...ALLOWED_FILES].sort());
+  });
+
+  it("D-2 🔴 vitest 설정이 허용 플래그를 켜지 않는다", () => {
+    for (const rel of ["apps/admin/vitest.config.ts"]) {
+      const SRC = read(rel);
+      expect(SRC).not.toContain("ALLOW_EXTERNAL_");
+      /** 🔴 `env:`·`setupFiles` 로 조용히 켜는 길도 막는다. */
+      expect(SRC).not.toContain("PREVIEW_BLOCK_EXTERNAL_CALLS");
     }
   });
 });
