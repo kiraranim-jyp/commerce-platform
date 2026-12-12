@@ -998,3 +998,496 @@ PR #9 은 PART 2 게이트 통과 후 Merge · **S2-1 은 별도 PR** · 테스�
 개선하는 단계로 들어간다. **잘못된 가격을 많이 보여주는 것보다, 근거가 확인된 가격만
 보여주는 것이 우선** 이다. CTO 는 이번 v5 에서 그 결과를 실제 제품에 반영하고 배포까지
 완료하도록 한다.」
+
+---
+
+# 📋 CPO 작업지시서 v6 — PR #9 Production Gate + S2-1 Persistent Evidence Basis
+
+> 수신 2026-12-12 · 🔴 **v1~v5 를 삭제하거나 덮어쓰지 않는다**(PART 0 누적 규칙).
+> 아래는 CPO 가 보낸 원문이다 — 요약·축약하지 않는다.
+
+## CPO 검토 — v5 최종 보고
+
+**판정: S2-1 구현은 조건부 완료. PR #9와 PR #10은 아직 Merge하지 않습니다.** 다만 v5에서 중요한 진전이 있었습니다. 이번에는 기존 정책을 다시 구현한 것이 아니라, 실제 국내 가격 집계로 들어가는 두 경로를 찾아 동일한 자격 기준을 적용했습니다.
+
+가장 중요한 판단은 다음과 같습니다.
+
+1. **PR #9:** 테스트 9건의 동일 재현은 확인됐지만 Preview 런타임 검증이 막혀 있어 Merge 게이트가 완전히 충족되지 않았습니다.
+2. **S2-1:** 국내 가격 집계 자격 분리는 실제 코드와 변이 테스트로 확인됐습니다. 다만 영속 링크에 근거축이 없다는 구조적 공백이 남았습니다.
+3. **가격대 축소:** 41건 중 40건을 제외한 것은 정책 적용 결과입니다. 가격대가 사라진다고 부적격 데이터를 다시 집계에 넣어서는 안 됩니다.
+4. **사용자 작업물:** MAIN과 wtr7의 미커밋 변경은 그대로 보존해야 합니다. 테스트 숫자를 맞추기 위해 이 작업물을 임의로 커밋하거나 변경하지 않습니다.
+
+### 1. PR #9 — 테스트 게이트 판정 (원인 분류 완료 · Merge 보류)
+
+`origin/main`과 PR #9에서 동일한 9건이 재현됐고, 6건은 테스트 계약 수정으로 해소됐습니다. 나머지 3건은 `sprint3-gate`입니다.
+
+이 결과는 PR #9가 해당 테스트에서 새로운 회귀를 만들지 않았다는 강한 근거입니다. 그러나 **동일 재현은 테스트 실패의 위험을 설명하는 것이지, 모든 배포 위험이 없다는 뜻은 아닙니다.**
+
+특히 Preview 런타임이 302로 차단된 상태입니다. v5에서 정한 Merge 게이트는 Preview Build뿐 아니라 Preview 런타임까지 확인하도록 되어 있었습니다.
+
+따라서 현재 판단은 다음과 같습니다.
+
+- 6건 수정: 수용
+- 3건 잔여 실패: 선재 재현 근거 인정, 테스트 삭제·skip 금지
+- Preview Build: 통과
+- Preview 런타임: 미검증
+- PR #9 Merge: 보류
+
+### 2. S2-1 — 구현 평가 (핵심 집계 경로 적용 · 영속 근거축 보완 필요)
+
+이번 작업에서 중요한 성과는 두 집계 경로를 모두 찾아낸 것입니다.
+
+- 일시 후보 적재 경로
+- 영속 링크 적재 경로
+
+두 경로에 같은 자격 owner를 적용했고, `matchReasons` 같은 문자열을 임의 해석하지 않고 판정기가 제공한 근거값을 사용했습니다. 기존 동일상품 판정, threshold, verdict 및 8개 판정축을 바꾸지 않은 점도 적절합니다.
+
+특히 다음 경계는 유지해야 합니다.
+
+**동일상품 판정과 가격 집계 자격은 서로 다른 판단입니다.**
+
+브랜드+상품명으로 동일상품 판정을 100% 인정하더라도 셀러 확인 전 국내 가격 집계에 포함해서는 안 됩니다.
+
+#### 현재 남은 구조적 문제
+
+`DomesticProductLink`에는 영속 링크의 근거축이 없습니다.
+
+따라서 영속 링크 단계에서 다음을 구분할 수 없는 상태입니다.
+
+- 브랜드+품번
+- 브랜드+상품명
+- 브랜드+품번+상품명
+- 셀러 확정
+
+현재 구현은 잘못된 가격 포함을 방지하는 방향으로 보수적으로 동작하지만, D1의 모든 포함 조건을 영속 데이터에서 완전하게 재현하지 못합니다.
+
+이는 단순 UI 문제가 아니라 데이터 모델과 집계 정확성 문제입니다. migration을 무조건 진행하라는 뜻은 아니지만, **현재 구조가 D1을 완전히 충족한다고 선언해서는 안 됩니다.**
+
+### 3. 가격 집계 영향 — 정책상 정상적인 결과
+
+**41건 → 1건.** 기존 KRW 국내 관측 41건에 S2-1 자격 기준 적용 — 집계 가능 **1** · 제외 **40**.
+
+제외 40건은 모두 NAME_ONLY로 분류됐습니다. 근거축이 없는 덤프이므로 40건은 제외 상한이며, 품번 근거를 가진 보류 건수를 확정한 수치는 아닙니다.
+
+이 결과는 가격대가 사라지는 것을 의미할 수 있습니다. 그러나 가격대가 사라졌다면 `PRICE_BAND_UNDETERMINED` 상태로 표시하는 것이 맞습니다.
+
+**가격대가 유지되도록 부적격 관측을 되살리는 것은 금지합니다.**
+
+### 4. 다음 실행 순서에 대한 CPO 결정
+
+다음 순서는 PR을 빨리 합치는 것이 아니라, 배포 가능한 상태를 만드는 것입니다.
+
+1. PR #9 Preview 런타임 접근 문제를 해결합니다. Vercel 보호 설정을 약화시키지 않고, 승인된 접근 경로가 있는지 확인합니다.
+2. PR #9의 세 잔여 테스트 실패가 실제 운영 계약에 미치는 영향을 최종 문서화합니다.
+3. PR #9를 Merge하고 Production 배포 및 런타임 검증을 완료합니다. 단, Preview 런타임 게이트가 해소되어야 합니다.
+4. PR #10의 base를 `main`으로 정리하고, PR #9에 의존하는 커밋이 중복 적용되지 않는지 확인합니다.
+5. `DomesticProductLink`의 근거축 공백을 해결할 데이터 모델 설계를 진행합니다. 기존 데이터 소급 변경은 하지 않습니다.
+
+## CTO WORK ORDER v6 — PR #9 Production Gate + S2-1 Persistent Evidence Basis
+
+### 0. 작업 원칙
+
+1. 현재 저장소의 실제 root, branch, HEAD, worktree 상태부터 확인한다.
+2. `docs/project-management/cpo/CTO_WORK_ORDER.md`에 v6를 누적하고, 기존 v1~v5 내용을 삭제하거나 덮어쓰지 않는다.
+3. 사용자 MAIN 및 wtr7 체크아웃은 읽기 전용으로 취급한다.
+4. 사용자 미커밋 변경, staged 변경, untracked 파일, stash를 변경하거나 정리하지 않는다.
+5. `git stash` 사용 금지. 임시 worktree는 clean한 별도 worktree로 생성한다.
+6. 보호 artifact 29개를 작업 전후 해시로 비교한다.
+7. 테스트 skip, 삭제, 기대값 임의 변경으로 실패를 감추지 않는다.
+8. 기존 구현을 먼저 확인하고 중복 모듈·중복 정책을 만들지 않는다.
+9. CPO는 전략 범위 내 커밋·PR·Merge·배포 실행을 위임받았다. 게이트 충족 시 반복 승인을 요청하지 말고 실행한다.
+10. 단, 데이터 손실·보안 중대 위험 또는 권한 부족은 중단하고 원인과 대안을 보고한다.
+
+### PART 1 — PR #9 Preview 런타임 검증
+
+대상 PR: #9 · 대상 배포 commit: `0d6d4c9f`
+
+**1-A. 현재 상태 재확인** — PR HEAD와 Vercel Preview 배포의 실제 commit SHA를 확인한다 · CI 필수 체크의 완료 상태를 확인한다 · Preview Build SUCCESS와 Preview Runtime 접근을 분리해 기록한다 · 현재 302가 발생하는 정확한 보호 정책과 차단 지점을 확인한다.
+
+**1-B. 인증 접근 경로** — 현재 연결된 Vercel 권한과 기존 승인된 Preview 접근 수단을 조사한다 · 승인된 인증 경로가 있다면 이를 이용해 Preview를 검증한다 · 토큰·비밀값을 로그나 보고서에 노출하지 않는다 · Vercel Deployment Protection을 임의로 해제하거나 약화하지 않는다 · 권한이 없다면 우회하지 말고, 필요한 권한 또는 사용자 측 조치가 무엇인지 구체적으로 보고한다.
+
+**1-C. 런타임 검증** — `/` · `/today` · `/api/price-history/check` 각각 HTTP 상태, redirect 여부, 응답 형태, 오류 여부를 기록한다. API 401은 인증이 필요한 정상 응답인지 실제 오류인지 구분한다.
+
+**1-D. Merge 판단** — CI 필수 체크 완료 · 제품 회귀 없음 · 잔여 3건의 원인 및 위험 문서화 · Preview Build 확인 · Preview Runtime 확인 · 배포 대상 commit SHA 일치 · 단일 revert 롤백 경로 확인. 조건 충족 시 Merge → Production 배포 → Production Runtime 검증까지 진행한다. Preview Runtime을 검증할 권한이 없으면 Merge를 보류하고 구체적인 차단 사유를 보고한다. Build PASS를 Runtime PASS로 취급하지 않는다.
+
+### PART 2 — PR #10 종속성 정리
+
+대상 PR: #10 · 구현 commit: `2f501f83` · 현재 PR #10의 base는 PR #9 브랜치다.
+
+**2-A. PR #9 Merge 전** — PR #10의 변경 파일 및 commit 목록을 보존한다 · PR #9 변경과 중복되는 파일 및 commit이 있는지 확인한다 · PR #10을 독립적으로 Merge하지 않는다.
+
+**2-B. PR #9 Merge 후** — PR #10의 base를 `main`으로 변경한다 · PR #9에서 이미 반영된 commit이 중복 적용되지 않는지 확인한다 · 최종 diff가 S2-1 구현만 포함하는지 확인한다 · CI와 Preview Build/Runtime을 다시 검증한다 · 문제없으면 Merge → Production 배포 → Runtime 검증까지 진행한다.
+
+### PART 3 — DomesticProductLink 영속 근거축 조사
+
+**3-A. 현재 구조 조사** — `DomesticProductLink`의 현재 schema · 생성·수정 owner · 후보에서 영속 링크로 전환되는 경로 · `crossSellerAxes`가 존재하는 범위와 수명 · 영속 링크 이후 가격 집계 경로 · 셀러 확정 정보가 저장되는 위치 · 기존 레코드에서 근거를 복원할 수 있는지 여부.
+
+**3-B. D1 정책 완전성 평가** — 브랜드+품번(포함) · 브랜드+상품명(셀러 확인 전 제외) · 브랜드+품번+상품명(포함) · 셀러 확정(포함) 을 기준으로 현재 영속 링크가 구분 가능한지 확인한다. 실제 확인된 근거만 사용한다. 추정이나 문자열 재해석으로 근거를 만들어서는 안 된다.
+
+**3-C. 데이터 모델 개선안** — ① 영속 링크에 근거축과 출처를 저장하는 방식 ② 기존 증거 데이터에서 집계 시점에 자격을 재구성하는 방식 ③ 기존 판정 결과를 참조하는 별도 provenance 연결 방식. 각 대안의 정확성, 기존 데이터 호환성, 조회 비용, migration 위험, 소급 복원 가능성을 비교한다.
+
+**이번 조사 단계에서는 schema 변경, migration, 운영 DB 쓰기를 실행하지 않는다.** 최종적으로 권고안을 제시하고 CPO가 검토할 수 있도록 최소 변경 설계와 테스트 계획을 작성한다.
+
+### PART 4 — S2-1 회귀 및 데이터 안전성
+
+D1 9개 정책 케이스 유지 · 금지 케이스 6개 유지 · 두 집계 경로 모두 검증 · 변이 테스트 M1~M7 유지 · 제외 관측이 identity 판정 결과를 삭제하거나 변경하지 않는지 검증 · 유효 관측이 1개일 때 가격대 미확정 상태 유지 · 유효 관측이 없을 때 허위 가격대 생성 금지 · 기존 데이터 소급 변경 0 · 새 표본 수집 0 · 운영 DB 쓰기 0.
+
+### PART 5 — 커밋·배포·안전성
+
+변경 단위별 commit SHA 기록 · PR별 정확한 diff 확인 · CI 전체 결과 기록 · Merge commit SHA 기록 · Production 배포 deployment ID와 대상 commit 기록 · 배포 후 실제 Production Runtime 검증 · 롤백 명령 및 대상 SHA 기록 · 보호 artifact 29/29 해시 확인 · 사용자 MAIN 및 wtr7 변경량·해시 작업 전후 동일 확인 · 사용자 stash 목록과 기존 stash 내용 변경 없음 확인 · 작업 완료 후 임시 worktree 정리.
+
+### PART 6 — 공정률 관리
+
+세 지표를 독립적으로 유지한다 — ① 전략 단계 공정률 ② Production 반영률 ③ 운영 검증률.
+Merge나 Build 성공만으로 운영 검증률을 올리지 않는다. 실제 Production 기능 검증 증거를 기준으로 갱신한다.
+
+### PART 7 — 최종 보고서 `docs/project-management/reports/V6_FINAL_REPORT.md`
+
+① 저장소·branch·HEAD 기준선 ② PR #9 Preview 인증 및 Runtime 결과 ③ PR #9 잔여 테스트 3건 최종 판정 ④ PR #9 Merge 여부 및 SHA ⑤ Production 배포 결과 ⑥ Production Runtime 검증 ⑦ PR #10 base 및 종속성 정리 ⑧ S2-1 D1 정책 및 회귀 테스트 ⑨ DomesticProductLink 근거축 조사와 설계 권고 ⑩ 보호 artifact 및 사용자 worktree 안전성 ⑪ DB·migration·외부 호출·stash 변경 여부 ⑫ 세 공정률 및 다음 단계.
+
+완료되지 않은 항목은 완료로 표기하지 않는다.
+
+### 6. 공정률 기준선
+
+| 구분 | v5 기준 | 다음 갱신 조건 |
+| --- | --- | --- |
+| 전략 단계 | 45.2% | D1 영속 근거축까지 정책 정합성 확인 |
+| Production 반영 | 53.2% | 실제 Merge 및 Production 배포 |
+| 운영 검증 | 22.7% | Production 주요 시나리오 실증 |
+
+🔵 **CPO 최종 방향** — 「이제부터는 검색 후보를 더 많이 모으는 것보다, 동일상품 판정의
+근거가 국내 가격 집계까지 정확히 전달되는 구조를 완성하는 것이 우선입니다. 이 구조가
+완성되어야 TTAEJYO의 가격 비교 결과를 셀러가 신뢰할 수 있습니다.」
+
+---
+
+# 📋 CPO 작업지시서 v7 — Isolated Preview Runtime + S2-1 Persistent Provenance Design
+
+> 수신 2026-12-12 · 🔴 **v1~v6 을 삭제하거나 덮어쓰지 않는다**(누적 규칙).
+> 아래는 CPO 가 보낸 원문이다 — 요약·축약하지 않는다.
+
+## CPO 검토 — v6 최종 보고
+
+**판정: v6 조사·측정·계약 작업은 완료 승인합니다. PR #9 Merge와 S2-1 migration은 보류합니다.**
+
+이번 보고에서 전략적으로 중요한 두 가지 사실이 확인됐습니다.
+
+- PR #9의 Preview Runtime은 단순히 인증이 막힌 문제가 아닙니다. Preview 환경에 Supabase 및 ADMIN 환경변수도 없어, 인증을 통과하더라도 실제 애플리케이션 검증 환경으로 사용할 수 없습니다.
+- `DomesticProductLink`는 D1 가격 집계 자격을 완전히 보존하지 못합니다. 기존 90개 링크 조사와 provenance 복원 가능성 2/12는 데이터 모델을 개선해야 할 근거입니다.
+
+CTO가 임의로 Production 자격증명을 Preview에 넣지 않고, migration을 실행하지 않은 판단은 적절합니다.
+
+### 1. PR #9 — 현재 Merge 보류 유지
+
+| 항목 | CPO 판정 |
+| --- | --- |
+| CI | 통과 |
+| Preview Build | 통과 |
+| Preview Runtime | 미검증 |
+| Production 기준선 | 확인 |
+| Merge | 보류 |
+| Production 배포 | 미실행 |
+
+특히 Preview에 Production 전용 환경변수만 존재한다는 점이 중요합니다.
+
+**Production DB 자격증명을 Preview에 복제하는 방식은 채택하지 않습니다.** 공유 가능한 Preview 환경이 운영 DB를 가리키게 되는 구조는 테스트 편의를 위해 감수할 위험이 아닙니다.
+
+사용자 브라우저로 `/`와 `/today`를 확인하는 것은 보조 검증으로는 가능하지만, API 및 DB 연결까지 검증한 것으로 인정하지 않습니다.
+
+### 2. MAIN 미커밋 작업 — 커밋하지 않음
+
+`sprint3-gate` 3건은 저장소 기준선에서 재현되지 않고 MAIN 미커밋 트리에서만 기대값이 성립합니다.
+
+이 문제를 해결하기 위해 사용자 미커밋 작업을 무단 커밋하거나 테스트 기대값을 바꾸지 않습니다.
+
+기존 3건은 보류 상태로 유지하고, 해당 테스트가 실제 제품 정책의 계약인지, 사용자 로컬 개발 산출물의 계약인지 분리해서 기록합니다.
+
+### 3. S2-1 — 영속 근거축 조사 완료, migration 설계 진행 승인
+
+안 ①을 **다음 설계 작업의 권고안으로 채택**합니다. 영속 링크에 집계 자격 근거와 출처를 저장하는 방식입니다.
+
+단, 아직 migration 실행 권한까지 승인한 것은 아닙니다. 먼저 데이터 모델과 호환성 설계를 완성해야 합니다.
+
+### 4. Preview 검증 환경에 대한 결정
+
+Production을 검증 환경으로 대체하는 안은 채택하지 않습니다. 다음과 같은 별도 Preview 검증 환경을 목표로 합니다.
+
+- 별도 Supabase 프로젝트 또는 격리된 비운영 DB
+- Preview 전용 Supabase URL 및 키
+- Preview 전용 ADMIN 계정 및 세션 secret
+- 실제 운영 데이터 복제 금지 또는 비식별 테스트 데이터 사용
+- Preview Runtime에서 로그인, 상품 조회, 가격 집계 API 검증
+
+이렇게 해야 Production 배포 전에 애플리케이션 경로를 검증할 수 있습니다.
+
+### 5. 다음 작업지시서 — v7
+
+이번에는 두 가지를 병렬로 진행합니다.
+
+1. Preview 전용 검증 환경 구축 가능성 조사 및 PR #9 배포 게이트 해소
+2. S2-1 영속 근거축 schema 설계 및 migration 사전 검증
+
+**migration 실행과 운영 DB 변경은 아직 금지합니다.**
+
+## CTO WORK ORDER v7 — Isolated Preview Runtime + S2-1 Persistent Provenance Design
+
+### 0. 기준선 및 작업 원칙
+
+대상 — PR #9: `0d6d4c9f` · PR #10: `967d0785` · v6 문서·계약·측정 commit: `2b93a598` · v6 수치 정정: `967d0785`.
+
+먼저 실제 PR HEAD, branch, worktree, CI 상태를 재확인한다. 원장에 v7을 누적하고 재독한다.
+
+필수 안전 규칙 — 사용자 MAIN 및 wtr7 변경 금지 · 사용자 stash 변경 금지 · `git stash` 사용 금지 ·
+보호 artifact 29개 작업 전후 SHA-256 비교 · 운영 DB 쓰기 금지 · schema 변경 및 migration 실행 금지 ·
+Production 환경변수의 Preview 복사 금지 · 테스트 삭제·skip·기대값 변경 금지 · 기존 구현과 중복되는 코드 작성 금지.
+
+### PART 1 — Preview 전용 검증 환경 설계
+
+**1-A. 현재 Vercel 환경 조사** — Vercel 프로젝트 및 Preview/Production 환경 설정 재확인 · 환경변수는
+이름과 적용 환경만 확인 · 비밀값을 읽거나 출력하지 않는다 · Preview 에서 Production 전용 변수가 필요한
+경로를 목록화 · Preview 배포 보호 설정 및 기존 인증 방식 기록.
+
+**1-B. 격리 환경 구축 가능성** — ① 별도 Supabase 프로젝트 ② Preview 전용 DB 및 인증 ③ Preview 전용
+ADMIN 계정 ④ Preview 전용 session secret ⑤ 테스트 상품 및 가격 데이터 ⑥ Preview 전용 외부 API 제한
+또는 mock ⑦ 테스트 종료 후 데이터 정리 방식. 운영 데이터나 Production secret 을 복사하지 않는다.
+별도 Supabase 프로젝트가 이미 존재한다면 그 설정을 확인한다. 없다면 생성 및 연결에 필요한 권한과
+작업을 구체적으로 보고한다.
+
+**1-C. Runtime 검증 시나리오** — `/` · `/login` · `/today` · 로그인 이후 보호 페이지 접근 · 상품 조회 ·
+국내 가격 집계 API · 인증되지 않은 API 요청 · 존재하지 않는 API 요청. 각 시나리오에서 정상 응답과
+인증 오류를 구분한다.
+
+**1-D. PR #9 Merge 게이트** — Preview Runtime 검증 환경이 마련되고 실제 검증을 통과하면 PR #9 최신
+HEAD 확인 · 필수 CI 확인 · 잔여 sprint3-gate 3건의 문서화 상태 확인 · Merge commit 또는 rebase 방식
+선택 · Merge · Production 배포 · Production Runtime 검증 · 롤백 경로 확인. 검증 환경이 마련되지
+않으면 Merge 를 보류한다. **Production 을 사전 테스트 환경으로 사용하지 않는다.**
+
+### PART 2 — S2-1 영속 근거축 schema 설계 (CPO 권고안: 안 ①)
+
+**2-A. 실제 owner 확인** — schema 정의 · 생성 owner · upsert owner · 수정 owner · 조회 owner ·
+가격 집계 owner · 기존 `crossSellerAxes` 생성 및 전달 경로 · seller confirmation 저장 경로.
+기존 코드의 실제 구조를 기준으로 설계한다.
+
+**2-B. 저장해야 할 정보** — ① 집계 자격 근거(브랜드+품번 · 브랜드+상품명 · 브랜드+품번+상품명 ·
+셀러 확정 · 미확인/불명) ② 근거 출처(판정기에서 전달된 실제 evidence · 셀러 확정 기록 · 기존
+데이터에서 복원 불가능한 상태 · 기타 명확하게 구분 가능한 출처). 정확한 enum 과 컬럼명은 기존
+프로젝트 naming convention 을 확인한 후 제안한다. **AI 추정이나 문자열 추론으로 과거 근거를
+만들어서는 안 된다.**
+
+**2-C. 기존 데이터 호환성** — 기존 링크는 null 또는 명시적 unknown 으로 보존 · 기존 데이터 소급 변경
+금지 · provenance 복원 불가능한 기존 데이터는 unknown · 기존 가격 집계 폴백은 별도로 명시 · 새
+데이터부터 정확한 근거 저장 · unknown 데이터의 D1 포함 여부를 보수적으로 처리 · 판정 결과와 집계
+자격 분리 유지.
+
+**2-D. migration 사전 설계** — 최소 migration SQL · nullable/default 정책 · index 필요 여부 ·
+rollback SQL · 데이터 호환성 · 예상 lock 및 table impact · 신규 쓰기 경로 변경 범위 · 읽기 경로
+변경 범위 · migration 후 검증 쿼리. **실행은 하지 않는다.**
+
+### PART 3 — S2-1 계약 및 테스트 설계
+
+| 근거 | 동일상품 | 가격 집계 |
+| --- | --- | --- |
+| 브랜드+품번 | 100% | 포함 |
+| 브랜드+상품명 | 100% | 셀러 확인 전 제외 |
+| 브랜드+품번+상품명 | 100% | 포함 |
+| 셀러 확정 | 100% | 포함 |
+| 근거 불명 | 기존 판정 보존 | 보수적 제외 |
+
+필수 테스트 — 각 D1 근거 조합 · 근거 출처 누락 · unknown 기존 링크 · 기존 링크 null 폴백 · 신규 링크
+저장 · 영속화 후 재조회 · 중복 링크 · 일시 후보와 영속 링크의 자격 일치 · seller confirmation 이후
+집계 자격 변경 · 동일상품 판정과 가격 자격의 독립성 · 유효 관측 0건 · 1건 · 2건 이상.
+변이 테스트를 통해 자격 완화 및 근거 위조가 차단되는지 확인한다.
+
+### PART 4 — 구현 범위 결정
+
+이번 v7 에서는 다음까지만 수행한다 — Preview 환경 조사 및 격리 설계 · S2-1 schema 설계 ·
+migration SQL 초안 작성 · 계약 테스트 설계 · 구현 영향 범위 및 작업량 산정 · PR #9 Merge 게이트 재평가.
+
+아직 금지 — 운영 DB migration · Production schema 변경 · 기존 데이터 backfill · 운영 데이터 수정 ·
+Production secret 복제 · Preview 에 Production DB 연결.
+
+S2-1 구현은 별도 실행 계획을 작성하고 CPO 가 설계를 검토한 후 진행한다.
+
+### PART 5 — 보고서 `docs/project-management/reports/V7_FINAL_REPORT.md`
+
+① 저장소 및 PR 기준선 ② Preview 환경 조사 ③ 격리 DB 구축 가능성 ④ Preview Runtime 검증 가능 여부
+⑤ PR #9 Merge 게이트 판정 ⑥ Merge/배포 여부 ⑦ DomesticProductLink 실제 schema ⑧ 집계 근거축 설계
+⑨ 근거 출처 설계 ⑩ 기존 데이터 호환성 ⑪ migration 초안 및 rollback ⑫ 테스트 계획
+⑬ 사용자 worktree 및 보호 artifact 검증 ⑭ DB·migration·외부 호출·secret 변경 여부 ⑮ 세 공정률.
+
+### PART 6 — 공정률 기준선
+
+전략 단계 45.2% · Production 반영 53.2% · 운영 검증 22.7%. 실제 완료 증거가 있을 때만 갱신한다.
+특히 Preview Build, Production 배포, Production Runtime 검증을 **서로 다른 완료 조건**으로 기록한다.
+
+**현재 CPO 상태판**
+
+| 항목 | 상태 |
+| --- | --- |
+| v6 조사·측정 | 완료 |
+| PR #9 | Merge 보류 |
+| PR #10 | PR #9 종속 유지 |
+| S2-1 일시/영속 집계 게이트 | 조건부 구현 완료 |
+| 영속 근거축 | 설계 착수 |
+| Migration | 실행 보류 |
+
+🔵 다음 CTO 보고에서는 특히 **Preview 에 운영 DB 를 연결하지 않고도 실제 로그인·상품·가격 집계
+흐름을 검증할 수 있는지**, 그리고 **영속 근거축 두 필드가 D1 정책을 완전하게 보존하는지** 를
+중점 검토한다.
+
+---
+
+# 📋 CPO 작업지시서 v8 — Preview External API Isolation + PG 17.6 Migration Verification
+
+## CTO WORK ORDER v8 (CPO · 2026-12-12 수령)
+
+> 🔴 **원문 보존** — CTO 가 요약하지 않는다. 아래는 v8 지시서의 결정·범위·금지를 그대로 옮긴 것이다.
+
+## CPO 결정
+
+```
+① Preview 외부 API 격리          — DB 만 분리해서는 부족하다. 실제 커머스 자격증명이
+                                   Preview 에 있으므로 **기본 거부** 로 막는다
+② PGlite 19.0 만으로는 승인 불가   — **PostgreSQL 17.6 격리 DB** 에서 다시 검증한다
+③ 근거축에 «출처» 를 더한다        — `verified = true` 단독을 「판매자 확인」으로 적지 않는다
+④ 043 파라미터화 + 분류기 정정     — 의도된 중단을 SQL 오류로 오분류하지 않는다
+aggregation_basis 입도            — 5값(basis) + 4값(source)로 승인
+```
+
+## 범위
+
+```
+PART 1  Preview 외부 API 격리(1-A 조사 · 1-B 차단 설계 · 1-C 외부 호출 0건 증명)
+PART 2  격리 Preview DB — 사용자 작업 문서화 · 준비 전에는 운영 자격증명으로 대체 금지
+PART 3  043 파라미터화 — 운영 이메일 변경 금지 · SQL 에 비밀값 금지 · 재실행 안전
+PART 4  084 를 PostgreSQL 17.6 격리 DB 에서 15항 검증 — 운영 DB 접근·적용 금지
+PART 5  자격 해석기 정정 — 근거 우선 · `verified` 단독 ≠ 판매자 확인 · 네 출처
+PART 6  영속 근거축 배선 — transient 와 영속 자격 판단 동일 · 기존 null **backfill 금지**
+PART 7  필수 테스트 15 + 변이(자격 완화 · 판매자 출처 위조 · 외부 호출 우회)
+PART 8  PR — #9 보류 유지 · #10 의존 유지 · **084 구현은 독립 PR** · 운영 migration 범위 밖
+PART 9  `V8_FINAL_REPORT.md` 19항 — **미완료 항목을 완료로 보고하지 않는다**
+```
+
+## 절대 금지(원문)
+
+```
+Production DB migration / Production schema 변경 / Production secret 의 Preview 복사 /
+운영 데이터 backfill / 실제 커머스 상품 등록 및 주문 /
+Preview 에서 실제 Coupang/SmartStore/Naver API 호출 /
+사용자 MAIN 및 wtr7 변경 / 사용자 stash 변경 / 보호 artifact 변경
+```
+
+---
+
+# 📋 CPO 작업지시서 v9 — Isolated Preview Completion & Release Gate
+
+## CTO WORK ORDER v9 (CPO · 2026-12-12 수령)
+
+> 🔴 **원문 보존** — CTO 가 요약하지 않는다.
+
+## CPO 결정 셋
+
+```
+① 격리 Preview DB 구축     **승인 · 선행 필수** — 🔴 Production DB·자격증명 **절대 사용 금지**
+② 로컬·CI 외부 API 기본 거부 **승인** — 로컬·CI·Preview 전부 기본 거부 ·
+                            Production 은 기존 승인된 운영 경로 유지 ·
+                            🔴 라이브 측정은 **명시적 opt-in 만** · 기본 정책 완화 금지
+③ Migration 084 운영 적용   **현재 보류** — 격리 Preview Runtime 검증 «이후» 결정
+                            🔴 PG 17.6 의 21/21 은 격리 검증이고 **적용 승인 증거가 아니다**
+```
+
+## V8 판정표(CPO)
+
+```
+PART 1 조건부 완료 · PART 3 완료 · PART 4 격리 검증 완료 · PART 5 완료 ·
+PART 6 조건부 완료 · PART 7 완료 · PART 8 조건부 완료 ·
+PART 2 **미완료** · PART 9 **보류**
+🔴 「자격 결과 불변」이 「기존 가격 집계 결과가 모두 정확하다」는 뜻이 아니다 —
+   실제 저장·재조회·집계 경로를 **Preview 에서** 확인해야 최종 완료다.
+🔴 `sprint3-gate-gt-precision.test.ts` 3건 — 「운영 기능 회귀 미확인 · 기존 계약/산출물
+   불일치 잔여 · 전체 회귀 3 failed 로 기록」. 🔴 삭제·skip·기대값 변경 금지 ·
+   완료 숫자에서 **감추지 않는다** · 향후 기준선 정리 작업으로 관리.
+```
+
+## 범위
+
+```
+PART 0  기준선·보호 상태 재확인(루트·branch·HEAD·worktree·MAIN 204·wtr7 219·stash 1·해시 29)
+PART 1  외부 API 차단 정책 **확정** — 로컬·CI 기본 거부 + 측정 전용 실행 경계
+PART 2  격리 Preview DB 구축(사용자 선행 5단계) — 🔴 Production 자격증명 재사용 금지
+PART 3  Preview Runtime E2E — A. DB(연결·migration·저장·재조회·집계·null provenance)
+                              B. Auth(로그인·보호 페이지·API 인증·세션·비인증 차단)
+        🔴 **둘 다 성공해야** Runtime 검증 통과다
+PART 4  실제 상품 데이터 안전성 — 테스트 상품으로 검색~저장 · 🔴 실등록·외부 판매처 호출 금지
+PART 5  D1 영속 자격 — 네 출처 개별 확인 · `verified` 단독 SELLER_REVIEW 금지 ·
+        NAME_ONLY 제외 · 90행 backfill 금지 · null 폴백 · transient↔persistent 일치 ·
+        🔴 threshold·8축 불변
+PART 6  Migration 084 — 독립 PR 9항 검토 · 🔴 통합해도 Production migration 실행 금지
+PART 7  PR 순서 — #9 Runtime 검증 전 Merge 금지 · #10 의존 유지 · #11 독립 통합 가능
+PART 8  Typecheck · Build · 전수 Vitest · 신규 계약 · 변이 · 해시 29 · 외부 차단 · Runtime E2E
+PART 9  `V9_FINAL_REPORT.md` 19항
+```
+
+## 최종 실행 권한(원문)
+
+```
+CEO 에게 일상적인 커밋·PR·Merge·배포 승인을 반복해서 묻지 않는다.
+CPO 가 승인한 범위 안에서 CTO 가 필요한 작업을 끝까지 수행한다.
+단 금지 — Production DB 를 Preview 검증에 사용 · 사용자 미커밋 변경 수정 ·
+승인 없는 Production migration · 실제 외부 상품 등록 및 수정 ·
+**검증하지 않은 기능을 완료로 보고**
+```
+
+🔴 **최종 목표는 코드 작성 완료가 아니라, 안전한 Preview Runtime 검증을 통과하고
+Production 배포가 가능한 상태를 만드는 것이다.**
+
+## 공정률(V8 유지 · 상승 금지)
+
+```
+전략 단계 45.2% · Production 반영 53.2% · 운영 검증 22.7%
+```
+
+---
+
+# 📋 CPO 검토 — V9 최종 보고 (2026-12-12 수령)
+
+> 🔴 **CTO 작업지시가 아니다** — 판정과 다음 진입 조건이다. 새 코드 작업은 **없다**.
+
+## 판정
+
+```
+V9 사용자 독립 작업 범위   🟢 **승인**(조건부)
+PART 0 조건부 완료 · PART 1 완료 · PART 5 완료 · PART 6 완료 · PART 7 완료 ·
+PART 8 조건부 완료 · 🔴 PART 2·3·4 **미완료**(사용자 선행)
+PR #11                    🟢 **통합 승인** — 🔴 단 084 Production 실행 승인이 **아니다**
+PR #9                     🔴 Merge 보류        PR #10  🔴 #9 의존 유지
+Migration 084 운영 적용    🔴 **보류**
+다음 최우선 과제           🔵 **격리 Preview 환경 구축**(사용자 작업)
+공정률                    45.2% / 53.2% / 22.7% — 🔴 **올리지 않는다**
+```
+
+## CPO 가 못 박은 네 문장
+
+```
+① 「11829 passed 라는 숫자만으로 전체 회귀가 통과했다고 표현하지 않는다」
+   ⟹ `sprint3-gate-gt-precision` 3건은 **실패 상태로 계속 기록** 한다(삭제·skip·기대값 변경 0)
+② 「58/90 은 **null 폴백 자격의 측정 결과** 로 기록한다」
+   ⟹ 기존 90개를 소급 변경하거나 임의로 자격을 부여하지 않는다
+③ migration **코드 통합** · **Preview DB 적용** · **Production DB 적용** 은 **서로 다른 사건** 이다
+   ⟹ 현재 확인된 것은 격리 PG 검증과 PR 통합 **둘뿐** 이다
+④ 유지할 경계 넷 — 일반 테스트·CI 기본 거부 / 라이브 측정 명시적 opt-in /
+   Commerce 쓰기는 opt-in 으로도 공유 환경에서 열리지 않음 / 전역 허용 금지 스캔 계약 유지
+```
+
+## 사용자 작업이 끝난 «뒤» CTO 실행 순서 — 🔴 **별도 조사 없이 바로 간다**
+
+```
+① Preview DB 연결 및 migration 확인      ② Preview 인증 확인
+③ 상품 검색 → MI 결과 저장·재조회 E2E     ④ D1 영속 자격 검증
+⑤ PR #9 Merge 판단                      ⑥ PR #10 통합
+⑦ Production 배포 및 운영 검증
+🔴 Production 배포는 Preview 검증 통과 «뒤» 다.
+```
+
+🔴 **CPO 방향 전환** — 「개발 자체를 위한 개발은 멈추고 **실제 배포 가능한 제품으로 전환**」.
+⟹ CTO 는 같은 로컬 검증을 반복하지 않는다.

@@ -133,10 +133,18 @@ const IDENTITY: ProductIdentity = {
 
 describe("🔴 MI-P0-02 STEP B — Discovery 프롬프트의 whitelist", () => {
   const saved = process.env[GEMINI_API_KEY_ENV];
+  const savedAllow = process.env.ALLOW_EXTERNAL_GEMINI;
   let sentBody = "";
 
   beforeEach(() => {
     process.env[GEMINI_API_KEY_ENV] = "synthetic-not-a-real-key";
+    /**
+     * 🔵🔵 V9 PART 1 — **측정 전용 실행 경계**(CPO 결정 ②). Gemini 호출은 이제
+     *    모든 환경에서 기본 거부다. 이 describe 는 `fetch` 를 **스텁** 해 그 경로의
+     *    «모양» 을 재므로 실제 호출이 나가지 않는다 — 정책을 느슨하게 바꾸는 대신
+     *    **이 실행에만** opt-in 을 선언한다.
+     */
+    process.env.ALLOW_EXTERNAL_GEMINI = "1";
     sentBody = "";
     vi.stubGlobal(
       "fetch",
@@ -153,6 +161,8 @@ describe("🔴 MI-P0-02 STEP B — Discovery 프롬프트의 whitelist", () => {
   afterEach(() => {
     if (saved === undefined) delete process.env[GEMINI_API_KEY_ENV];
     else process.env[GEMINI_API_KEY_ENV] = saved;
+    if (savedAllow === undefined) delete process.env.ALLOW_EXTERNAL_GEMINI;
+    else process.env.ALLOW_EXTERNAL_GEMINI = savedAllow;
     vi.unstubAllGlobals();
   });
 

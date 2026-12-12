@@ -13,6 +13,18 @@ import {
   isPresumedSameVerdict,
   type CandidateOverseasPriceRecord,
 } from "./candidate-market";
+/**
+ * 🔵🔵🔵 S2-1 — **국내 가격 집계 자격의 owner 를 «가져와서» 쓴다**(CPO v5 PART 3).
+ *
+ * 🔴 자격 판단을 이 파일에 복제하지 않는다. 이 파일은 **집계기** 이고, 판정 어휘를
+ *    집계 파일에 들이면 「집계 파일에 판정 축을 두지 않는다」 계약이 깨진다
+ *    (WU-133 이 `blocker-text.ts` 로 같은 함정을 피한 선례).
+ */
+import {
+  type DomesticAggregationBasis,
+  qualifiesForDomesticPriceAggregation,
+  resolveDomesticAggregationBasis,
+} from "./domestic-price-aggregation-basis";
 import { backfillCanonicalProduct } from "@commerce/shared";
 import {
   computePriceDecision,
@@ -177,6 +189,12 @@ type AggregationEvidence = Pick<
   | "crossSellerVerdict"
   | "crossSellerBlockers"
   /**
+   * 🔵🔵 S2-1 — **집계 «자격» 의 근거**(판정과 별도 값). 🔴 이 칸이 없던 동안
+   *    아래 루프는 `priceTier` 만 보고 투입을 결정했고, 그래서 상품명만 일치한
+   *    후보가 **tier COMPARISON 이라는 이유로** 국내 시장가격의 근거가 됐다.
+   */
+  | "domesticAggregationBasis"
+  /**
    * 🔵🔵🔵 MI-DOMESTIC-COMPETITIVE-SELLABILITY STEP 1(CPO 승인) — **재고 3상태 전달.**
    *
    * 🔴 전엔 이 칸이 Pick 목록에 **없어서** 국내 transient 레코드가 `soldOut: null` 을
@@ -269,6 +287,20 @@ function savedCandidateRowsToEvidence(
       crossSellerVerdict: r.crossSellerVerdict,
       crossSellerBlockers: r.crossSellerBlockers,
       /**
+       * 🔵🔵 S2-1 — **복원분의 자격은 `matchTruth` 로만 결정된다.**
+       *
+       * 🔴 저장분에는 **근거축(`crossSellerAxes`)이 없다** ⟹ `TEXT_CONFIRMED` 가
+       *    품번 근거를 들고 있었는지 **알 수 없다**. 모르는 것을 자격으로 바꾸지
+       *    않는다(CPO ③: 「실제 근거가 확인된 조합에만 자격을 부여한다」).
+       * 🔴 **소급 재계산이 아니다** — 저장된 행을 고치지 않고, 이번 응답에서
+       *    그 행을 금액 근거로 쓸지만 가른다(CPO ④⑤).
+       * 🔴 사람 확정(`ceoConfirmedSame`·`verified`)은 복원 매퍼가 **선택하지 않는다**
+       *    ⟹ 여기서 지어내지 않고 넘기지 않는다(Known Unknown 으로 보고한다).
+       */
+      domesticAggregationBasis: resolveDomesticAggregationBasis({
+        matchTruth: r.matchTruth as GeminiTransientEvidence["matchTruth"],
+      }),
+      /**
        * 🔵 STEP 1 — **저장분의 재고 3상태를 그대로 되돌린다.** `candidate_reviews.sold_out`
        *    이 이미 `boolean | null` 로 저장되고(`candidate-review.ts:126`) 복원기가 그것을
        *    들고 있다(`saved-candidate-rows.ts:36`) ⟹ **값을 만들지 않고 옮긴다.**
@@ -325,10 +357,67 @@ export async function computeMarketIntelligence(
   // 동일하게 비교상품 버킷에 포함한다(과거 tier="SECONDARY"와 같은 신뢰도 취급).
   const domesticLinks = await listDomesticProductLinks(snapshotId);
   const tierBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, priceTierFromLink(l)]));
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 S2-1 — **영속 링크 축에도 같은 자격 게이트를 세운다**(CPO v5 PART 3 ②)
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **이 축을 빼면 정책이 반쪽이 된다.** 바로 위 `tierBySourceId` 가 쓰는
+   *    `priceTierFromLink` 가 `TEXT_CONFIRMED` 를 **COMPARISON** 으로 매핑하고,
+   *    아래 두 버킷이 `domesticCompetition`(**권위** 국내 집계 · 국내 최저가 ·
+   *    판매판정 입력)을 만든다 ⟹ 「상품명만 일치」가 그 숫자의 근거가 됐다.
+   *
+   * 🔴 **근거축(`crossSellerAxes`)은 이 축에 «칸이 없다»** — `DomesticProductLink`
+   *    에 그 칸이 없으므로(migration 사안) `TEXT_CONFIRMED` 가 품번 근거를 들고
+   *    있었는지 **알 수 없다**. 모르면 자격을 주지 않는다(CPO ③).
+   *    🟡 그래서 이 축에서는 D1 「브랜드+품번+상품명 → 포함」이 **셀러 확정 또는
+   *       식별자 판정(`EXACT/STRONG_IDENTIFIER`)으로만** 열린다 — Known Unknown 으로
+   *       보고한다(칸을 만드는 것은 schema 변경이고 이 WU 범위 밖이다).
+   *
+   * 🔴 **저장된 행을 고치지 않는다**(CPO ④⑤) — 읽는 쪽에서만 가른다.
+   * 🔴 **빼기만 한다** — 게이트는 기존 tier 분기 **앞** 의 `continue` 이므로 어떤
+   *    레코드도 **새로 들어오지 않는다**(단조 감소).
+   */
+  /**
+   * ══════════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 V8 PART 6 — **저장된 근거가 있으면 그것을 읽는다**
+   * ══════════════════════════════════════════════════════════════════════════════
+   *
+   * 🟢 `aggregationBasis` 는 **판정 시점에** `crossSellerAxes` 를 보고 결정된 값이다
+   *    (`run-domestic-price-check` 가 transient 와 **같은 산출** 을 저장한다) ⟹ 위 Known
+   *    Unknown(「영속 축에서는 품번 축을 알 수 없다」)이 **새로 저장되는 행에서는 닫힌다**.
+   * 🔴 **기존 행은 `null` 이고 backfill 하지 않는다**(CPO 금지) ⟹ 그 행은 **전과 똑같이**
+   *    `matchTruth`·`verified` 로 재계산한다. 🔴 `null` 을 「자격 없음」으로 읽지 않는다.
+   * 🔴 그래서 이 변경은 **기존 결과를 바꾸지 않는다** — 저장 칸이 있는 행만 더 정확해진다.
+   */
+  const linkBasisBySourceId = new Map(
+    domesticLinks.map((l) => [
+      l.sourceId,
+      l.aggregationBasis ?? resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified }),
+    ]),
+  );
   const exactShopRecords: PriceObservationRecord[] = [];
   const comparisonShopRecords: PriceObservationRecord[] = [];
+  /** 🔵 S2-1 — 영속 링크 축의 **제외 관측 수와 사유**(CPO 요구 산출). */
+  const domesticLinkAggregation = {
+    eligible: 0,
+    excluded: 0,
+    excludedByBasis: {} as Record<DomesticAggregationBasis, number>,
+  };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
+    const linkBasis = record.sourceRefId ? linkBasisBySourceId.get(record.sourceRefId) : undefined;
+    if (tier === "EXACT" || tier === "COMPARISON") {
+      if (linkBasis == null || !qualifiesForDomesticPriceAggregation(linkBasis)) {
+        domesticLinkAggregation.excluded += 1;
+        if (linkBasis != null) {
+          domesticLinkAggregation.excludedByBasis[linkBasis] =
+            (domesticLinkAggregation.excludedByBasis[linkBasis] ?? 0) + 1;
+        }
+        continue;
+      }
+      domesticLinkAggregation.eligible += 1;
+    }
     if (tier === "EXACT") exactShopRecords.push(record);
     else if (tier === "COMPARISON") comparisonShopRecords.push(record);
     // tier === "EXCLUDED" 또는 매칭 링크를 못 찾은 레코드(레거시)는 어느
@@ -394,6 +483,16 @@ export async function computeMarketIntelligence(
     overseas: 0,
     marketUnknown: 0,
     krwWithoutKrEvidence: 0,
+    /**
+     * 🔵🔵 S2-1 — **국내 금액 집계의 유효/제외 관측 수와 제외 사유**(CPO v5 요구 산출).
+     *
+     * 🔴 「유효」는 **식별 근거 자격을 통과했다** 는 뜻이고 「금액 집계에 들어갔다」와
+     *    같지 않다 — 그 뒤에 기존 가격 축 게이트(금액·통화·`priceStatus`·blocker)가
+     *    더 있다. 두 수를 같은 말로 적지 않는다.
+     */
+    domesticAggregationEligible: 0,
+    domesticAggregationExcluded: 0,
+    domesticAggregationExcludedByBasis: {} as Record<DomesticAggregationBasis, number>,
   };
   const overseasEvidence: {
     domain: string;
@@ -673,6 +772,32 @@ export async function computeMarketIntelligence(
       shippingPolicyNote: null,
       checkedAt: new Date().toISOString(),
     };
+    /**
+     * ════════════════════════════════════════════════════════════════════════
+     * 🔵🔵🔵 S2-1 — **국내 금액 집계의 식별 근거 게이트**(CPO v5 PART 3 ②)
+     * ════════════════════════════════════════════════════════════════════════
+     *
+     * 🔴🔴 **전엔 이 자리에 아무 게이트가 없었다.** `priceTier ∈ {EXACT, COMPARISON}`
+     *    하나로 투입이 결정됐고, `priceTierFromLink` 가 `TEXT_CONFIRMED`(상품명만
+     *    일치)를 **COMPARISON** 으로 매핑하므로 그 후보의 금액이 국내 시장가격의
+     *    근거가 됐다 — 전략 D1 이 금지한 바로 그 경로다.
+     *
+     * 🔴 **판정을 바꾸지 않는다** — tier·verdict·matchTruth 는 그대로이고, 후보는
+     *    화면에서 사라지지 않는다(CPO ⑦: 「제외된 상품은 삭제하지 않는다」).
+     * 🔴 **네 배열이 모두 국내 금액 축이다** — `exactShopRecords`·
+     *    `comparisonShopRecords`(→ `domesticCompetition` · 권위 집계) ·
+     *    `domesticTransientRecords`(→ `candidateDomesticPrice` · 참고가격) ·
+     *    `marginBasisRecords`(마진 근거). 한 곳만 막으면 다른 칸으로 같은 금액이
+     *    들어가므로 **같은 게이트 하나** 로 넷을 막는다.
+     * 🔴 집계가 줄어드는 것을 감추려고 부적격 후보를 되돌리지 않는다(CPO v5).
+     */
+    if (!qualifiesForDomesticPriceAggregation(e.domesticAggregationBasis)) {
+      geminiPricedCount.domesticAggregationExcluded += 1;
+      geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] =
+        (geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] ?? 0) + 1;
+      continue;
+    }
+    geminiPricedCount.domesticAggregationEligible += 1;
     if (e.priceTier === "EXACT") {
       exactShopRecords.push(transient);
       geminiPricedCount.exact += 1;
@@ -1552,6 +1677,11 @@ export async function computeMarketIntelligence(
     /** 🔴 010R 관측용 — 가격이 붙어 버킷에 들어간 수 / 가격 없어 빠진 수.
      *    🔴 위 판정 계산은 이 칸을 읽지 않는다. */
     geminiPricedCount,
+    /**
+     * 🔵 S2-1 — 영속 링크 축의 유효/제외 관측 수(CPO 요구 산출).
+     * 🔴 `geminiPricedCount` 의 수와 **합치지 않는다** — 분모가 다른 두 축이다.
+     */
+    domesticLinkAggregation,
     /**
      * 🔴🔴 MI-020 §5/§6 — **해외 가격의 「읽는 쪽」.** 통화별로만 모으고
      *    **환산하지 않는다.** 🔴 위 국내 판정·원가·마진은 이 칸을 **읽지 않는다** —

@@ -66,14 +66,24 @@ const POOL_INPUT = {
 
 const KEY_ENV = "GEMINI_API_KEY";
 let savedKey: string | undefined;
+let savedAllow: string | undefined;
 
 beforeEach(() => {
   savedKey = process.env[KEY_ENV];
+  savedAllow = process.env.ALLOW_EXTERNAL_GEMINI;
+  /**
+   * 🔵🔵 V9 PART 1 — **측정 전용 실행 경계**(CPO 결정 ②). 이 파일은 Gemini 실패·중복
+   * 제거 «경로» 를 스텁으로 재므로 실제 호출이 나가지 않는다 — 정책을 완화하는 대신
+   * **이 실행에만** opt-in 을 선언한다.
+   */
+  process.env.ALLOW_EXTERNAL_GEMINI = "1";
 });
 
 afterEach(() => {
   if (savedKey === undefined) delete process.env[KEY_ENV];
   else process.env[KEY_ENV] = savedKey;
+  if (savedAllow === undefined) delete process.env.ALLOW_EXTERNAL_GEMINI;
+  else process.env.ALLOW_EXTERNAL_GEMINI = savedAllow;
   vi.unstubAllGlobals();
 });
 

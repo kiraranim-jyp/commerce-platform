@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { fetch as naverFetch, FormData as UndiciFormData, type ProxyAgent } from "undici";
 import type { NaverCredentials } from "./env";
 import { createOutboundProxyDispatcherAsync, describeErrorCauseChain } from "@/lib/outbound-proxy";
+import { assertExternalCallAllowed } from "@commerce/shared";
 
 const NAVER_OAUTH_TOKEN_URL = "https://api.commerce.naver.com/external/v1/oauth2/token";
 const NAVER_API_BASE = "https://api.commerce.naver.com/external";
@@ -54,6 +55,14 @@ export function buildClientSecretSign(clientId: string, clientSecret: string, ti
  *    예전과 같고, 바뀐 것은 「어느 풀을 쓸지 언제 정하는가」뿐이다.
  */
 async function naverProxyDispatcher(): Promise<ProxyAgent | undefined> {
+  /**
+   * 🔵 V8 PART 1 — **Preview 에서 실제 커머스 API 를 부르지 않는다**(CPO 결정 ①).
+   * 🟢 이 파일의 모든 외부 호출이 이 dispatcher 를 지나므로 **여기 한 줄** 이면 끝난다 —
+   *    각 호출부에 guard 를 복제하지 않는다(CPO: 중복 guard 금지).
+   * 🔴 `undefined` 를 돌려주지 않고 **던진다** — undefined 는 이 저장소에서
+   *    「프록시 없음 = 직접 연결」을 뜻하고, 그러면 차단이 아니라 **우회** 가 된다.
+   */
+  assertExternalCallAllowed("COMMERCE_API");
   return createOutboundProxyDispatcherAsync();
 }
 

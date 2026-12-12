@@ -4,6 +4,7 @@ import {
 } from "@commerce/crawler/src/discovery-core/query-planner";
 import type { ProductIdentity } from "@commerce/crawler/src/discovery-core/types";
 import type { ProductIdentityDna } from "@commerce/shared";
+import { assertExternalCallAllowed } from "@commerce/shared";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -251,6 +252,12 @@ async function apifySearch(query: string, token: string): Promise<ApifySearchOut
     abortedByTimeout = true;
     controller.abort();
   }, TIMEOUT_MS);
+  /**
+   * 🔵 V8 PART 1 — **Preview 에서 실제 Apify 크롤링을 부르지 않는다**(CPO 결정 ①).
+   * 🔴 자격증명이 «있다» 는 이유로 호출하지 않는다 — 정책은 환경만 본다.
+   * 🟢 이 파일의 실제 외부 호출은 이 한 곳이다(ENDPOINT POST).
+   */
+  assertExternalCallAllowed("APIFY");
   try {
     const res = await fetch(`${ENDPOINT}?token=${encodeURIComponent(token)}`, {
       method: "POST",
