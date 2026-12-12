@@ -68,7 +68,7 @@ resume-writer · truck-grease-reservation
 |---|---|---|---|
 | ① | 별도 Supabase 프로젝트 | 🔴 **없다** — 운영 하나(`aws-0-ap-southeast-2.pooler.supabase.com`) | 🟡 **사용자/CEO 가 생성**(CTO 는 Supabase 조직 권한이 없다) |
 | ② | Preview 전용 DB·인증 | 🟡 **scaffold 는 있다** — `supabase/config.toml`(project_id `commerce-platform` · 로컬 54321/54322 · PG 17) | 🔴 **Docker 미설치** · `supabase/migrations/` **비어 있다** · seed 없음 ⟹ 지금은 뜨지 않는다 |
-| ②-b | schema 부트스트랩 | `migrations_manual` **83개**(다음 번호 **084**) · 멱등 가드 보유 **65/83** | 순서대로 재생해 빈 DB 에 세운다(나머지 18은 대부분 데이터 시드/수정이라 1회 적용은 성립) · 🔴 **자동 적용기가 없다**(사람이 손으로 적용하는 구조) |
+| ②-b | schema 부트스트랩 | 🟢 **격리 Postgres 에서 실제로 재생해 봤다**(아래 ③-b) — schema 는 **두 층**(Prisma init + manual 83) | 순서대로 적용 · 🔴 **자동 적용기가 없다**(사람이 손으로) · 🔴 `043` 은 **사람이 먼저 Supabase 콘솔에서 계정을 만들어야** 통과한다 |
 | ③ | Preview 전용 ADMIN 계정 | 🔴 없음 | Vercel **Preview 환경에만** `ADMIN_USERNAME`/`ADMIN_PASSWORD` 추가(🔴 운영 값 복사 금지 · 새로 생성) |
 | ④ | Preview 전용 session secret | 🔴 없음 | `ADMIN_SESSION_SECRET` 신규 난수 · Preview 환경 전용 |
 | ⑤ | 테스트 상품·가격 데이터 | 🔴 없음 | 🔴 **운영 복제 금지** ⟹ 비식별 시드가 필요하다. 🟢 재료는 저장소에 있다 — 테스트 fixture(예: `fixtures/mmse01-baseline.json`)와 `migrations_manual` 의 시드 SQL |
@@ -83,6 +83,50 @@ resume-writer · truck-grease-reservation
 🟡 ⒝ 의 선택지 — 사용자가 자기 Vercel 로그인 브라우저로 확인(변경 0 · 🔴 CPO 가 「API·DB 검증으로
    인정하지 않는다」고 이미 판정) / Protection Bypass for Automation(🔴 보호를 약화하는 방향이라
    CTO 가 제안·실행하지 않는다 · **CPO·사용자 결정**)
+```
+
+### ③-b 🟢 **부트스트랩 가능성을 격리 Postgres 에서 실제로 쟀다**(운영 연결 0)
+
+검증기 `scripts/v7-schema-bootstrap-probe.mjs` — PGlite 에 **빈 DB** 를 띄우고
+Supabase 가 프로젝트마다 주는 기반(`auth` 스키마 · `auth.users` · `anon`/`authenticated`/`service_role`
+역할)을 세운 뒤 **Prisma init → `migrations_manual` 001~083** 을 번호 순서로 적용했다.
+
+| 단계 | 결과 |
+|---|---|
+| Prisma init(`20260716012739_init`) | 🟢 적용 — `Product`·`ChannelProduct`·`SourcingCandidate` |
+| `migrations_manual` 83개 | **적용 70 · 실패 13** |
+| 🔵 **자격 경로가 쓰는 표 다섯** | 🟢 **전부 생성됨** — `product_snapshots` · `domestic_product_links` · `price_observations` · `domestic_price_sources` · `candidate_reviews` |
+| public 표 | 29개 |
+
+```
+🟢🟢 **실패 13 의 뿌리는 «하나» 이고, 그것은 SQL 결함이 아니다.**
+   `043_workspaces_and_snapshot_ownership.sql` 이 **스스로 중단한다** —
+   「BETA-SECURITY-2 중단: … 계정이 없습니다. Supabase 콘솔 > Authentication > Users 에서
+    먼저 생성한 뒤 다시 실행하세요. (데이터는 변경되지 않았습니다)」(그 파일 :88·:92 ·
+   CEO 계정 이메일이 **하드코딩** 돼 있다)
+   ⟹ `workspaces` 가 안 생겨 나머지 **12개가 연쇄 실패** 한다(047·051·052·053·066·070·072·073·074·075·076)
+🟢 그래서 **우리 SQL 의 오류는 0** 이다 — 막는 것은 **사람이 콘솔에서 해야 하는 선행 작업** 하나다
+🔴 내 분류기는 그 중단을 `[SQL]` 로 찍었다 — **「의도된 중단」과 「SQL 오류」를 구별하지 못한다**.
+   그대로 읽으면 「우리 migration 이 깨졌다」는 거짓 결론이 난다(그래서 여기 적는다)
+🔴 그리고 `043` 이 **운영 CEO 이메일을 하드코딩** 하므로, 격리 환경에서는 ⒜ 그 주소를 테스트
+   계정으로 만들거나 ⒝ 그 migration 을 파라미터화해야 한다 — **CPO 결정 사항** 이다
+🔴 멱등 가드 보유는 **65/83** 이다(나머지 18은 대부분 데이터 시드/수정 — 빈 DB 1회 적용은 성립)
+🔴 증명 안 된 것 — 운영 **PG 17.6** ↔ PGlite **19.0** · `pgcrypto` 확장은 PGlite 에서
+   **사용 불가**(내장 `gen_random_uuid` 로 통과했다) · Supabase 의 RLS 기본 정책·소유권·풀러
+```
+
+### 🔵 그래서 격리 환경 부트스트랩 순서가 확정됐다 (🔴 ①②⑤는 사용자 조치)
+
+```
+① Supabase 프로젝트 생성                                   사용자/CEO
+② Supabase 콘솔 > Authentication > Users 에서 계정 생성       사용자 (043 의 선행 조건)
+③ `prisma migrate deploy`(init 층)                         🟢 CTO 가능
+④ `migrations_manual` 001~083 순서 적용                     🟢 CTO 가능(접속 정보가 주어지면)
+⑤ Vercel **Preview 환경에만** env 추가 — Supabase URL/anon/service-role ·
+   ADMIN_USERNAME/PASSWORD · ADMIN_SESSION_SECRET (🔴 **운영 값 복사 금지 · 새로 생성**)   사용자
+⑥ 비식별 시드(fixture·시드 SQL 재사용) · 🔴 운영 복제 금지    🟢 CTO 가능
+⑦ Preview 에서 외부 채널 API 차단/mock                       🔴 **설계 필요**(지금 키가 들어 있다)
+⑧ Preview 접근(302) 해소                                    🔴 CPO·사용자 결정
 ```
 
 ### 🟡 CTO 가 할 수 없는 일 — 구체적으로
@@ -291,6 +335,19 @@ CPO 필수 13건 중 **3건은 이미 있다**(D1 9케이스 · 유효 0건 · �
 근거    격리 worktree 둘(origin/main · PR HEAD)에서 **산출기를 재실행** 해 둘 다 `V1.fp = 5`
         (테스트 기대 **3**). 사용자 트리 둘만 `3/2/33` 을 들고 있다
 조치    🔴 삭제·skip·기대값 변경·보호 artifact 교체 **0** · 사용자 작업 커밋 **0**
+```
+
+### 검증 수치 (v7 커밋 기준 · 비파괴 러너)
+
+```
+S2-1 계약        31 passed / 31 (🔴 v7 에서 **계약을 늘리지 않았다** — 설계만 했다)
+typecheck        **0 errors**
+전수 회귀        **1 failed file · 3 failed tests** / 948 passed files · **11,785 passed** ·
+                 177 files / 305 tests skipped (러너 exit 1 — vitest 종료코드 보존)
+실패 파일        `sprint3-gate-gt-precision.test.ts` (32 tests | 3 failed) — 🔴 위 ⑫-b 그 3건
+산출물           회귀가 다시 쓴 artifact **복원 완료 — 변경 0**
+🟢 v6 와 **같은 숫자** 다 = v7 이 운영 코드·계약을 건드리지 않았다는 증거
+격리 검증        084 초안 **15/15** · 부트스트랩 재생 **70/83**(뿌리 원인 1건 · 우리 SQL 오류 0)
 ```
 
 ## ⑬ 사용자 worktree 및 보호 artifact 검증

@@ -41,6 +41,13 @@
    `/api/zzz-not-a-route-9x8y7z` → **401** · 본문이 실제 라우트와 **완전히 같다** ·
    `/zzz-not-a-page-9x8y7z` → **307 → 로그인**(보호 페이지와 같다)
    ⟹ 그 두 시나리오는 **로그인 되는 환경에서만** 측정된다 = 격리 Preview 가 필요한 구체적 이유
+🟢🟢 PART 1-B — **부트스트랩 가능성을 격리 Postgres 에서 실제로 쟀다**(운영 연결 0)
+   schema 는 **두 층** 이다(Prisma init + manual 83) · 적용 **70/83** ·
+   🟢 **자격 경로가 쓰는 표 다섯은 전부 생성됨** · public 표 29
+   🟢🟢 실패 13 의 뿌리는 **하나** 이고 SQL 결함이 아니다 — `043` 이 **스스로 중단** 한다
+      (「Supabase 콘솔 > Authentication > Users 에서 먼저 생성하라」 · CEO 이메일 하드코딩)
+      ⟹ `workspaces` 미생성으로 **12개 연쇄 실패** · **우리 SQL 오류 0**
+   🔴 내 분류기가 그 중단을 `[SQL]` 로 찍었다 — 「의도된 중단 ↔ SQL 오류」를 **구별하지 못한다**
 🟢 PART 2 — 두 축 설계 완료 · 🔴 **새 어휘 0**(운영 owner 다섯 값 그대로) ·
    `aggregation_basis`(5값+null) + `aggregation_basis_source`(4값+null)
 🟢 PART 2-D — **084 초안을 격리 Postgres(PGlite)에서 15/15 통과** 시켰다 ·
