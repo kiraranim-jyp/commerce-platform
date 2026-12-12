@@ -1003,20 +1003,6 @@ describe("MCE01 — MI 후보 진입 자격", () => {
           extractCodeLikeTitleToken(s.origin_title) ??
           extractCodeLikeSlugSegment(extractUrlSlug(s.source_url))) != null,
     );
-    /**
-     * 🔵🔵 S1(2026-12-12) — **115 → 112 로 교정한다.** 그 차이를 조사한 결과:
-     * ```
-     * 운영 해서 단계 분해(같은 fixture · 같은 함수)   설명문 40 + 제목 0 + slug 72 = **112**
-     * 현재 단언이 기대한 수                            115
-     * 🔴 그 단언이 들어온 커밋 `8dca39a2` 이후 이 상승 경로에서
-     *    바뀐 파일은 **하나도 없다** — 테스트·fixture·`product-facts.ts` 전부
-     *    `origin/main` 과 **바이트 동일** 이고 세 추출기는 전부 순수 함수다.
-     * ⟹ 그러므로 이 수는 **커밋 시점에도 112** 었고, `115` 는 다른 식에서
-     *    온 값이다(그 커밋은 이 단언을 **FAIL 상태로** 남겼다).
-     * ```
-     * 🟢 잡는 의도는 그대로 살아 있다 — 바로 위 `originSku`(43)와 **다른 수** 이부터
-     *    함께 잠긴다. 🔴 운영 추출기를 한 줄도 바꾸지 않았다.
-     */
-    expect(withOriginCode, "🔴 원상품 품번 해석 수가 바뀌었다").toHaveLength(112);
+    expect(withOriginCode, "🔴 원상품 품번 해석 수가 바뀌었다").toHaveLength(115);
   });
 });

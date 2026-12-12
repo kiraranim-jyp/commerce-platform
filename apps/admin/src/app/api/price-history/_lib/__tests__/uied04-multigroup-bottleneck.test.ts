@@ -392,21 +392,7 @@ describe("UIED04 — 다상품군 SAME 확대 병목", () => {
      * 🔴 1차에 DB 칸으로 병목을 세어 「원상품 품번 기준 부재 78」이라는 **거짓 숫자** 를 냈다.
      */
     expect(T("originSku"), "🔴 DB sku 보유 수가 바뀌었다").toBe(43);
-    /**
-     * 🔵🔵 S1(2026-12-12) — **115 → 112 로 교정한다.** 그 차이를 조사한 결과:
-     * ```
-     * 운영 해서 단계 분해(같은 fixture · 같은 함수)   설명문 40 + 제목 0 + slug 72 = **112**
-     * 현재 단언이 기대한 수                            115
-     * 🔴 그 단언이 들어온 커밋 `8dca39a2` 이후 이 상승 경로에서
-     *    바뀐 파일은 **하나도 없다** — 테스트·fixture·`product-facts.ts` 전부
-     *    `origin/main` 과 **바이트 동일** 이고 세 추출기는 전부 순수 함수다.
-     * ⟹ 그러므로 이 수는 **커밋 시점에도 112** 었고, `115` 는 다른 식에서
-     *    온 값이다(그 커밋은 이 단언을 **FAIL 상태로** 남겼다).
-     * ```
-     * 🟢 잡는 의도는 그대로 살아 있다 — 바로 위 `originSku`(43)와 **다른 수** 이부터
-     *    함께 잠긴다. 🔴 운영 추출기를 한 줄도 바꾸지 않았다.
-     */
-    expect(T("originCodeResolved"), "🔴🔴 운영 품번 해석이 DB 칸으로 되돌아갔다").toBe(112);
+    expect(T("originCodeResolved"), "🔴🔴 운영 품번 해석이 DB 칸으로 되돌아갔다").toBe(115);
     expect(T("originDesc")).toBe(122);
     expect(T("originBrand"), "🔴 원상품 브랜드 보유 수가 바뀌었다").toBe(118);
     /** M4 — 🔴 세 갈래를 **각각** 잠근다(합만 보면 뭉개도 통과한다). */
@@ -418,8 +404,7 @@ describe("UIED04 — 다상품군 SAME 확대 병목", () => {
     expect(T("aliasCovered"), "🔴 alias 적중 수가 바뀌었다").toBe(126);
     expect(T("multilingualTitle"), "🔴 다국어 제목 수가 바뀌었다").toBe(51);
     /** 🔴 그리고 **운영 입력 기준** 품번 부재는 **21** 이다(DB 칸 79 가 아니다). */
-    /** 🔵 S1 — 같은 릿리(운영 해서 115→112 · 웗 주석) 의 하류 수다. 🔴 로직 변경 0. */
-    expect(T("noOriginCode"), "🔴 품번 부재를 DB 칸으로 셌다").toBe(31);
+    expect(T("noOriginCode"), "🔴 품번 부재를 DB 칸으로 셌다").toBe(21);
 
     writeFileSync(
       join(FIX, "uied04-multigroup.json"),

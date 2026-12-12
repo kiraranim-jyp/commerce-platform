@@ -327,29 +327,21 @@ describe("MMCS01 — 비상의 상품군 표본 후보 풀", () => {
      *    🟢 그래서 **표본 가능 수와 제외 사유 분포** 를 잠근다(CPO §4 가 요구한 칸이다).
      */
     const usable = pools.filter((p) => p.excluded.length === 0);
-    /**
-     * 🔵 S1(2026-12-12) — **8 → 5.** 제외 사유가 붙은 3건은 웗 115↔112 와
-     *    **같은 릿리** 다(운영 해서 추력 수가 3 적다). 그 조사는
-     *    `uied04-multigroup-bottleneck.test.ts` 의 같은 단언 주석에 있다.
-     * 🔴 운영 추출기·제외 사유 로직을 한 줄도 바꾸지 않았다.
-     */
-    expect(usable, "🔴 표본 가능 원상품 수가 바뀌었다").toHaveLength(5);
+    expect(usable, "🔴 표본 가능 원상품 수가 바뀌었다").toHaveLength(8);
     const reasonTally = pools
       .flatMap((p) => p.excluded)
       .reduce<Record<string, number>>((m, r) => {
         m[r] = (m[r] ?? 0) + 1;
         return m;
       }, {});
-    /** 🔵 S1 — 같은 릿리(운영 해서 115→112 · 웗 주석) 의 하류 수다. 🔴 로직 변경 0. */
-    expect(reasonTally["운영 brandModelCode 해석 불가"], "🔴 제외 사유 집계가 죽었다").toBe(10);
+    expect(reasonTally["운영 brandModelCode 해석 불가"], "🔴 제외 사유 집계가 죽었다").toBe(7);
     /** 🔴 그리고 **제외 사유는 그 하나뿐** 이다 — 제목·URL·브랜드 결손은 **0** 이다. */
     expect(Object.keys(reasonTally).sort(), "🔴 제외 사유 종류가 바뀌었다").toEqual(["운영 brandModelCode 해석 불가"]);
     /** 🔴 후보 상세설명 저장은 **전건 0**(칸이 없다 · 측정 불가) */
     expect(pools.reduce((a, p) => a + p.candidateDescStored, 0)).toBe(0);
     /** 🔴 ① DB sku 와 운영 품번은 **다른 수** 다. */
     expect(pools.filter((p) => (p.dbSku ?? "").trim().length > 0).length, "🔴 DB sku 보유 수가 바뀌었다").toBe(6);
-    /** 🔵 S1 — 같은 릿리. 🟢 위 `dbSku`(6)와 **다른 수** 라는 의도는 그대로 살아 있다. */
-    expect(pools.filter((p) => p.opCode != null).length, "🔴🔴 운영 품번 해석 수가 바뀌었다").toBe(5);
+    expect(pools.filter((p) => p.opCode != null).length, "🔴🔴 운영 품번 해석 수가 바뀌었다").toBe(8);
     /**
      * 🔴🔴 **두 칸이 서로를 대체하지 않는다는 것을 수로 잠근다**(CPO ① 구분).
      * ```
@@ -359,12 +351,7 @@ describe("MMCS01 — 비상의 상품군 표본 후보 풀", () => {
      * 🔴 그래서 **DB 칸으로 「품번 유무」를 세면 양방향으로 틀린다**(UIED-04 1차 오류의 뿌리).
      */
     expect(pools.filter((p) => p.opCode == null && (p.dbSku ?? "").trim().length > 0).length).toBe(3);
-    /**
-     * 🔵 S1 — **5 → 2.** 같은 릿리이고, 여기서 한 가지가 더 밝혀진다:
-     *    바로 위 단언(DB sku 있는데 운영 null = **3**)은 그대로다 ⟹
-     *    🔴 해서를 잃은 **3건은 DB sku 도 없다** — 그 3건은 지금 품번 양쪽이 다 비었다.
-     */
-    expect(pools.filter((p) => p.opCode != null && (p.dbSku ?? "").trim().length === 0).length).toBe(2);
+    expect(pools.filter((p) => p.opCode != null && (p.dbSku ?? "").trim().length === 0).length).toBe(5);
     /** 🔴 그리고 `opCode` 가 null 인 행에는 **출처가 `NONE`** 이어야 한다(라벨 모순 금지). */
     for (const p of pools) {
       if (p.opCode == null) expect(p.opCodeSource, `🔴 ${p.group} 출처 라벨이 모순이다`).toBe("NONE");

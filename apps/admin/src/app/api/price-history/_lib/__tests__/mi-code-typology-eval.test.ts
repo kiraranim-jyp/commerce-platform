@@ -16,6 +16,7 @@
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { extractLabeledProductCodes as ownerExtractLabeledProductCodes } from "@commerce/shared/src/product-facts";
 import path from "node:path";
 import {
   extractLabeledProductCode,
@@ -54,23 +55,30 @@ type CodeType =
  * 🔴🔴 S1(2026-12-12) — **이 하니스의 owner 가 저장소에 없다.**
  *
  * `extractLabeledProductCodes`(복수형)는 **어느 본커밋·어느 커밋에도 없다**
- * (`git log --all -S` · 모든 ref 전수 확인). 운용엔 단수형
+ * (`git log --all -S` · 모든 ref 전수 확인). 운영엔 단수형
  * `extractLabeledProductCode`(`packages/shared/src/product-facts.ts:886`)만 있고 그것은
- * **Contract M(복수·춘돌이면 null)을 구현하지 않는다.**
+ * **Contract M(복수·충돌이면 null)을 구현하지 않는다.**
  * ⟹ 이 하니스는 **생성 이후 한 번도 로드된 적이 없다**(import 시점 TypeError).
  *
  * 🟢 그래서 **가짜 구현을 넣지 않고** skip 으로 내리고, 아래 자기만료
- *    계약이 **owner 가 생기는 새순간 FAIL** 하게 해서 이 skip 을 깨워 올린다.
- * 🔴 Contract M 을 **직접 구현하지 않았다** — 표주 §3.4 Identity 변경 7조건이
+ *    계약이 **owner 가 생기는 순간 FAIL** 하게 해서 이 skip 을 깨워 올린다.
+ * 🔴 Contract M 을 **직접 구현하지 않았다** — 표준 §3.4 Identity 변경 7조건이
  *    걸리고 CPO 승인 전 정책 집행은 금지다.
  */
-const extractLabeledProductCodes = (_text: string | null | undefined): { value: string; label: string }[] => {
-  throw new Error(
-    "🔴 extractLabeledProductCodes 의 운용 owner 가 없다(S1 조사) — 구현 전에는 이 하니스를 skip 으로 남긴다.",
-  );
-};
+/**
+ * 🔵🔵 **v4 PART 3 이후 — owner 가 생겼으니 skip 을 해제한다.**
+ *
+ * 🔴 S1 시점의 기록은 정확했다 — `extractLabeledProductCodes`(부수형)는 어떤 커밋에도 없었고,
+ *    그래서 이 하니스는 **한 번도 로드된 적이 없었다**. 그 상황은 **미커밋 사용자 산출물** 이었고
+ *    CPO v4 PART 3 이 **보존 전용 커밋** 을 승인해 저장소에 들어왔다.
+ * 🟢 그래서 **가짜 구현을 지우고 운영 owner 를 그대로 import** 한다 —
+ *    자기만료 계약이 지시한 그대로다(그 계약은 이 파일에서 지운다).
+ * 🔴 하니스 내용은 **한 글자도 고치지 않았다** — 기대값도 숫자도 그대로 두었다.
+ */
+const extractLabeledProductCodes = (text: string | null | undefined): { value: string; label: string }[] =>
+  ownerExtractLabeledProductCodes(text);
 
-describe.skip("MI 품번 복구 유형 평가 (평가 전용 · 운영 변경 0)", () => {
+describe("MI 품번 복구 유형 평가 (평가 전용 · 운영 변경 0)", () => {
   const raw = JSON.parse(readFileSync(FIXTURE, "utf8")) as { pairs: Pair[] };
   const all = raw.pairs;
 
@@ -202,18 +210,5 @@ describe.skip("MI 품번 복구 유형 평가 (평가 전용 · 운영 변경 0)
     // 🔴 사실 단언만 둔다 — 결과를 통과시키기 위한 단언을 쓰지 않는다.
     expect(rows.length).toBe(scope.length);
     expect(Object.keys(byType).length).toBeGreaterThan(0);
-  });
-});
-
-describe("S1 — 이 하니스가 skip 인 이유를 자기만료로 잔긴다", () => {
-  it("🔴 owner 가 생기면 FAIL 한다 — 그러면 위 describe.skip 을 다시 촜다", () => {
-    const src = readFileSync(
-      path.join(__dirname, "..", "..", "..", "..", "..", "..", "..", "..", "packages", "shared", "src", "product-facts.ts"),
-      "utf8",
-    );
-    expect(
-      src.includes("export function extractLabeledProductCodes"),
-      "🟢 owner 가 생갑다 — skip 을 해제하고 이 계약을 지운다",
-    ).toBe(false);
   });
 });
