@@ -3,6 +3,7 @@ import path from "node:path";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import { IMAGE_TYPES, type ImageType } from "@commerce/shared";
 import type { ClassificationResult, ImageClassifierProvider } from "../../types/provider.types";
+import { assertExternalCallAllowed } from "@commerce/shared";
 
 const PROMPT = `너는 이커머스 상품 이미지를 분류하는 전문가다. 아래 카테고리 중 정확히 하나를 선택하고,
 반드시 JSON만 출력한다 (설명 문장 금지).
@@ -35,7 +36,9 @@ export class GeminiClassifierProvider implements ImageClassifierProvider {
     this.modelName = modelName;
   }
 
+  /** 🔵 V8 PART 1 — Preview 에서 실제 Gemini 호출을 부르지 않는다(CPO 결정 ①). */
   async classify(filePath: string): Promise<ClassificationResult> {
+    assertExternalCallAllowed("GEMINI");
     if (!this.apiKey) {
       throw new Error("GEMINI_API_KEY 환경변수가 설정되지 않았습니다.");
     }

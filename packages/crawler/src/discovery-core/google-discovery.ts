@@ -1,5 +1,6 @@
 import { supportedPriceSourceDomains } from "./supported-sellers";
 import type { DiscoveredUrl, DiscoveryProvider, DiscoveryQuery, ProductIdentity } from "./types";
+import { assertExternalCallAllowed } from "@commerce/shared";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -230,7 +231,10 @@ function buildPrompt(identity: ProductIdentity, query: DiscoveryQuery, preferred
     .join("\n");
 }
 
+/** 🔵 V8 PART 1 — Preview 에서 실제 Gemini 호출을 부르지 않는다(CPO 결정 ①).
+ * 🟢 이 패키지의 Gemini 외부 호출 owner 는 이 함수 하나다. */
 async function callGemini(prompt: string, apiKey: string, model: string): Promise<GeminiGroundingResponse> {
+  assertExternalCallAllowed("GEMINI");
   let response: Response;
   try {
     response = await fetch(`${ENDPOINT_BASE}/${model}:generateContent`, {
