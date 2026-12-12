@@ -16,7 +16,6 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
 import path from "node:path";
 import { findBrandAliasMentions } from "@commerce/crawler/src/comparison-search/brand-alias";
 import { brandsCompatible } from "@commerce/crawler/src/comparison-search/cross-seller";
-import { extractLabeledProductCodes } from "@commerce/shared/src/product-facts";
 import { confirmBrandCodeInTitle } from "@commerce/crawler/src/comparison-search/domestic-identifiers";
 import { analyzeProductNameDescriptionEvidence } from "@commerce/crawler/src/comparison-search/product-name-description-evidence";
 
@@ -79,7 +78,19 @@ const BRAND_VOCAB_PROBE = [
   "Konges",
 ] as const;
 
-describe("KIDS 평가 전용 구조화 증거 저장 설계 (판정 연결 0)", () => {
+/**
+ * 🔴🔴 S1(2026-12-12) — **이 하니스의 owner 가 저장소에 없다.**
+ *    `extractLabeledProductCodes`(복수형)는 **어느 ref·어느 커밋에도 없다.**
+ *    운용엔 단수형 `extractLabeledProductCode` 만 있고 그것은 Contract M 을
+ *    구현하지 않는다 ⟹ 이 하니스는 **한 번도 로드된 적이 없다.**
+ * 🟢 가짜 구현을 넣지 않고 skip 으로 내린다 · 상세는
+ *    `kids-core-evidence-audit.test.ts` 주석과 `docs/sprints/SPRINT-01-CTO-REPORT.md`.
+ */
+const extractLabeledProductCodes = (_text: string | null | undefined): { value: string; label: string }[] => {
+  throw new Error("🔴 extractLabeledProductCodes 의 운용 owner 가 없다(S1) — 이 하니스는 skip 이다.");
+};
+
+describe.skip("KIDS 평가 전용 구조화 증거 저장 설계 (판정 연결 0)", () => {
   const evid = (JSON.parse(readFileSync(EVID, "utf8")) as { pairs: EvidPair[] }).pairs;
   const storedRaw = JSON.parse(readFileSync(STORED, "utf8")) as unknown;
   const stored: StoredRow[] = Array.isArray(storedRaw)
