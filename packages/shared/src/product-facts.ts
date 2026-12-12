@@ -966,8 +966,25 @@ const LABELED_PRODUCT_CODE_RE = (): RegExp =>
 /**
  * 🔴 1차에 `^(?:원|₩|won\b)` 로 써서 **앞 공백을 놓쳤다**(`"Model code 88000 won"` 통과).
  * 🟢 `\s*` 를 넣어 고쳤다. 🔴 `won\b` 의 경계는 유지한다 — 그래야 「wonderful」을 오차단하지 않는다.
+ *
+ * 🔵🔵 **D-CODE-M 통합**(CPO v4 PART 4 · 2026-12-12) — 위 소유자 구현을 기준으로 하고
+ *    **이 상수 한 줄만** 바꿨다. 🔴 라벨 사전 · 라벨↔값 관계 · 숫자형 품번 보존 ·
+ *    Contract M 은 **한 글자도 바꾸지 않았다**.
+ * ```
+ * 통화 표현 13     ₩ 원 won krw · usd $ · eur € · jpy ¥ · gbp £ · cny   (통화 6종)
+ * 원(?![가-힣])    🔴🔴 **양쪽 구현에 있던 오탐을 막는다** — `88000 원산지 한국` · `원가`
+ *                 뒤가 한글로 이어지면 통화가 아니다 ⟹ 정상 품번을 살린다.
+ * ISO\b           `won\b` 와 같은 이유다 — 낱말 «안» 에서 걸리지 않게 한다(`usd` ↔ `usdollar`).
+ * [ \t\u00a0]{0,2}  🔴 `\s*` 를 **수평 공백 2개** 로 좁혔다 — `\s` 는 개행을 포함해서
+ *                 `Article code: 01325` 다음 줄의 `EUR 120` 까지 통화로 읽고 **정상 품번을 죽인다**.
+ *                 통화 목록을 넓히는 만큼 그 위험이 커지므로 같이 좁혔다.
+ *                 🟢 `&nbsp;`(U+00A0)는 살린다 — 페이지 원본에 실제로 온다.
+ * ```
+ * 🔴 **넣지 않은 것** — `cad\b` 는 `cadet`·`cadmium` 오탐 근거를 재지 않았으므로 제외했다.
+ *    풀어 쓴 통화어(`euro`·`dollar`)도 **미측정이라 넓히지 않았다**.
  */
-const CODE_FOLLOWED_BY_CURRENCY = /^\s*(?:원|₩|won\b)/i;
+const CODE_FOLLOWED_BY_CURRENCY =
+  /^[ \t\u00a0]{0,2}(?:₩|원(?![가-힣])|won\b|krw\b|usd\b|eur\b|jpy\b|gbp\b|cny\b|\$|€|¥|£)/i;
 
 /** 🔵 라벨 ↔ 값의 **관계를 보존** 한다(CPO 요구 3). 🔴 기존 반환 계약은 아래에서 유지한다. */
 export interface LabeledProductCode {
