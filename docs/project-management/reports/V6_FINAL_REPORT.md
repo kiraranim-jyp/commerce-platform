@@ -12,7 +12,7 @@ root            C:/Users/김성길/Documents/GitHub/commerce-platform   (= MAIN 
 CTO 작업 트리    C:/wta3   branch `s2-1-domestic-aggregation`
 origin/main     1e0ada7099a538fd30b976c029929f6aa33b3c9b
 PR #9 head      0d6d4c9fa913082b8bf63df725816ada3f81494b
-PR #10 head     2f501f837c6c74ca4999dd7926f0be387e694c40  (+ v6 커밋 · 아래 ⑦)
+PR #10 head     2b93a5986cb6bcb7a6e6a7d39865244e963a9b20  (v6 커밋 · S2-1 `2f501f83` 위)
 worktree        7개 — MAIN · wta3(CTO) · wta3base · wtdep · wtint · wtkids · wtr7
 stash           stash@{0} "WIP on main: e677ae0 …"   🟢 **건드리지 않았다**
 ```
@@ -105,7 +105,7 @@ Server: Vercel · X-Vercel-Id: icn1::…
 ```
 
 🔴 v5 에서 고친 6건은 **그대로 유효** 하다(CRLF 2 · `strip` 1 · fixture 3). 전문은
-[V5-PART1-NINE-FAILURE-ADJUDICATION.md](docs/project-management/reports/V5-PART1-NINE-FAILURE-ADJUDICATION.md).
+[V5-PART1-NINE-FAILURE-ADJUDICATION.md](./V5-PART1-NINE-FAILURE-ADJUDICATION.md).
 
 ---
 
@@ -157,7 +157,7 @@ Merge 를 실행하지 않았으므로 배포도 **0** 이다. 🔴 「Productio
 ```
 PR #10   base `rodm-01-readonly-measurement`(= PR #9 브랜치) · 🔴 **독립 Merge 하지 않았다**
 commit   2f501f83  feat(S2-1) …                      (S2-1 구현)
-         + v6 커밋(아래 ⑧·⑨ · 문서·계약·조사 스크립트)
+         2b93a598  docs(v6) …                        (문서·계약 3건·조사 스크립트 · 운영 코드 0)
 파일     S2-1 5개 + v6 3개 · PR #9 와 겹치는 파일 **1개**(`docs/project-management/SPRINT_STATUS.md` · 둘 다 append)
 ```
 
@@ -188,7 +188,24 @@ D  영향 측정 5         D-0~D-4                                 🟢
 E  v6 신규 3           E-1 유효 0건 → **가격대 문장 null** (행동) ·
                        E-2 유효 1건 → `가격대 확정 불가` · 범위 기호 **없음** (행동) ·
                        E-3 제외가 판정 라벨을 **지우지 않는다**                 🟢
-변이   M1~M7 (v5) 전부 FAIL → 바이트 복구 · 🔴 v6 에서 **운영 코드를 바꾸지 않았으므로 재실행 없음**
+변이   M1~M7 (v5) 그대로 유지 · v6 신규 3건을 **별도 변이로 비공허 확인** 했다:
+       V1 「0건에도 가격대 문장을 만든다」(`domesticBandText` 의 NONE 분기 제거)  → **1 FAIL**
+       V2 「1건을 BAND 로 적는다」(`domesticPriceBand` 의 kind 고정)             → **1 FAIL**
+       V3 「자격을 완화한다」(`NAME_ONLY` 도 통과)                               → **7 FAIL**
+       🟢 셋 다 복구 후 **바이트 동일**(백업 파일과 `diff` 일치) · 31/31 passed
+```
+
+### 검증 수치 (최종 트리 `2b93a598` · 비파괴 러너)
+
+```
+S2-1 계약        31 passed / 31
+typecheck        **0 errors**
+전수 회귀        **1 failed file · 3 failed tests** / 948 passed files · **11,785 passed** ·
+                 177 files / 305 tests skipped  (러너 exit **1** — vitest 종료코드를 보존한다)
+실패 파일        `sprint3-gate-gt-precision.test.ts` (32 tests | **3 failed**)
+                 🔴 위 ③ 의 그 3건이고 `origin/main` 에서 **동일 재현** 된다
+산출물           회귀가 다시 쓴 artifact 전부 **복원 완료 — 산출물 변경 0**
+🟢 passed 가 11,782 → **11,785**(+3)로 늘었다 = v6 가 더한 행동 단언 셋이다
 ```
 
 🔴 **v6 에서 운영 코드 변경 0** — S2-1 구현은 `2f501f83` 그대로다(새 모듈 0 · 정책 변경 0).
@@ -198,7 +215,7 @@ E  v6 신규 3           E-1 유효 0건 → **가격대 문장 null** (행동) 
 
 ## ⑨ `DomesticProductLink` 근거축 조사와 설계 권고
 
-전문 [V6-PART3-PERSISTENT-BASIS-DESIGN.md](docs/project-management/reports/V6-PART3-PERSISTENT-BASIS-DESIGN.md).
+전문 [V6-PART3-PERSISTENT-BASIS-DESIGN.md](./V6-PART3-PERSISTENT-BASIS-DESIGN.md).
 측정기 `scripts/v6-link-basis-survey.mjs` (읽기 전용 세션 · `SELECT` 전용 · `ROLLBACK` 전용).
 
 ### 핵심 결론 넷
@@ -232,14 +249,17 @@ E  v6 신규 3           E-1 유효 0건 → **가격대 문장 null** (행동) 
 
 ### 영속 링크 축 (운영 DB 실측 · 전수)
 
-| `match_truth` | `verified` | 링크 | KRW 관측 | S2-1 basis | 집계 |
-|---|---|---:|---:|---|---|
-| `STRONG_IDENTIFIER` | true | 31 | 90 | `CODE_CONFIRMED` | 🟢 포함 |
-| `EXACT_IDENTIFIER` | true | 23 | 75 | `CODE_CONFIRMED` | 🟢 포함 |
-| `(null)` | true | 4 | 29 | `SELLER_CONFIRMED` | 🟢 포함 |
-| `TEXT_CONFIRMED` | false | 12 | **19** | `NAME_ONLY` | 🔴 **새로 제외** |
-| `(null)` | false | 2 | **0** | `NOT_SAME` | 🔴 새로 제외(관측 0) |
-| `SIMILAR` | false | 18 | 67 | `NOT_SAME` | ⚪ **전부터 제외**(tier `REFERENCE`) |
+🔴 **링크 수와 「KRW 관측을 가진 링크 수」는 다른 칸이다** — 섞지 않는다
+(전수는 `V6-Q1` · 관측 조인은 `V6-Q3` 이고 **관측이 하나도 없는 링크가 있다**).
+
+| `match_truth` | `verified` | 링크(전수) | KRW 관측 보유 링크 | KRW 관측 | S2-1 basis | 집계 |
+|---|---|---:|---:|---:|---|---|
+| `STRONG_IDENTIFIER` | true | 31 | 29 | 90 | `CODE_CONFIRMED` | 🟢 포함 |
+| `EXACT_IDENTIFIER` | true | 23 | 23 | 75 | `CODE_CONFIRMED` | 🟢 포함 |
+| `(null)` | true | 4 | 4 | 29 | `SELLER_CONFIRMED` | 🟢 포함 |
+| `TEXT_CONFIRMED` | false | 12 | **10** | **19** | `NAME_ONLY` | 🔴 **새로 제외** |
+| `(null)` | false | 2 | **0** | **0** | `NOT_SAME` | 🔴 새로 제외(관측 0) |
+| `SIMILAR` | false | 18 | 18 | 67 | `NOT_SAME` | ⚪ **전부터 제외**(tier `REFERENCE`) |
 
 ```
 S2-1 «전»  tier 자격 관측  **213**        S2-1 «후»  유효 **194** · 제외 **19**(전부 `NAME_ONLY`)

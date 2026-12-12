@@ -95,6 +95,22 @@ listDomesticProductLinks → tierBySourceId(priceTierFromLink: matchTruth·verif
 | `(null)` | 6 | 0 | 0 |
 
 ```
+**V6-Q3 (KRW 국내 관측 조인 · `price_observations.source='DOMESTIC_SHOP'` + `price_krw not null`)**
+
+| `match_truth` | `verified` | 관측 보유 링크 | KRW 관측 |
+|---|---|---:|---:|
+| `STRONG_IDENTIFIER` | true | 29 | 90 |
+| `EXACT_IDENTIFIER` | true | 23 | 75 |
+| `SIMILAR` | false | 18 | 67 |
+| `(null)` | true | 4 | 29 |
+| `TEXT_CONFIRMED` | false | 10 | 19 |
+
+```
+🔴 **전수 링크 수(V6-Q1)와 「관측 보유 링크 수」는 다른 칸이다** — STRONG 31 → 29 ·
+   TEXT_CONFIRMED 12 → 10 · `(null)`+false 2 → **0**(그 둘은 KRW 관측이 아예 없다)
+S2-1 «전» tier 자격 관측 **213**(90+75+29+19)  →  «후» 유효 **194** · 제외 **19**
+```
+
 🔴 자격이 갈리는 군은 `TEXT_CONFIRMED` 12건이고 그중 코드 칸을 든 것이 **2건** 이다
    ⟹ 10/12 는 **저장된 데이터만으로 근거를 복원할 수 없다**
 🟡 나머지 8건은 `cross_seller_verdict` 를 들고 있고 **V6-Q5 로 전부 `PRESUMED_SAME`** 이다
