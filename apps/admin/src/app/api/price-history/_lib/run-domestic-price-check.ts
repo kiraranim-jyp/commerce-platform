@@ -109,6 +109,10 @@ import {
  * 🔴 `verdict` 를 읽는 함수는 **가져오지 않는다** — URL 키 정규화기 하나뿐이다.
  */
 import { reviewKey } from "./candidate-review";
+import {
+  type DomesticAggregationBasis,
+  resolveDomesticAggregationBasis,
+} from "./domestic-price-aggregation-basis";
 import type { DomesticPriceSource } from "../../domestic-price-sources/_lib/domestic-price-source";
 import { listDomesticPriceSources, recordDomesticSourceCheckAttempt } from "../../domestic-price-sources/_lib/domestic-price-source";
 import {
@@ -427,6 +431,16 @@ export interface GeminiTransientEvidence {
   ceoConfirmedDifferent: boolean;
   /** 🟢 `priceTierFromLink` 를 **호출해서** 얻는다 — 복제 계산 금지(헌장 §12). */
   priceTier: DomesticPriceTier;
+  /**
+   * 🔵🔵 S2-1 — **국내 가격 집계 «자격» 의 근거**(판정과 별도 값 · CPO v5 PART 3 ①).
+   *
+   * 🔴 `priceTier` 와 **다른 질문** 에 답한다. tier 는 「어떤 등급의 관측인가」이고
+   *    이 칸은 「그 금액을 **국내 시장가격의 근거** 로 쓸 수 있는가」다. 전엔 그
+   *    구분이 없어서 `TEXT_CONFIRMED`(상품명만 일치)가 **tier COMPARISON 이라는
+   *    이유만으로** 국내 금액 집계에 들어갔다 — 전략 D1 이 금지한 자리다.
+   * 🔴 **판정을 바꾸지 않는다** — `matchTruth`·`verified`·`priceTier` 는 그대로다.
+   */
+  domesticAggregationBasis: DomesticAggregationBasis;
   matchType: DomesticMatchType | null;
   crossSellerVerdict: string | null;
   confidence: number | null;
@@ -2453,6 +2467,17 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
           ...summarizeIdentityEvidence(query.facts, best.facts),
         });
       }
+      /**
+       * 🔵 S2-1 — 사람 확정 두 값을 **한 번만** 계산한다.
+       *
+       * 🔴 아래 두 칸(`ceoConfirmedSame`·`ceoConfirmedDifferent`)과 집계 자격이
+       *    **같은 값** 을 봐야 한다. 식을 두 번 적으면 한쪽만 바뀌는 날이 온다.
+       */
+      const bestCeoConfirmedSame =
+        (input.verifiedSameUrlKeys != null && input.verifiedSameUrlKeys.includes(reviewKey(best.url))) ||
+        (input.ceoSameUrlKeys != null && input.ceoSameUrlKeys.includes(reviewKey(best.url)));
+      const bestCeoConfirmedDifferent =
+        input.ceoDifferentUrlKeys != null && input.ceoDifferentUrlKeys.includes(reviewKey(best.url));
       transientEvidenceSink.push({
         source: evidenceSource,
         domain: result.domain,
@@ -2488,19 +2513,13 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
          *    🔴 그래서 「가격 자격은 올랐는데 화면 분류는 안 올랐다」가 **구조적으로**
          *       생기지 않는다(두 곳이 같은 집합·같은 키 함수를 본다).
          */
-        ceoConfirmedSame:
-          (input.verifiedSameUrlKeys != null &&
-            input.verifiedSameUrlKeys.includes(reviewKey(best.url))) ||
-          /** 🔵 **새 스냅샷에서도 기억한다** — 원상품 식별자 축의 CEO 확정. */
-          (input.ceoSameUrlKeys != null && input.ceoSameUrlKeys.includes(reviewKey(best.url))),
+        ceoConfirmedSame: bestCeoConfirmedSame,
         /**
          * 🔴🔴 **CEO 가 「다른 상품」이라 한 후보** — CPO §4: 「같은 타상품을 다시 SAME
          *    또는 PRESUMED_SAME 으로 노출하지 않는다」. 🔴 충돌 키는 이 집합에 **없다**
          *    (리더가 빼 둔다) ⟹ 뒤집힌 판단이 후보를 영구히 지우지 않는다.
          */
-        ceoConfirmedDifferent:
-          input.ceoDifferentUrlKeys != null &&
-          input.ceoDifferentUrlKeys.includes(reviewKey(best.url)),
+        ceoConfirmedDifferent: bestCeoConfirmedDifferent,
         /**
          * 🔴 복제 계산하지 않는다 — 운영 owner 를 그대로 부른다.
          * 🔴🔴 CORE-2AA — 그 산출 «위에» 가격 자격만 덮는다(`matchTruth`/`verified` 불변).
@@ -2510,6 +2529,18 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
           url: best.url,
           autoTier: priceTierFromLink({ matchTruth: finalMatchTruth, verified: finalVerified }),
           verifiedSameUrlKeys: input.verifiedSameUrlKeys,
+        }),
+        /**
+         * 🔵🔵 S2-1 — **집계 자격 근거**. 🔴 복제 계산 0 — 판정기가 낸 값만 넘긴다
+         *    (`matchReasons` 문자열을 읽지 않는다 · CPO v5 금지).
+         * 🟢 `best.crossSellerAxes` 는 D-SAME-02 가 배선한 **근거축 그대로** 다.
+         */
+        domesticAggregationBasis: resolveDomesticAggregationBasis({
+          matchTruth: finalMatchTruth,
+          verified: finalVerified,
+          ceoConfirmedSame: bestCeoConfirmedSame,
+          ceoConfirmedDifferent: bestCeoConfirmedDifferent,
+          axes: best.crossSellerAxes,
         }),
         matchType,
         crossSellerVerdict: best.crossSellerVerdict ?? null,
