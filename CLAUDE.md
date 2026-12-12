@@ -416,8 +416,17 @@ Production 결과 재현
 
 🔴🔴 **추출과 판정 반영은 «별개 단계» 다**:
 ```
-상세설명 증거 «추출»          🟢 구현돼 있다 — `brand-description-evidence.ts`(302줄) ·
-                             `product-name-description-evidence.ts`(310줄) · 관찰 전용
+상세설명 증거 «추출»          🟡 **커밋되지 않았다**(S1 실측 2026-12-12) —
+                             `brand-description-evidence.ts`(302줄) ·
+                             `product-name-description-evidence.ts`(310줄)이
+                             **사용자 worktree 에만** 있고 **git 에는 없다**
+                             (`git log --all -- <path>` **0 커밋** · 모든 ref 조회 0)
+                             🔴 ⟹ 저장소·**Production 에는 없다**(과거 Vercel
+                                `Module not found` 배포 실패 · 기록은
+                                `pipeline/commerce/origin-description-evidence.ts` 머리 주석)
+                             🔴 ⟹ 그 둘을 import 하는 **테스트 3파일이 로드되지 않는다**
+                             🔵 커밋 여부는 **소유자/CPO 결정**(헌장 §4-D — CTO 는
+                                사용자 파일을 커밋하지 않는다) · 줄 수 302/310 은 **정확하다**
 운영 SAME 판정 «반영»         🔴 **연결되지 않았고 계약이 잠근다**
                              (`brand-1-description-evidence.test.ts:257` —
                               운영 owner 소스에 그 함수 이름이 있으면 FAIL)
