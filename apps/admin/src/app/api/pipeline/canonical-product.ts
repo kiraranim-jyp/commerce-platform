@@ -367,8 +367,19 @@ function buildCanonicalProductRaw(
       "price",
       sources,
     ),
+    /**
+     * 🔴 D12 — 이 폴백이 「버렸다」를 「없었다」로 바꾸던 자리다. 생산자가
+     * `priceValidity` 를 세우면 **그 값이 이긴다**(`??` 의 왼쪽). 그래서
+     * `universal-extractor` 가 통화 때문에 가격을 거부하면 이제
+     * `REJECTED_CURRENCY` 가 그대로 올라오고 **`MISSING` 으로 덮이지 않는다.**
+     * 🔴 폴백 자체는 **바꾸지 않았다** — 생산자가 아무 말도 하지 않은 경우의
+     *    의미(값이 있으면 VALID · 없으면 MISSING)는 기존 그대로다.
+     */
     priceValidity: productData.priceValidity ?? (productData.price ? "VALID" : "MISSING"),
     priceRawText: productData.priceRawText,
+    /** 🔴 D12 — 거부된 금액·통화를 **관찰로만** 싣는다. 가격·원가·판정·등록
+     *  payload 는 이 칸을 읽지 않는다(그래서 숫자가 한 원도 움직이지 않는다). */
+    rejectedPrice: productData.rejectedPrice,
     // N-4.18-Q2 P0-1 — 크롤러가 실제로 정가(compare_at_price)를 찾았을 때만
     // 그대로 전달한다(지어내지 않음, field()로 감싸지 않는 이유는 이 값이
     // provenance 추적/사용자 수정 대상이 아니라 원본 참고 정보이기 때문).

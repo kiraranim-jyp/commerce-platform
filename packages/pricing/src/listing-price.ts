@@ -1,6 +1,8 @@
 import { computePriceBreakdown, DEFAULT_PRICE_BREAKDOWN_INPUT, DEFAULT_PRICE_ROUNDING_UNIT, type PriceBreakdownInput } from "./breakdown";
 /** 🔴 「모르는 통화는 null」 의 owner — 새 환산 규칙을 만들지 않는다(아래 ③ 가드가 쓴다). */
 import { convertToKrwStrict } from "./currency";
+/** 🔴 D12 — 가격 신뢰도 어휘의 owner 는 하나다. 리터럴을 베껴 두지 않는다. */
+import type { PriceValidity } from "./price-validity";
 
 /**
  * P-4-H1-2-2(대표님 지시, 2026-08-28) — 실제 등록가(쿠팡/스마트스토어 어댑터가
@@ -36,8 +38,11 @@ export interface ListingPriceInput {
       })
     | null;
   /** product.priceValidity — VALID가 아니면(원본 가격 자체를 못 읽음) 원본가 기반
-   * 마진 계산을 아예 시도하지 않는다(원본이 없는데 계산하면 의미 없는 숫자가 나온다). */
-  priceValidity: "VALID" | "MISSING" | "INVALID" | "UNRESOLVED";
+   * 마진 계산을 아예 시도하지 않는다(원본이 없는데 계산하면 의미 없는 숫자가 나온다).
+   * 🔴 D12 — 어휘를 **복제하지 않는다.** 같은 패키지의 `PriceValidity` 를 그대로 쓴다.
+   *    리터럴을 베껴 두면 상태가 늘 때 이 칸만 낡아 경계에서 조용히 좁아진다
+   *    (WU-095 의 「복제본이 셋」과 같은 함정). */
+  priceValidity: PriceValidity;
 }
 
 /**

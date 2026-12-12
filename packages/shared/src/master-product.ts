@@ -183,6 +183,11 @@ export const MASTER_FIELD_GROUP = {
   manufacturerOrigin: "SOURCE",
   brandResolution: "SOURCE",
   priceRawText: "SOURCE",
+  /* 🔴 D12 — 「우리가 거부한 금액」이다. **값** 이 아니라 **값의 근거/출처** 를
+     말하는 칸이라 `priceRawText` 와 같은 줄에 선다. 🔴 `price`·`priceValidity`
+     처럼 MASTER_VARIANTS 로 두면 「파는 단위의 가격」으로 읽혀, 쓰지 않기로 한
+     금액이 판매 가격 층에 들어간다. */
+  rejectedPrice: "SOURCE",
   breadcrumbPath: "SOURCE",
   jsonLdCategory: "SOURCE",
   shopifyTags: "SOURCE",

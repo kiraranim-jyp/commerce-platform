@@ -431,11 +431,40 @@ export interface CanonicalProduct {
    * PriceEditor가 환율 조회 후에만 계산한다) 4단계. 등록 게이트가 VALID가
    * 아니면 등록을 막는다 — "판매가가 0보다 크다"는 기존 체크만으로는 원본을
    * 못 읽어 로직상 우연히 0보다 큰 값이 계산된 경우(배송비만으로 계산된
-   * 권장가 등)를 잡지 못했다. */
-  priceValidity: "VALID" | "MISSING" | "INVALID" | "UNRESOLVED";
+   * 권장가 등)를 잡지 못했다.
+   *
+   * 🔴 **D12(CPO 확정 2026-12-09) — 다섯 번째 상태 `REJECTED_CURRENCY`.**
+   * 「숫자는 읽었으나 **허용 통화 정책** 에 의해 채택을 거부했다」다. 그 전까지
+   * `universal-extractor` 가 원본 국가 통화가 아닌 가격을 버리면 아래 canonical
+   * 폴백이 그것을 `MISSING`(값 자체가 없다)으로 적어, 셀러가 「페이지에 가격이
+   * 없었다」와 「가격은 있었는데 우리가 통화 때문에 안 썼다」를 구분할 수 없었다.
+   * 🔴 어휘의 owner 는 `@commerce/pricing` 의 `PriceValidity` 다. 여기서 리터럴을
+   *    베끼는 이유는 **단 하나** — `@commerce/pricing` 이 이미 `@commerce/shared`
+   *    를 의존하므로 역방향 import 는 **순환 의존** 이 된다(실측 확인).
+   *    🔴 그래서 둘이 어긋나지 않게 **계약이 두 선언을 대조** 한다. */
+  priceValidity: "VALID" | "MISSING" | "INVALID" | "UNRESOLVED" | "REJECTED_CURRENCY";
   /** priceValidity가 INVALID일 때만(원본 텍스트는 찾았지만 파싱 실패) 채운다 —
-   * 값을 지어내지 않고 원문 그대로 보여주기 위함. */
+   * 값을 지어내지 않고 원문 그대로 보여주기 위함.
+   * 🔴 D12 — `REJECTED_CURRENCY` 에는 **이 칸을 쓰지 않는다.** 그 경우는 숫자를
+   *    «읽었고» 거부한 것이라 「숫자로 인식하지 못했습니다」가 거짓이 된다. */
   priceRawText?: string;
+  /**
+   * 🔴 D12 — `priceValidity === "REJECTED_CURRENCY"` 일 때만 채운다. 통화 정책이
+   * **거부한 그 값** 을 관찰로 보존한다(표준 §0.3 ④「원본 보존」).
+   *
+   * 🔴🔴 **이 값을 가격·원가·판정·등록에 쓰지 않는다.** 그래서 `price` 는 비운 채로
+   *    두고 거부분만 이 칸에 둔다 — 기존 소비처는 전부 `priceValidity === "VALID"`
+   *    로 판정하므로 이 칸이 생겨도 **동작이 한 글자도 바뀌지 않는다**(규칙 3·4).
+   * 🔴🔴 **D12-B — `rawText` 는 그 금액을 읽은 «원본 문자열» 이다.**
+   *    직전 판에는 「원본 텍스트는 담지 않는다」고 적혀 있었다 — 그 진단이 좁았다.
+   *    생산자 체인(`resolveSourcePrice` → 추출기)은 VALID 에서도 원문을 들고 있었고,
+   *    버리는 자리는 `product-data-extractor` 의 병합 한 줄이었다. 이제 그 칸을
+   *    (`priceSourceRawText`) 이어 **읽은 그대로** 옮긴다.
+   * 🔴 **없을 수 있다** — 원본이 JSON 숫자(`"price": 73`)면 문자열이 애초에 없다.
+   *    숫자·통화를 조합해 원문을 **재구성하지 않는다**(지어내지 않는다).
+   * 🔴 `priceRawText`(인식 실패 원문)와 **의미가 다르다** — 섞지 않는다.
+   */
+  rejectedPrice?: { amount: number; currency: string; rawText?: string };
   /** 사용자가 직접 입력한 "실제 판매가"(KRW) — price(원본 통화 원가)를 덮어쓰지
    * 않는다. 있으면 어댑터가 환율 변환값 대신 이 값을 쓴다. 없으면(아직 입력 전)
    * 환율 추정값을 그대로 쓴다 — packages/pricing의 convertToKrw() 참고. */
