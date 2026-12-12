@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { type ProductFacts } from "@commerce/shared";
+import { type ProductFacts, identityDnaFromFields } from "@commerce/shared";
+import { attachProductEvidence } from "@commerce/crawler/src/comparison-search/product-evidence";
 import { originFactsFromIdentityDna, summarizeIdentityEvidence } from "@commerce/crawler";
 
 /**
@@ -16,13 +17,41 @@ const REPO = path.join(__dirname, "..", "..", "..", "..", "..", "..", "..", ".."
 const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 const read = (p: string) => strip(readFileSync(path.join(REPO, p), "utf8"));
 
-const mkOrigin = (title: string, description: string): ProductFacts =>
-  originFactsFromIdentityDna({
-    sourceUrl: "https://bobochoses.com/products/b226ac009",
-    brand: { value: "Bobo Choses", confident: true },
+/**
+ * 🔴🔴 **1차 fixture 가 «운영이 도달할 수 없는 상태» 를 만들고 있었다**(v5 PART 1 · 2026-12-12).
+ *
+ * ```
+ * 1차  originFactsFromIdentityDna({ …, description: { value, source } } as never)
+ * 🔴   `ProductIdentityDna` 에는 **`description` 칸이 없다**(칸 전수 확인) ⟹ `as never` 가
+ *      그 사실을 가렸고, `productFactsFromIdentityDna` 는 옮길 것이 없어 `facts.description`
+ *      을 **비운 채** 돌려준다 ⟹ `attachProductEvidence` 가 BRAND·PRODUCT_NAME 증거를
+ *      **하나도 만들지 못한다** ⟹ 세 단언이 `MISSING` 으로 실패한다.
+ * 🟢   `origin/main` 격리 트리에서도 **같은 3건이 실패** 했다 ⟹ 선재 확정 · 제품 무관.
+ * ```
+ * 🟢 **고친 방식** — 운영이 실제로 쓰는 조립을 그대로 쓴다:
+ * ```
+ * ① identityDnaFromFields({ title, brand, sourceUrl, description })   ← 실제 DNA 빌더(`as never` 0)
+ * ② originFactsFromIdentityDna(dna)                                   ← 원상품 facts owner
+ * ③ attachProductEvidence({ ...facts, description })                  ← `product-url-facts.ts:428`
+ *                                                                        과 **같은 모양**
+ * ```
+ * 🔴 단언은 **한 글자도 바꾸지 않았다** — 바꾼 것은 fixture 조립뿐이다.
+ *
+ * 🟡 **그리고 이 과정에서 구조적 사실 하나가 드러났다(고치지 않았다)** —
+ *    DNA 에 `description` 칸이 없으므로 **DNA 로만 만든 원상품 facts 는 설명문 유래 증거
+ *    (BRAND · PRODUCT_NAME)를 구조적으로 가질 수 없다.** 그 칸을 채우는 운영 경로는
+ *    `seller-facts.ts`(후보) 와 `product-url-facts.ts`(URL) 둘뿐이다.
+ *    🔴 DNA 계약을 넓히는 것은 v5 PART 4 가 그은 범위 밖이라 **CPO 판정 사안으로 올린다**.
+ */
+const mkOrigin = (title: string, description: string): ProductFacts => {
+  const dna = identityDnaFromFields({
     title,
-    description: { value: description, source: "ORIGINAL" },
-  } as never);
+    brand: "Bobo Choses",
+    sourceUrl: "https://bobochoses.com/products/b226ac009",
+    description,
+  });
+  return attachProductEvidence({ ...originFactsFromIdentityDna(dna), description });
+};
 
 /* ════════════════════════════════════════════════════════════════════════════
  * §1 🔴🔴 한글 ↔ 라틴 거짓 CONFLICT 해소 (CPO 추가 결정 3)

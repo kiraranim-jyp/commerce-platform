@@ -170,10 +170,20 @@ describe("⑤ 🔴 조사 전에는 판정하지 않는다", () => {
  * 다음 사람이 「조사 끝났으니 EDITABLE」로 읽지 않게.
  */
 describe("⑥ 🔴 STEP 6-6 조사 결과가 남아 있다 — 그리고 판정은 그대로다", () => {
+  /**
+   * 🔴🔴 **줄끝을 정규화해서 읽는다**(v5 PART 1 · 2026-12-12).
+   *
+   * 이 저장소는 `core.autocrlf=true` 라 `docs/*.md` 가 작업트리에서 **CRLF** 로 체크아웃된다
+   * (실측: 이 문서 163줄 전부 CRLF · LF-only 0). 그런데 아래 단언 둘은 `"전체\n> JSON …"`
+   * 처럼 **`\n` 을 박아** 두었다 ⟹ `toContain` 이 영원히 실패한다.
+   * 🟢 **단언의 «뜻» 은 옳다**(문서가 그 결론을 적어 두었다) — 틀린 것은 줄끝 가정뿐이라
+   *    읽는 자리에서 한 번 정규화한다. 🔴 문서를 고치지 않았고 단언의 글자도 바꾸지 않았다.
+   * 🔴 `origin/main` 격리 트리에서도 **같은 2건이 실패** 했다(선재 확정 · 제품 무관).
+   */
   const SURVEY = readFileSync(
     join(__dirname, "../../../../../../../docs/p0-channel-03-step6-coupang-update-survey.md"),
     "utf8",
-  );
+  ).replace(/\r\n/g, "\n");
   const CAPABILITY = readFileSync(join(__dirname, "../../../pipeline/commerce/channel-lifecycle.ts"), "utf8");
 
   it("등록 ID 축이 «불변인 것» 으로 확정돼 기록됐다", () => {
