@@ -1334,3 +1334,45 @@ S2-1 구현은 별도 실행 계획을 작성하고 CPO 가 설계를 검토한 
 🔵 다음 CTO 보고에서는 특히 **Preview 에 운영 DB 를 연결하지 않고도 실제 로그인·상품·가격 집계
 흐름을 검증할 수 있는지**, 그리고 **영속 근거축 두 필드가 D1 정책을 완전하게 보존하는지** 를
 중점 검토한다.
+
+---
+
+# 📋 CPO 작업지시서 v8 — Preview External API Isolation + PG 17.6 Migration Verification
+
+## CTO WORK ORDER v8 (CPO · 2026-12-12 수령)
+
+> 🔴 **원문 보존** — CTO 가 요약하지 않는다. 아래는 v8 지시서의 결정·범위·금지를 그대로 옮긴 것이다.
+
+## CPO 결정
+
+```
+① Preview 외부 API 격리          — DB 만 분리해서는 부족하다. 실제 커머스 자격증명이
+                                   Preview 에 있으므로 **기본 거부** 로 막는다
+② PGlite 19.0 만으로는 승인 불가   — **PostgreSQL 17.6 격리 DB** 에서 다시 검증한다
+③ 근거축에 «출처» 를 더한다        — `verified = true` 단독을 「판매자 확인」으로 적지 않는다
+④ 043 파라미터화 + 분류기 정정     — 의도된 중단을 SQL 오류로 오분류하지 않는다
+aggregation_basis 입도            — 5값(basis) + 4값(source)로 승인
+```
+
+## 범위
+
+```
+PART 1  Preview 외부 API 격리(1-A 조사 · 1-B 차단 설계 · 1-C 외부 호출 0건 증명)
+PART 2  격리 Preview DB — 사용자 작업 문서화 · 준비 전에는 운영 자격증명으로 대체 금지
+PART 3  043 파라미터화 — 운영 이메일 변경 금지 · SQL 에 비밀값 금지 · 재실행 안전
+PART 4  084 를 PostgreSQL 17.6 격리 DB 에서 15항 검증 — 운영 DB 접근·적용 금지
+PART 5  자격 해석기 정정 — 근거 우선 · `verified` 단독 ≠ 판매자 확인 · 네 출처
+PART 6  영속 근거축 배선 — transient 와 영속 자격 판단 동일 · 기존 null **backfill 금지**
+PART 7  필수 테스트 15 + 변이(자격 완화 · 판매자 출처 위조 · 외부 호출 우회)
+PART 8  PR — #9 보류 유지 · #10 의존 유지 · **084 구현은 독립 PR** · 운영 migration 범위 밖
+PART 9  `V8_FINAL_REPORT.md` 19항 — **미완료 항목을 완료로 보고하지 않는다**
+```
+
+## 절대 금지(원문)
+
+```
+Production DB migration / Production schema 변경 / Production secret 의 Preview 복사 /
+운영 데이터 backfill / 실제 커머스 상품 등록 및 주문 /
+Preview 에서 실제 Coupang/SmartStore/Naver API 호출 /
+사용자 MAIN 및 wtr7 변경 / 사용자 stash 변경 / 보호 artifact 변경
+```

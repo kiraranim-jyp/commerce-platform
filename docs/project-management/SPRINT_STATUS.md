@@ -17,9 +17,37 @@
 | **v5 (2026-12-12)** | **45.2%** | **53.2%** → 🔵 PR #9 + S2-1 PR 대기 | **22.7%** |
 | **v6 (2026-12-12)** | **45.2%** | **53.2%** → 🔴 Merge 0 · 배포 0 | **22.7%** |
 | **v7 (2026-12-12)** | **45.2%** | **53.2%** → 🔴 Merge 0 · 배포 0 | **22.7%** |
+| **v8 (2026-12-12)** | **45.2%** | **53.2%** → 🔴 Merge 0 · 배포 0 | **22.7%** |
 
 🔴 45.2% 는 **제품 완성도가 아니다** — 코드·테스트·main 반영·운영 검증의 **동일 가중
 게이트 충족률** 이다. `origin/main` 과 로컬 차이가 크므로 **Production 공정률로 읽지 않는다**.
+
+---
+
+## v8 — Preview 외부 API 격리 · PG 17.6 Migration 검증 · 근거축 출처 (2026-12-12) — 🟢 **구현 완료 / PR 단계**
+
+**상태** 🟢 PART 1·3·4·5·6·7 완료 · 🟡 PART 2 사용자 작업 선행 · PR #9 **보류 유지**
+**전문** `docs/project-management/reports/V8_FINAL_REPORT.md`
+
+```
+🟢 PART 1  Preview 에서 실제 커머스/Apify/Gemini 호출 **기본 거부**
+           정책 **1파일**(`packages/shared/src/external-call-policy.ts`) · owner **7곳** ·
+           🔴 던진다(undefined 는 「직접 연결」이라 우회가 된다) · 🔴 키를 읽지 않는다
+           계약 19 · 변이 M7(차단 제거) **2 FAIL**
+🟡 PART 2  격리 Preview DB — 사용자 5단계 + CTO 5단계 **문서화**
+           🔴 구축 미완료 ⟹ **Preview Runtime 미검증** · 운영 자격증명 대체 **0**
+🟢 PART 3  043 파라미터화 — `ttaejyo.owner_email`(없으면 **운영 기본값**) ·
+           의도된 중단에 **고유 SQLSTATE**(TJ001·TJ002) ⟹ v7 분류기 오분류 결함 닫힘
+🟢 PART 4  084 를 **진짜 PostgreSQL 17.6** 격리 인스턴스에서 **21/21**
+           🟢 bootstrap **83/83 · 실패 0**(v7 PGlite 는 70/83) · Production 적용 **0**
+🟢 PART 5  자격 해석기 — **근거 우선** · `verified` 단독은 **JUDGEMENT_AUTO_CONFIRM**
+           (사람 아님) · 네 출처 · 🟢 **자격 결과 불변**(기존 31/31 통과)
+🟢 PART 6  영속 근거축 배선 — 저장·읽기·**미적용 환경 폴백** ·
+           🔵 transient 와 영속이 **같은 산출**(한 번 계산) · 기존 null **backfill 0**
+🟢 PART 7  신규 계약 **35** · 변이 **8종 전부 FAIL → 복구**
+🔴 금지 전수 준수 — 운영 migration 0 · schema 0 · secret 복사 0 · backfill 0 ·
+   실등록 0 · Preview 외부 호출 0 · MAIN/wtr7/stash 0 · 보호 artifact 변경 0
+```
 
 ---
 
