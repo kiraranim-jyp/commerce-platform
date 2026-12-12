@@ -1158,3 +1158,179 @@ Merge나 Build 성공만으로 운영 검증률을 올리지 않는다. 실제 P
 🔵 **CPO 최종 방향** — 「이제부터는 검색 후보를 더 많이 모으는 것보다, 동일상품 판정의
 근거가 국내 가격 집계까지 정확히 전달되는 구조를 완성하는 것이 우선입니다. 이 구조가
 완성되어야 TTAEJYO의 가격 비교 결과를 셀러가 신뢰할 수 있습니다.」
+
+---
+
+# 📋 CPO 작업지시서 v7 — Isolated Preview Runtime + S2-1 Persistent Provenance Design
+
+> 수신 2026-12-12 · 🔴 **v1~v6 을 삭제하거나 덮어쓰지 않는다**(누적 규칙).
+> 아래는 CPO 가 보낸 원문이다 — 요약·축약하지 않는다.
+
+## CPO 검토 — v6 최종 보고
+
+**판정: v6 조사·측정·계약 작업은 완료 승인합니다. PR #9 Merge와 S2-1 migration은 보류합니다.**
+
+이번 보고에서 전략적으로 중요한 두 가지 사실이 확인됐습니다.
+
+- PR #9의 Preview Runtime은 단순히 인증이 막힌 문제가 아닙니다. Preview 환경에 Supabase 및 ADMIN 환경변수도 없어, 인증을 통과하더라도 실제 애플리케이션 검증 환경으로 사용할 수 없습니다.
+- `DomesticProductLink`는 D1 가격 집계 자격을 완전히 보존하지 못합니다. 기존 90개 링크 조사와 provenance 복원 가능성 2/12는 데이터 모델을 개선해야 할 근거입니다.
+
+CTO가 임의로 Production 자격증명을 Preview에 넣지 않고, migration을 실행하지 않은 판단은 적절합니다.
+
+### 1. PR #9 — 현재 Merge 보류 유지
+
+| 항목 | CPO 판정 |
+| --- | --- |
+| CI | 통과 |
+| Preview Build | 통과 |
+| Preview Runtime | 미검증 |
+| Production 기준선 | 확인 |
+| Merge | 보류 |
+| Production 배포 | 미실행 |
+
+특히 Preview에 Production 전용 환경변수만 존재한다는 점이 중요합니다.
+
+**Production DB 자격증명을 Preview에 복제하는 방식은 채택하지 않습니다.** 공유 가능한 Preview 환경이 운영 DB를 가리키게 되는 구조는 테스트 편의를 위해 감수할 위험이 아닙니다.
+
+사용자 브라우저로 `/`와 `/today`를 확인하는 것은 보조 검증으로는 가능하지만, API 및 DB 연결까지 검증한 것으로 인정하지 않습니다.
+
+### 2. MAIN 미커밋 작업 — 커밋하지 않음
+
+`sprint3-gate` 3건은 저장소 기준선에서 재현되지 않고 MAIN 미커밋 트리에서만 기대값이 성립합니다.
+
+이 문제를 해결하기 위해 사용자 미커밋 작업을 무단 커밋하거나 테스트 기대값을 바꾸지 않습니다.
+
+기존 3건은 보류 상태로 유지하고, 해당 테스트가 실제 제품 정책의 계약인지, 사용자 로컬 개발 산출물의 계약인지 분리해서 기록합니다.
+
+### 3. S2-1 — 영속 근거축 조사 완료, migration 설계 진행 승인
+
+안 ①을 **다음 설계 작업의 권고안으로 채택**합니다. 영속 링크에 집계 자격 근거와 출처를 저장하는 방식입니다.
+
+단, 아직 migration 실행 권한까지 승인한 것은 아닙니다. 먼저 데이터 모델과 호환성 설계를 완성해야 합니다.
+
+### 4. Preview 검증 환경에 대한 결정
+
+Production을 검증 환경으로 대체하는 안은 채택하지 않습니다. 다음과 같은 별도 Preview 검증 환경을 목표로 합니다.
+
+- 별도 Supabase 프로젝트 또는 격리된 비운영 DB
+- Preview 전용 Supabase URL 및 키
+- Preview 전용 ADMIN 계정 및 세션 secret
+- 실제 운영 데이터 복제 금지 또는 비식별 테스트 데이터 사용
+- Preview Runtime에서 로그인, 상품 조회, 가격 집계 API 검증
+
+이렇게 해야 Production 배포 전에 애플리케이션 경로를 검증할 수 있습니다.
+
+### 5. 다음 작업지시서 — v7
+
+이번에는 두 가지를 병렬로 진행합니다.
+
+1. Preview 전용 검증 환경 구축 가능성 조사 및 PR #9 배포 게이트 해소
+2. S2-1 영속 근거축 schema 설계 및 migration 사전 검증
+
+**migration 실행과 운영 DB 변경은 아직 금지합니다.**
+
+## CTO WORK ORDER v7 — Isolated Preview Runtime + S2-1 Persistent Provenance Design
+
+### 0. 기준선 및 작업 원칙
+
+대상 — PR #9: `0d6d4c9f` · PR #10: `967d0785` · v6 문서·계약·측정 commit: `2b93a598` · v6 수치 정정: `967d0785`.
+
+먼저 실제 PR HEAD, branch, worktree, CI 상태를 재확인한다. 원장에 v7을 누적하고 재독한다.
+
+필수 안전 규칙 — 사용자 MAIN 및 wtr7 변경 금지 · 사용자 stash 변경 금지 · `git stash` 사용 금지 ·
+보호 artifact 29개 작업 전후 SHA-256 비교 · 운영 DB 쓰기 금지 · schema 변경 및 migration 실행 금지 ·
+Production 환경변수의 Preview 복사 금지 · 테스트 삭제·skip·기대값 변경 금지 · 기존 구현과 중복되는 코드 작성 금지.
+
+### PART 1 — Preview 전용 검증 환경 설계
+
+**1-A. 현재 Vercel 환경 조사** — Vercel 프로젝트 및 Preview/Production 환경 설정 재확인 · 환경변수는
+이름과 적용 환경만 확인 · 비밀값을 읽거나 출력하지 않는다 · Preview 에서 Production 전용 변수가 필요한
+경로를 목록화 · Preview 배포 보호 설정 및 기존 인증 방식 기록.
+
+**1-B. 격리 환경 구축 가능성** — ① 별도 Supabase 프로젝트 ② Preview 전용 DB 및 인증 ③ Preview 전용
+ADMIN 계정 ④ Preview 전용 session secret ⑤ 테스트 상품 및 가격 데이터 ⑥ Preview 전용 외부 API 제한
+또는 mock ⑦ 테스트 종료 후 데이터 정리 방식. 운영 데이터나 Production secret 을 복사하지 않는다.
+별도 Supabase 프로젝트가 이미 존재한다면 그 설정을 확인한다. 없다면 생성 및 연결에 필요한 권한과
+작업을 구체적으로 보고한다.
+
+**1-C. Runtime 검증 시나리오** — `/` · `/login` · `/today` · 로그인 이후 보호 페이지 접근 · 상품 조회 ·
+국내 가격 집계 API · 인증되지 않은 API 요청 · 존재하지 않는 API 요청. 각 시나리오에서 정상 응답과
+인증 오류를 구분한다.
+
+**1-D. PR #9 Merge 게이트** — Preview Runtime 검증 환경이 마련되고 실제 검증을 통과하면 PR #9 최신
+HEAD 확인 · 필수 CI 확인 · 잔여 sprint3-gate 3건의 문서화 상태 확인 · Merge commit 또는 rebase 방식
+선택 · Merge · Production 배포 · Production Runtime 검증 · 롤백 경로 확인. 검증 환경이 마련되지
+않으면 Merge 를 보류한다. **Production 을 사전 테스트 환경으로 사용하지 않는다.**
+
+### PART 2 — S2-1 영속 근거축 schema 설계 (CPO 권고안: 안 ①)
+
+**2-A. 실제 owner 확인** — schema 정의 · 생성 owner · upsert owner · 수정 owner · 조회 owner ·
+가격 집계 owner · 기존 `crossSellerAxes` 생성 및 전달 경로 · seller confirmation 저장 경로.
+기존 코드의 실제 구조를 기준으로 설계한다.
+
+**2-B. 저장해야 할 정보** — ① 집계 자격 근거(브랜드+품번 · 브랜드+상품명 · 브랜드+품번+상품명 ·
+셀러 확정 · 미확인/불명) ② 근거 출처(판정기에서 전달된 실제 evidence · 셀러 확정 기록 · 기존
+데이터에서 복원 불가능한 상태 · 기타 명확하게 구분 가능한 출처). 정확한 enum 과 컬럼명은 기존
+프로젝트 naming convention 을 확인한 후 제안한다. **AI 추정이나 문자열 추론으로 과거 근거를
+만들어서는 안 된다.**
+
+**2-C. 기존 데이터 호환성** — 기존 링크는 null 또는 명시적 unknown 으로 보존 · 기존 데이터 소급 변경
+금지 · provenance 복원 불가능한 기존 데이터는 unknown · 기존 가격 집계 폴백은 별도로 명시 · 새
+데이터부터 정확한 근거 저장 · unknown 데이터의 D1 포함 여부를 보수적으로 처리 · 판정 결과와 집계
+자격 분리 유지.
+
+**2-D. migration 사전 설계** — 최소 migration SQL · nullable/default 정책 · index 필요 여부 ·
+rollback SQL · 데이터 호환성 · 예상 lock 및 table impact · 신규 쓰기 경로 변경 범위 · 읽기 경로
+변경 범위 · migration 후 검증 쿼리. **실행은 하지 않는다.**
+
+### PART 3 — S2-1 계약 및 테스트 설계
+
+| 근거 | 동일상품 | 가격 집계 |
+| --- | --- | --- |
+| 브랜드+품번 | 100% | 포함 |
+| 브랜드+상품명 | 100% | 셀러 확인 전 제외 |
+| 브랜드+품번+상품명 | 100% | 포함 |
+| 셀러 확정 | 100% | 포함 |
+| 근거 불명 | 기존 판정 보존 | 보수적 제외 |
+
+필수 테스트 — 각 D1 근거 조합 · 근거 출처 누락 · unknown 기존 링크 · 기존 링크 null 폴백 · 신규 링크
+저장 · 영속화 후 재조회 · 중복 링크 · 일시 후보와 영속 링크의 자격 일치 · seller confirmation 이후
+집계 자격 변경 · 동일상품 판정과 가격 자격의 독립성 · 유효 관측 0건 · 1건 · 2건 이상.
+변이 테스트를 통해 자격 완화 및 근거 위조가 차단되는지 확인한다.
+
+### PART 4 — 구현 범위 결정
+
+이번 v7 에서는 다음까지만 수행한다 — Preview 환경 조사 및 격리 설계 · S2-1 schema 설계 ·
+migration SQL 초안 작성 · 계약 테스트 설계 · 구현 영향 범위 및 작업량 산정 · PR #9 Merge 게이트 재평가.
+
+아직 금지 — 운영 DB migration · Production schema 변경 · 기존 데이터 backfill · 운영 데이터 수정 ·
+Production secret 복제 · Preview 에 Production DB 연결.
+
+S2-1 구현은 별도 실행 계획을 작성하고 CPO 가 설계를 검토한 후 진행한다.
+
+### PART 5 — 보고서 `docs/project-management/reports/V7_FINAL_REPORT.md`
+
+① 저장소 및 PR 기준선 ② Preview 환경 조사 ③ 격리 DB 구축 가능성 ④ Preview Runtime 검증 가능 여부
+⑤ PR #9 Merge 게이트 판정 ⑥ Merge/배포 여부 ⑦ DomesticProductLink 실제 schema ⑧ 집계 근거축 설계
+⑨ 근거 출처 설계 ⑩ 기존 데이터 호환성 ⑪ migration 초안 및 rollback ⑫ 테스트 계획
+⑬ 사용자 worktree 및 보호 artifact 검증 ⑭ DB·migration·외부 호출·secret 변경 여부 ⑮ 세 공정률.
+
+### PART 6 — 공정률 기준선
+
+전략 단계 45.2% · Production 반영 53.2% · 운영 검증 22.7%. 실제 완료 증거가 있을 때만 갱신한다.
+특히 Preview Build, Production 배포, Production Runtime 검증을 **서로 다른 완료 조건**으로 기록한다.
+
+**현재 CPO 상태판**
+
+| 항목 | 상태 |
+| --- | --- |
+| v6 조사·측정 | 완료 |
+| PR #9 | Merge 보류 |
+| PR #10 | PR #9 종속 유지 |
+| S2-1 일시/영속 집계 게이트 | 조건부 구현 완료 |
+| 영속 근거축 | 설계 착수 |
+| Migration | 실행 보류 |
+
+🔵 다음 CTO 보고에서는 특히 **Preview 에 운영 DB 를 연결하지 않고도 실제 로그인·상품·가격 집계
+흐름을 검증할 수 있는지**, 그리고 **영속 근거축 두 필드가 D1 정책을 완전하게 보존하는지** 를
+중점 검토한다.

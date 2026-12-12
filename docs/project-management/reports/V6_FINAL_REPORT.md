@@ -248,6 +248,19 @@ typecheck        **0 errors**
 ## ⑤-b 가격 집계 대상 및 제외 관측 수 — 🔴 **두 축의 분모를 섞지 않는다**
 
 ### 영속 링크 축 (운영 DB 실측 · 전수)
+🔴🔴 **[v7 정정] 아래 표의 `S2-1 basis` 칸 세 줄이 틀렸다.**
+운영 6 모양을 자격 owner 에 **직접 넣어 실행** 해 보니(v7 · 일회성 확인 · 코드 변경 0):
+
+```
+STRONG_IDENTIFIER / verified=true →  **SELLER_CONFIRMED**   (아래 표는 `CODE_CONFIRMED` 라 적었다)
+EXACT_IDENTIFIER  / verified=true →  **SELLER_CONFIRMED**
+null              / verified=true →  SELLER_CONFIRMED       (이 줄은 맞다)
+```
+원인 — `resolveDomesticAggregationBasis` 가 `verified === true` 를 **matchTruth 보다 먼저** 본다.
+🟢 **자격 결과와 아래 숫자(213 → 유효 194 · 제외 19)는 바뀌지 않는다** — 두 값 다 통과한다.
+🔴 그러나 `verified = true` 는 **엔진이 켠다**(`auto_confirm`) ⟹ 「셀러 확정」이라는 이름이
+사실과 다르다. 전문과 권고는 `V7_FINAL_REPORT.md` ⑨ 와 설계 문서 2-A-b 에 있다.
+
 
 🔴 **링크 수와 「KRW 관측을 가진 링크 수」는 다른 칸이다** — 섞지 않는다
 (전수는 `V6-Q1` · 관측 조인은 `V6-Q3` 이고 **관측이 하나도 없는 링크가 있다**).

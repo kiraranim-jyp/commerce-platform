@@ -16,9 +16,45 @@
 | **v4 통합 (2026-12-12)** | **45.2%** | **53.2%** → 🔵 PR 대기 | **22.7%** |
 | **v5 (2026-12-12)** | **45.2%** | **53.2%** → 🔵 PR #9 + S2-1 PR 대기 | **22.7%** |
 | **v6 (2026-12-12)** | **45.2%** | **53.2%** → 🔴 Merge 0 · 배포 0 | **22.7%** |
+| **v7 (2026-12-12)** | **45.2%** | **53.2%** → 🔴 Merge 0 · 배포 0 | **22.7%** |
 
 🔴 45.2% 는 **제품 완성도가 아니다** — 코드·테스트·main 반영·운영 검증의 **동일 가중
 게이트 충족률** 이다. `origin/main` 과 로컬 차이가 크므로 **Production 공정률로 읽지 않는다**.
+
+---
+
+## v7 — 격리 Preview Runtime 설계 · S2-1 영속 근거축 schema 설계 (2026-12-12) — 🟡 **설계 완료 / 실행 보류**
+
+**산출물** `reports/V7_FINAL_REPORT.md`(15항) · `reports/V7-PART2-PERSISTENT-PROVENANCE-DESIGN.md` ·
+`reports/V7-MIGRATION-084-DRAFT.sql` · `reports/V7-MIGRATION-084-ROLLBACK.sql` ·
+검증기 `scripts/v7-migration-084-prevalidate.mjs` · 원장 v7 누적(+176줄 · **삭제 0**)
+
+```
+🔴🔴 PART 1 — **격리 Preview 환경은 CTO 단독으로 만들 수 없다**(넷 다 권한 밖)
+   ① 별도 Supabase 프로젝트 **없다**(운영 하나) · Vercel 프로젝트도 `ttaejyo` 하나 — staging 없음
+   ② 🟡 `supabase/config.toml` scaffold 는 있다 — 🔴 **Docker 미설치** · `supabase/migrations/` 비어 있다
+      (schema 는 `migrations_manual` **83개**·다음 번호 **084**·멱등 가드 **65/83** 를 사람이 손으로 적용)
+   ③ 🔴 **Preview 에 외부 채널 키가 이미 있다**(COUPANG·SMARTSTORE·NAVER·APIFY·GEMINI) ⟹
+      격리 환경에 mock/차단을 설계하지 않으면 **검증이 실제 채널을 건드린다**
+   ④ 🔴 접근(302 · Vercel Authentication)은 **DB 와 독립** 이다 — 격리 DB 를 붙여도 302 는 남는다
+🔴🔴 PART 1-C — **「없는 API」와 「인증 없는 API」가 운영에서 «구분되지 않는다»**(실측)
+   `/api/zzz-not-a-route-9x8y7z` → **401** · 본문이 실제 라우트와 **완전히 같다** ·
+   `/zzz-not-a-page-9x8y7z` → **307 → 로그인**(보호 페이지와 같다)
+   ⟹ 그 두 시나리오는 **로그인 되는 환경에서만** 측정된다 = 격리 Preview 가 필요한 구체적 이유
+🟢 PART 2 — 두 축 설계 완료 · 🔴 **새 어휘 0**(운영 owner 다섯 값 그대로) ·
+   `aggregation_basis`(5값+null) + `aggregation_basis_source`(4값+null)
+🟢 PART 2-D — **084 초안을 격리 Postgres(PGlite)에서 15/15 통과** 시켰다 ·
+   backfill 0 · 멱등 · 어휘 밖 값 거부 · 되돌리기가 90행 보존 · 🔴 **적용 0**
+   🔴 운영 **PG 17.6** ↔ PGlite **19.0** 버전 차이는 증명되지 않았다
+🔴🔴 **v6 보고의 오류를 정정했다** — 식별자 행의 basis 는 `CODE_CONFIRMED` 가 아니라
+   **`SELLER_CONFIRMED`** 다(`verified` 를 먼저 본다). 🟢 자격 결과·숫자는 불변 ·
+   🔴 그런데 `verified=true` 는 **엔진** 이 켠다(`auto_confirm` · 식별자 행 54/54) ⟹
+   「셀러 확정」이라는 이름이 사실과 다르고 **그래서 출처 축이 필요하다**
+🟢 PART 3 — 필수 13 중 **3은 이미 있다**(재구현 금지) · 신규 **10** · 변이 **8** 설계
+🔴 운영 코드 변경 **0** · migration 적용 **0** · DB 쓰기 **0**(운영 질의는 `select version()` 1건) ·
+   secret 복제 **0** · Merge **0** · 배포 **0**
+🟢 보호 artifact **29/29** · 사용자 MAIN **204** · wtr7 **219**(전후 동일) · `git stash` 사용 **0**
+```
 
 ---
 
