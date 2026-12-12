@@ -196,10 +196,24 @@ export interface BrandCodeEvidenceFields {
  * 원본 품번이 후보의 **title · url · sku** 중 한 곳에라도 토큰으로 있으면 그 품번을,
  * 아니면 `null` 을 돌려준다. 🔴 `confirmBrandCodeInTitle` 과 **같은 값 공간** 이다.
  */
-export function confirmBrandCodeInEvidence(
+/**
+ * 🔵🔵 **D-SAME-02 ④ 실제 확인 출처**(CPO v4 PART 5 · 2026-12-12)
+ *
+ * 🔴 이 함수는 **어떤 칸에서 확인했는지를 이미 알고도 버렸다** —
+ *    반환이 `string | null` 이라 「제목에서 봤다」와 「URL 에서 봤다」가
+ *    호출부에서 **같은 모양** 이 됐다. CPO 요구 4번(「실제 확인 출처」)이 그것이다.
+ *
+ * 🟢 **새 룰을 만들지 않았다** — 기존 본문을 그대로 두고 반환에 `source` 를 더했다.
+ *    🔴 그리고 기존 이름은 **이 함수에 위임하는 껍데기** 로 남긴다 —
+ *    그래야 한 함수가 **두 벌로** 갈라지지 않고(이 저장소가 반복해 고쳐 온 실수),
+ *    호출부 **넷** 이 한 줄도 바꿀 필요가 없다(판정 변경 **0**).
+ */
+export type BrandCodeEvidenceSource = "TITLE" | "URL" | "SKU";
+
+export function confirmBrandCodeInEvidenceWithSource(
   foreignCode: string | null,
   fields: BrandCodeEvidenceFields,
-): string | null {
+): { code: string; source: BrandCodeEvidenceSource } | null {
   const code = foreignCode?.trim();
   if (!code) return null;
   /**
@@ -239,14 +253,34 @@ export function confirmBrandCodeInEvidence(
   /* 🔴🔴 WU-007A — URL 은 **검색 문맥 파라미터를 걷어낸 뒤** 읽는다.
      그러지 않으면 우리가 보낸 질의(`?_psq=<품번>`)가 상대의 증거로 재활용된다
      (실측 FP 27/27). 🟢 실제 상품 path/handle 의 품번은 그대로 남는다. */
+  /* 🔴🔴 WU-007A — URL 은 **검색 문맥 파라및터를 걷어낸 뒤** 읽는다.
+     그러지 않으면 우리가 보넬 질의(`?_psq=<품번>`)가 상대의 증거로 재활용된다
+     (실제 FP 27/27). 🟢 실제 상품 path/handle 의 품번은 그대로 남는다. */
   const urlHaystack = fields.url ? stripSearchContextFromUrl(fields.url) : null;
-  for (const haystack of [fields.title, urlHaystack, fields.sku]) {
-    if (!haystack) continue;
-    /* 🔴 돌려주는 것은 **원본 품번 문자열 그대로** 다 — 후보 쪽 문자열을 돌려주면
+  /* 🔵 배열 순서는 **이전과 동일** 하다(title → url → sku) — 우선순위를 바꾸지 않았다. */
+  const haystacks: { source: BrandCodeEvidenceSource; text: string | null | undefined }[] = [
+    { source: "TITLE", text: fields.title },
+    { source: "URL", text: urlHaystack },
+    { source: "SKU", text: fields.sku },
+  ];
+  for (const { source, text } of haystacks) {
+    if (!text) continue;
+    /* 🔴 돌려주는 것은 **원본 품번 문자열 그대로** 다 — 후보 족 문자열을 돌려주면
        compareModelCode 의 값 공간(`exact|unavailable`)이 깨진다. */
-    if (re.test(haystack.toUpperCase())) return code;
+    if (re.test(text.toUpperCase())) return { code, source };
   }
   return null;
+}
+
+/**
+ * 🟢 **기존 이름은 그대로 살아 있다** — 웄 함수에 위임하고 코드만 돌려준다.
+ * 🔴 값도 조건도 바뀌지 않는다(기존 호출부 넷은 변경 없이 그대로 돌린다).
+ */
+export function confirmBrandCodeInEvidence(
+  foreignCode: string | null,
+  fields: BrandCodeEvidenceFields,
+): string | null {
+  return confirmBrandCodeInEvidenceWithSource(foreignCode, fields)?.code ?? null;
 }
 
 /** 도메인별 국내 상품 식별자 추출기 레지스트리. 새 판매처를 여기 한 줄만

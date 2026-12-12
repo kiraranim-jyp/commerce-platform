@@ -1,4 +1,4 @@
-import type { CrossSellerBlocker, CrossSellerConflict } from "./cross-seller";
+import type { CrossSellerAxis, CrossSellerBlocker, CrossSellerConflict } from "./cross-seller";
 import type { MarketEvidence } from "./market-evidence";
 import type { ProductFacts } from "@commerce/shared";
 
@@ -120,6 +120,20 @@ export interface ComparisonCandidate {
    * 🔴 없으면(undefined) 예전과 똑같이 동작한다.
    */
   crossSellerConflicts?: { conflict: CrossSellerConflict }[];
+  /**
+   * 🔵🔵 **D-SAME-02 ②③ 품번·상품명 확인 여부도 «값» 으로**(CPO v4 PART 5 · 2026-12-12)
+   *
+   * 바로 위 `crossSellerBlockers`·`crossSellerConflicts` 와 **같은 이유, 같은 모양** 이다.
+   * 보류(blocker)와 충돌(conflict)은 이미 값으로 올렸는데 **근거축은 `crossSellerReasons`
+   * 문자열에만** 있었다 ⇒ 「품번이 확인됐는가」와 「상품명이 겹쳤는가」를
+   * 판정기가 **문자열을 다시 파싱해야** 알 수 있었다(이 저장소가 반복해 고쳐 온 실수).
+   *
+   * 🔴 **새로 계산하지 않는다.** `compareCrossSellerProducts` 가 이미 낸 `axes` 를
+   *    그대로 실어 나를 뿐이다. 판정·threshold·가격 자격은 한 글자도 바뀌지 않는다.
+   * 🔴 `detail` 문자열은 **싣지 않는다** — 그것을 실으면 다시 «문장을 파싱하는 길» 이 열린다.
+   * 🔴 없으면(undefined) 예전과 똑같이 동작한다.
+   */
+  crossSellerAxes?: { axis: CrossSellerAxis; points: number }[];
   /**
    * P0-A.29-E ㉮ — **이 가격이 어느 옵션의 가격인가.**
    *
