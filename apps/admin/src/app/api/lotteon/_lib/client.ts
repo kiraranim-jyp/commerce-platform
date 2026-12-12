@@ -1,6 +1,7 @@
 import { fetch as lotteOnFetch, type ProxyAgent } from "undici";
 import { createOutboundProxyDispatcherAsync, describeErrorCauseChain } from "@/lib/outbound-proxy";
 import { assertLotteOnEndpointAllowed } from "./forbidden-endpoints";
+import { assertExternalCallAllowed } from "@commerce/shared";
 
 /**
  * LOTTEON COMMERCE SPRINT 2 Phase 1 — 롯데ON Open API HTTP 클라이언트.
@@ -45,6 +46,14 @@ const LOTTEON_REQUEST_TIMEOUT_MS = 20_000;
  * 🔴 롯데ON 은 이 경로에서 CONNECT 가 유독 느렸다(아래 측정 주석). provider 를
  *    고를 수 있다는 것이 가장 실질적으로 쓰이는 채널이기도 하다. */
 async function lotteOnProxyDispatcher(): Promise<ProxyAgent | undefined> {
+  /**
+   * 🔵 V8 PART 1 — **Preview 에서 실제 커머스 API 를 부르지 않는다**(CPO 결정 ①).
+   * 🟢 이 파일의 모든 외부 호출이 이 dispatcher 를 지나므로 **여기 한 줄** 이면 끝난다 —
+   *    각 호출부에 guard 를 복제하지 않는다(CPO: 중복 guard 금지).
+   * 🔴 `undefined` 를 돌려주지 않고 **던진다** — undefined 는 이 저장소에서
+   *    「프록시 없음 = 직접 연결」을 뜻하고, 그러면 차단이 아니라 **우회** 가 된다.
+   */
+  assertExternalCallAllowed("COMMERCE_API");
   return createOutboundProxyDispatcherAsync();
 }
 

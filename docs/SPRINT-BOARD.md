@@ -14,6 +14,19 @@
 
 ## 0. 현재 좌표
 
+> 🔵🔵🔵 **[2026-12-12 갱신 · CPO V9 검토 접수] 지금의 좌표는 아래 S1 줄이 아니다.**
+> ```
+> 현재      **CPO 작업지시서 v9 완료**(사용자 독립 범위 승인) ·
+>           진행 원장 = `docs/project-management/SPRINT_STATUS.md` 의 **v9 블록**
+> 다음 한 수 🔵 **사용자 작업 하나** — 격리 Preview 환경 구축(5단계)
+>           절차: `docs/project-management/reports/V8-PART2-ISOLATED-PREVIEW-DB.md`
+> 🔴 그 전에는 **PR #9 Merge · Production 배포 · 084 운영 적용 전부 보류** 다.
+> 🔴 CTO 는 같은 로컬 검증을 반복하지 않는다(CPO 지시).
+> ```
+> 🔴 아래 S1 줄과 그 뒤 본문은 **그 시점의 기록** 이다 — 한 줄도 지우지 않았다.
+> 🔴 `docs/START-HERE.md` 는 **건드리지 않았다** — 그 포인터 정합은
+>    `docs/sprints/SPRINT-00-DECISIONS.md` 의 **D-DOC-01(CPO 결정 대기)** 이다.
+
 ```
 현재 스프린트   **S1 — 동일상품 정책 및 가격 집계 자격 정합성**   상태: CTO COMPLETE / CPO REVIEW
 다음 스프린트   S2 — 후보 비저장 경계 · 동일상품만 저장(D3)      진입: 조건부 가능(S1 §11)

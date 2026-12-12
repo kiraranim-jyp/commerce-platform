@@ -346,12 +346,23 @@ describe("🔴🔴 C7 JOB-005 — Google 이 네 색상을 다 줘도 MI 가 하
 
 describe("C8 키가 없으면 CONFIG_MISSING — 「결과 없음」과 가른다", () => {
   const saved = process.env[GEMINI_API_KEY_ENV];
+  const savedAllow = process.env.ALLOW_EXTERNAL_GEMINI;
   beforeEach(() => {
     delete process.env[GEMINI_API_KEY_ENV];
+    /**
+     * 🔵🔵 V9 PART 1 — **측정 전용 실행 경계를 명시한다**(CPO 결정 ②).
+     * 🔴 이제 Gemini 호출은 **모든 환경에서 기본 거부** 다. 이 describe 는
+     *    `fetch` 를 **스텁** 해 그 경로의 «모양» 을 재는 곳이므로, 실제 호출이
+     *    나가지 않는다 — 그래서 정책을 느슨하게 바꾸는 대신 **이 실행에만**
+     *    opt-in 을 선언한다(CPO: 「무조건 예외를 만들지 말고 명시적 경계를」).
+     */
+    process.env.ALLOW_EXTERNAL_GEMINI = "1";
   });
   afterEach(() => {
     if (saved === undefined) delete process.env[GEMINI_API_KEY_ENV];
     else process.env[GEMINI_API_KEY_ENV] = saved;
+    if (savedAllow === undefined) delete process.env.ALLOW_EXTERNAL_GEMINI;
+    else process.env.ALLOW_EXTERNAL_GEMINI = savedAllow;
     vi.unstubAllGlobals();
   });
 
@@ -436,13 +447,24 @@ describe("C8 키가 없으면 CONFIG_MISSING — 「결과 없음」과 가른�
 describe("🔴 측정 인프라 — 조용히 썩지 않게 잠근다", () => {
   const saved = process.env[GEMINI_API_KEY_ENV];
   const savedModel = process.env.GEMINI_MODEL;
+  const savedAllow = process.env.ALLOW_EXTERNAL_GEMINI;
   beforeEach(() => {
     process.env[GEMINI_API_KEY_ENV] = "synthetic-not-a-real-key";
     delete process.env.GEMINI_MODEL;
+    /**
+     * 🔵🔵 V9 PART 1 — **측정 전용 실행 경계를 명시한다**(CPO 결정 ②).
+     * 🔴 이제 Gemini 호출은 **모든 환경에서 기본 거부** 다. 이 describe 는
+     *    `fetch` 를 **스텁** 해 그 경로의 «모양» 을 재는 곳이므로, 실제 호출이
+     *    나가지 않는다 — 그래서 정책을 느슨하게 바꾸는 대신 **이 실행에만**
+     *    opt-in 을 선언한다(CPO: 「무조건 예외를 만들지 말고 명시적 경계를」).
+     */
+    process.env.ALLOW_EXTERNAL_GEMINI = "1";
   });
   afterEach(() => {
     if (saved === undefined) delete process.env[GEMINI_API_KEY_ENV];
     else process.env[GEMINI_API_KEY_ENV] = saved;
+    if (savedAllow === undefined) delete process.env.ALLOW_EXTERNAL_GEMINI;
+    else process.env.ALLOW_EXTERNAL_GEMINI = savedAllow;
     if (savedModel === undefined) delete process.env.GEMINI_MODEL;
     else process.env.GEMINI_MODEL = savedModel;
     vi.unstubAllGlobals();

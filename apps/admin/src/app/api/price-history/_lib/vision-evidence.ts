@@ -21,6 +21,7 @@
  */
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { VisionObservation } from "./vision-observation";
+import { assertExternalCallAllowed } from "@commerce/shared";
 
 /** 🔴 점수는 프롬프트에 종속이다. 프롬프트를 고치면 이 값을 «반드시» 올려야
  *  과거 점수와 새 점수를 섞어 임계값을 긋는 일이 생기지 않는다. */
@@ -162,6 +163,8 @@ export async function observeVision(
     return fail("IMAGE_FETCH_FAILED", `원상품=${Boolean(a)} 국내=${Boolean(b)}`);
   }
 
+  /** 🔵 V8 PART 1 — Preview 에서 실제 Gemini 호출을 부르지 않는다(CPO 결정 ①). */
+  assertExternalCallAllowed("GEMINI");
   try {
     const res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${VISION_MODEL}:generateContent?key=${apiKey}`,

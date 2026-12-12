@@ -1,5 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { CrossSellerVerdict, MatchTruth } from "@commerce/crawler";
+import type {
+  DomesticAggregationBasis,
+  DomesticAggregationBasisSource,
+} from "@commerce/shared";
 
 /**
  * N-4.07 2차(대표님 지시: "가격보다 동일상품 판별 정확도가 우선이다") —
@@ -118,6 +122,15 @@ export interface DomesticProductLink {
    * 없음, STEP 3.5 결정). */
   matchTruth: MatchTruth | null;
   /**
+   * 🔵🔵 V8 PART 6 — **집계 자격 근거의 영속 칸**(migration 084).
+   * 🔴 `null` 은 **「자격 해석기로 본 적이 없다」** 이고 「자격이 없다」가 아니다 —
+   *    기존 90행은 **backfill 하지 않는다**(CPO 금지). 읽는 쪽이 폴백한다.
+   * 🔴 084 적용 전에는 저장 계층이 이 칸을 **빼고** 저장한다(055/056 과 같은 모양).
+   */
+  aggregationBasis: DomesticAggregationBasis | null;
+  /** 🔵 그 근거가 **어디서 왔는가** — 엔진 자동확정과 사람 확인을 가른다. */
+  aggregationBasisSource: DomesticAggregationBasisSource | null;
+  /**
    * P0-A.8 MATCHING MEASUREMENT ONLY(CEO 승인, 2026-09-18) — compareCrossSellerProducts()가
    * 실제로 낸 판정. 🔴 **어떤 판정에도 입력으로 쓰이지 않는다.** 측정 전용이다.
    *
@@ -170,6 +183,9 @@ interface DomesticProductLinkRow {
   match_confidence: number;
   match_reasons: string[];
   match_truth: MatchTruth | null;
+  /** 🔵 V8 PART 6 — 084 적용 전 환경에서는 **칸이 없다**. 그래서 optional 이다. */
+  aggregation_basis?: DomesticAggregationBasis | null;
+  aggregation_basis_source?: DomesticAggregationBasisSource | null;
   /** 마이그레이션 055. 미실행 환경/레거시 행에서는 undefined 또는 null이다. */
   cross_seller_verdict?: CrossSellerVerdict | null;
   /** 마이그레이션 056. 같은 이유로 전부 optional이다. */
@@ -202,6 +218,8 @@ function toLink(row: DomesticProductLinkRow): DomesticProductLink {
     matchConfidence: Number(row.match_confidence),
     matchReasons: row.match_reasons ?? [],
     matchTruth: row.match_truth ?? null,
+    aggregationBasis: row.aggregation_basis ?? null,
+    aggregationBasisSource: row.aggregation_basis_source ?? null,
     crossSellerVerdict: row.cross_seller_verdict ?? null,
     visionScore: row.vision_score ?? null,
     visionReason: row.vision_reason ?? null,
@@ -246,6 +264,15 @@ export interface UpsertDomesticProductLinkInput {
   matchConfidence: number;
   matchReasons: string[];
   matchTruth: MatchTruth;
+  /**
+   * 🔵🔵 V8 PART 6 — **판정이 이미 낸 집계 자격 근거** 를 그대로 받는다.
+   * 🔴 이 계층은 **계산하지 않는다** — 호출부가 `resolveDomesticAggregationProvenance`
+   *    로 구한 값을 넘긴다(두 번 계산하면 두 값이 갈라진다 · 기존 `crossSellerVerdict`
+   *    칸과 같은 원칙).
+   * 🔴 `undefined` 면 칸 자체를 **넣지 않는다** — 기존 값을 덮지 않는다.
+   */
+  aggregationBasis?: DomesticAggregationBasis;
+  aggregationBasisSource?: DomesticAggregationBasisSource;
   /** P0-A.8 — 측정 전용. 🔴 «실제 근거가 있을 때만» 넘긴다. 호출부가 교차판매처
    *  판정을 돌리지 않았으면 undefined 로 두고, 여기서 UNKNOWN 으로 메우지 않는다. */
   crossSellerVerdict?: CrossSellerVerdict;
@@ -321,6 +348,14 @@ export async function upsertDomesticProductLink(
    * 되고, 이 칸을 만든 이유가 그 자리에서 사라진다.
    */
   if (input.crossSellerVerdict !== undefined) row.cross_seller_verdict = input.crossSellerVerdict;
+  /**
+   * 🔵 V8 PART 6 — 같은 원칙이다. 🔴 호출부가 **실제로 준 값만** 적는다.
+   * 🔴 둘은 **같이** 간다 — basis 만 적고 출처를 비우면 「어디서 온 근거인지」가 사라진다.
+   */
+  if (input.aggregationBasis !== undefined) {
+    row.aggregation_basis = input.aggregationBasis;
+    row.aggregation_basis_source = input.aggregationBasisSource ?? null;
+  }
   /* P0-A.29-B — 같은 원칙. 호출부가 Vision 을 «실제로 돌렸을 때만» 칸을 쓴다.
      안 돌렸으면 기존 값을 덮지 않는다(재검색 때마다 점수가 지워지면 캐시가 무의미해진다). */
   if (input.vision) {
@@ -347,7 +382,7 @@ export async function upsertDomesticProductLink(
     "vision_model", "vision_prompt_version", "vision_media_resolution",
     "vision_score", "vision_reason", "vision_image_refs", "vision_checked_at",
   ] as const;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < 4; attempt++) {
     const { data, error } = await supabase
       .from("domestic_product_links")
       .upsert(row, { onConflict: "snapshot_id,source_id" })
@@ -359,7 +394,18 @@ export async function upsertDomesticProductLink(
       for (const c of VISION_COLUMNS) delete row[c];
       continue;
     }
-    if (attempt <= 1 && isMissingColumnError(error.message) && "cross_seller_verdict" in row) {
+    /**
+     * 🔵🔵 V8 PART 6 — **084 미적용 환경 폴백**(055/056 선례와 같은 모양·같은 이유).
+     * 🔴 근거 칸 하나 때문에 **가격 공급 경로가 끊기면 안 된다** — 링크 저장이 우선이다.
+     * 🟢 그래서 084 를 적용하기 «전» 에 이 코드를 배포해도 안전하다(독립 PR 순서의 근거).
+     */
+    if (attempt <= 1 && isMissingColumnError(error.message) && "aggregation_basis" in row) {
+      console.warn("[domestic-product-link] aggregation_basis 칸이 없어 빼고 재시도:", error.message);
+      delete row.aggregation_basis;
+      delete row.aggregation_basis_source;
+      continue;
+    }
+    if (attempt <= 2 && isMissingColumnError(error.message) && "cross_seller_verdict" in row) {
       console.warn("[domestic-product-link] cross_seller_verdict 칸이 없어 빼고 재시도:", error.message);
       delete row.cross_seller_verdict;
       continue;

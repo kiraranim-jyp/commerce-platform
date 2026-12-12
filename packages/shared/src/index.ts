@@ -26,3 +26,12 @@ export * from "./common-confirmation";
 // MARKET-RESEARCH-ERROR-UX-01 — 외부 사이트 장애를 셀러의 말로 바꾸는 공통 분류.
 export * from "./extraction-failure";
 export * from "./korean-discovery-query";
+/* 🔵 V8 PART 1 — **Preview 에서 실제 외부 API 를 부르지 않는다**(CPO 결정 ①).
+   🔴 여기 있는 이유: 차단 대상 owner 가 `apps/admin`(채널 client) «그리고»
+   `packages/crawler`·`packages/image`(Gemini) 양쪽에 있고, 둘 다 shared 를 본다.
+   정책을 한 파일이 소유하려면 이 자리뿐이다 — 복제하면 둘이 갈라진다. */
+export * from "./external-call-policy";
+/* 🔵 V8 PART 6 — 국내 가격 집계 «자격 근거» 어휘(타입 전용).
+   🔴 판단은 app 의 해석기가 소유한다 — 여기 있는 이유는 저장 계층과 crawler
+   테스트가 같은 어휘를 봐야 하고 crawler 의 rootDir 이 app 파일을 거부해서다. */
+export * from "./domestic-aggregation-basis";
