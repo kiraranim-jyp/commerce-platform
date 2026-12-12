@@ -111,7 +111,7 @@ import {
 import { reviewKey } from "./candidate-review";
 import {
   type DomesticAggregationBasis,
-  resolveDomesticAggregationBasis,
+  resolveDomesticAggregationProvenance,
 } from "./domestic-price-aggregation-basis";
 import type { DomesticPriceSource } from "../../domestic-price-sources/_lib/domestic-price-source";
 import { listDomesticPriceSources, recordDomesticSourceCheckAttempt } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -2387,6 +2387,37 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       matchTruth: finalMatchTruth,
     } = judgement;
 
+    /**
+     * ════════════════════════════════════════════════════════════════════════════
+     * 🔵🔵🔵 V8 PART 6 — **집계 자격 근거를 «한 번» 계산해 두 경로가 같이 쓴다**
+     * ════════════════════════════════════════════════════════════════════════════
+     *
+     * 🔴🔴 CPO 요구: 「**transient 와 영속 링크의 자격 판단이 동일해야 한다**」.
+     *    전에는 transient 쪽에서만 계산했고(아래 `domesticAggregationBasis`), 영속
+     *    링크는 저장하지 않아 `market-intelligence` 가 **읽는 쪽에서 다시 계산** 했다.
+     *    그런데 그 재계산은 `axes` 를 받을 수 없어(영속 칸이 없다) **같은 입력이 아니었다**
+     *    — 「브랜드+품번+상품명」 보류 후보가 두 경로에서 다른 자격을 받는 자리다.
+     * 🟢 그래서 **같은 산출을 둘 다 쓴다** — 아래 transient 와 upsert 가 이 값을 참조한다.
+     * 🔴 식을 두 번 적지 않는다(§4-D 중복 상태 금지).
+     */
+    const ceoConfirmedSameForShop =
+      (input.verifiedSameUrlKeys != null && input.verifiedSameUrlKeys.includes(reviewKey(best.url))) ||
+      (input.ceoSameUrlKeys != null && input.ceoSameUrlKeys.includes(reviewKey(best.url)));
+    const ceoConfirmedDifferentForShop =
+      input.ceoDifferentUrlKeys != null && input.ceoDifferentUrlKeys.includes(reviewKey(best.url));
+    /**
+     * 🔵 S2-1 산출 그대로다 — 🔴 복제 계산 0 · `matchReasons` 문자열 **읽지 않는다**.
+     * 🟢 `best.crossSellerAxes` 는 D-SAME-02 가 배선한 **근거축 그대로** 다 —
+     *    영속 경로가 그 축을 볼 수 있는 **유일한 자리** 가 여기다(저장 후에는 칸이 남는다).
+     */
+    const aggregationProvenance = resolveDomesticAggregationProvenance({
+      matchTruth: finalMatchTruth,
+      verified: finalVerified,
+      ceoConfirmedSame: ceoConfirmedSameForShop,
+      ceoConfirmedDifferent: ceoConfirmedDifferentForShop,
+      axes: best.crossSellerAxes,
+    });
+
     /* 🔴🔴 MI-GEMINI-005 ⑤ — **여기서 멈춘다.** Gemini 후보는 판정까지만 쓰고
      * `domestic_product_links` 에 **남기지 않는다**(§5 「영구 DB 저장 금지」·
      * §19 「외부 URL 장기 보관 금지」). 🔴 그래서 flag ON 이어도 Gemini 후보는
@@ -2473,11 +2504,9 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
        * 🔴 아래 두 칸(`ceoConfirmedSame`·`ceoConfirmedDifferent`)과 집계 자격이
        *    **같은 값** 을 봐야 한다. 식을 두 번 적으면 한쪽만 바뀌는 날이 온다.
        */
-      const bestCeoConfirmedSame =
-        (input.verifiedSameUrlKeys != null && input.verifiedSameUrlKeys.includes(reviewKey(best.url))) ||
-        (input.ceoSameUrlKeys != null && input.ceoSameUrlKeys.includes(reviewKey(best.url)));
-      const bestCeoConfirmedDifferent =
-        input.ceoDifferentUrlKeys != null && input.ceoDifferentUrlKeys.includes(reviewKey(best.url));
+      /** 🔵 V8 PART 6 — 식을 **밖에서 한 번** 계산한다(영속 경로가 같은 값을 쓴다). */
+      const bestCeoConfirmedSame = ceoConfirmedSameForShop;
+      const bestCeoConfirmedDifferent = ceoConfirmedDifferentForShop;
       transientEvidenceSink.push({
         source: evidenceSource,
         domain: result.domain,
@@ -2535,13 +2564,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
          *    (`matchReasons` 문자열을 읽지 않는다 · CPO v5 금지).
          * 🟢 `best.crossSellerAxes` 는 D-SAME-02 가 배선한 **근거축 그대로** 다.
          */
-        domesticAggregationBasis: resolveDomesticAggregationBasis({
-          matchTruth: finalMatchTruth,
-          verified: finalVerified,
-          ceoConfirmedSame: bestCeoConfirmedSame,
-          ceoConfirmedDifferent: bestCeoConfirmedDifferent,
-          axes: best.crossSellerAxes,
-        }),
+        /** 🔵 V8 PART 6 — **영속 경로와 같은 산출** 이다(위에서 한 번 계산했다). */
+        domesticAggregationBasis: aggregationProvenance.basis,
         matchType,
         crossSellerVerdict: best.crossSellerVerdict ?? null,
         confidence: best.confidence ?? null,
@@ -2643,6 +2667,13 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
        *    메우지 않는다. 없는 판정을 지어내지 않는 것이 이 작업의 전부다.
        */
       crossSellerVerdict: best.crossSellerVerdict,
+      /**
+       * 🔵🔵 V8 PART 6 — **집계 자격 근거를 영속 칸에 적는다**(migration 084).
+       * 🔴 여기서 계산하지 않는다 — 위에서 **한 번** 구한 값 그대로다(transient 와 동일).
+       * 🔴 084 미적용 환경에서는 저장 계층이 이 칸을 **빼고** 저장한다(폴백 · 링크 저장 우선).
+       */
+      aggregationBasis: aggregationProvenance.basis,
+      aggregationBasisSource: aggregationProvenance.source,
       /**
        * MATCHING-FIX-01 Phase C — 여기 세 칸은 지금까지 null 하드코딩이었다
        * (전수 70링크에서 0/70). 판정을 바꾸지 않고 «판정에 쓴 값»을 그대로 적는다.

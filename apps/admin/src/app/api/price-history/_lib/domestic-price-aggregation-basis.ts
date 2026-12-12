@@ -1,4 +1,8 @@
 import { type CrossSellerAxis, type MatchTruth } from "@commerce/crawler";
+import type {
+  DomesticAggregationBasis,
+  DomesticAggregationBasisSource,
+} from "@commerce/shared";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════
@@ -55,17 +59,35 @@ import { type CrossSellerAxis, type MatchTruth } from "@commerce/crawler";
  *    🟢 실제로 두 답이 갈린다 — 영문 제목·품번 없는 해외 후보는 그쪽에서 `ELIGIBLE`
  *       (`NAME_LINK`)이고 이쪽에서는 `NAME_ONLY`(금액 제외)다.
  */
-export type DomesticAggregationBasis =
-  /** 🟢 품번(제조사 품번) 근거가 **확인됐다** — D1 「브랜드+품번」·「브랜드+품번+상품명」. */
-  | "CODE_CONFIRMED"
-  /** 🟢 사람이 **확정했다** — CEO 판단 또는 등록부 승인. D1 「셀러 확정」. */
-  | "SELLER_CONFIRMED"
-  /** 🔴 상품명 근거만 있다 — D1 「브랜드+상품명」 ⟹ **셀러 확인 전까지 집계 제외**. */
-  | "NAME_ONLY"
-  /** 🔴 동일상품 근거 자체가 없다(유사·충돌·증거부족·미판정) ⟹ 집계 제외. */
-  | "NOT_SAME"
-  /** 🔴 사람이 **다른 상품이라 확정** 했다 ⟹ 집계 제외(자동 판정보다 우선). */
-  | "SELLER_DIFFERENT";
+/**
+ * 🔵 V8 PART 6 — **어휘는 `@commerce/shared` 가 소유한다**(타입 전용 · 로직 0).
+ * 🔴 여기서 다시 선언하지 않는다 — 저장 계층과 crawler 테스트가 같은 어휘를 봐야 하고,
+ *    crawler 의 `rootDir` 이 app 파일 직접 참조를 거부한다(TS6059).
+ * 🟢 기존 소비처가 그대로 돌도록 **여기서 re-export** 한다(판단은 아래 함수가 소유).
+ */
+export type { DomesticAggregationBasis, DomesticAggregationBasisSource };
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵🔵 V8 PART 5 — **근거의 «출처» 를 basis 와 따로 적는다**(CPO 결정 ③)
+ * ════════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴🔴 **고치는 결함(v7 에서 CTO 가 스스로 찾아 보고한 것)** — v6 보고서는 식별자 근거
+ *    행을 `CODE_CONFIRMED` 로 적었는데, 실제 해석기는 `verified` 를 **먼저** 보아
+ *    `SELLER_CONFIRMED` 를 돌려줬다. 그런데 운영의 `verified = true` 는 **사람이 누른
+ *    것이 아니다** — `decideCandidateEvidence` 의 `auto_confirm`(엔진)이 세운다
+ *    (운영 실측 54/54). ⟹ 🔴 **「엔진이 자동 확정했다」가 「판매자가 확정했다」로
+ *    기록되고 있었다.** 그 둘은 신뢰 수준이 다르다.
+ *
+ * 🔵 그래서 **축을 둘로 가른다** — `basis`(무엇을 근거로 쓰는가) ·
+ *    `source`(그 근거가 **어디서 왔는가**). 🔴 basis 어휘를 늘려서 섞지 않는다.
+ */
+
+
+export interface DomesticAggregationProvenance {
+  basis: DomesticAggregationBasis;
+  source: DomesticAggregationBasisSource;
+}
 
 /** 🔵 셀러에게 보여줄 **제외 사유** — 🔴 내부 토큰을 화면에 그대로 내보내지 않는다. */
 export const DOMESTIC_AGGREGATION_EXCLUSION_REASON: Readonly<Record<DomesticAggregationBasis, string | null>> = {
@@ -107,23 +129,63 @@ export interface DomesticAggregationBasisInput {
   axes?: readonly { axis: CrossSellerAxis; points: number }[] | null;
 }
 
-/** 🔵 판정 산출 → **집계 자격 근거**. 🔴 순수 함수 · 네트워크 0 · 판정 변경 0. */
-export function resolveDomesticAggregationBasis(input: DomesticAggregationBasisInput): DomesticAggregationBasis {
-  /** 🔴 사람의 「다른 상품」이 가장 먼저다 — 기존 형성대 술어와 같은 순서다. */
-  if (input.ceoConfirmedDifferent === true) return "SELLER_DIFFERENT";
-  if (input.ceoConfirmedSame === true || input.verified === true) return "SELLER_CONFIRMED";
+/**
+ * 🔵 판정 산출 → **집계 자격 근거 + 그 출처**. 🔴 순수 함수 · 네트워크 0 · 판정 변경 0.
+ *
+ * ── 🔵 V8 PART 5 — 판단 **순서** 가 바뀌었다(CPO 결정 ③) ──────────────────────
+ * ```
+ * ① 사람의 「다른 상품」      SELLER_DIFFERENT / SELLER_REVIEW     ← 자동 판정보다 우선
+ * ② 🔵 **품번 근거**          CODE_CONFIRMED  / JUDGEMENT_EVIDENCE ← **여기가 올라왔다**
+ * ③ 사람의 「동일상품」        SELLER_CONFIRMED/ SELLER_REVIEW
+ * ④ 엔진 자동확정(`verified`) SELLER_CONFIRMED/ **JUDGEMENT_AUTO_CONFIRM**
+ * ⑤ 상품명만                  NAME_ONLY       / JUDGEMENT_EVIDENCE
+ * ⑥ 근거 없음                 NOT_SAME        / JUDGEMENT_EVIDENCE | **UNRESOLVED**
+ * ```
+ * 🔴 **왜 ②를 올렸는가** — 전에는 `verified`(엔진 자동확정)가 식별자 근거를 **가려서**
+ *    품번으로 확인된 행이 「판매자 확정」으로 기록됐다. 근거가 있으면 **근거를 적는다.**
+ * 🟢 **자격 결과는 바뀌지 않는다** — `CODE_CONFIRMED` 와 `SELLER_CONFIRMED` 가 둘 다
+ *    자격이므로 포함/제외 집합이 동일하다(계약으로 잠근다). 바뀌는 것은 **기록의 정확도** 다.
+ * 🔴 `verified = true` 단독을 **「판매자 확인」으로 적지 않는다**(CPO 명시).
+ */
+export function resolveDomesticAggregationProvenance(
+  input: DomesticAggregationBasisInput,
+): DomesticAggregationProvenance {
+  /** ① 🔴 사람의 「다른 상품」이 가장 먼저다 — 기존 형성대 술어와 같은 순서다. */
+  if (input.ceoConfirmedDifferent === true) return { basis: "SELLER_DIFFERENT", source: "SELLER_REVIEW" };
 
   const truth = input.matchTruth;
-  if (truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) return "CODE_CONFIRMED";
+  const hasCodeAxis = (input.axes ?? []).some((a) => a.axis === MODEL_CODE_AXIS);
 
-  if (truth === "TEXT_CONFIRMED") {
-    /** 🟢 D1 「브랜드+품번+상품명」 — 보류여도 품번 축을 들고 있으면 포함이다. */
-    const hasCodeAxis = (input.axes ?? []).some((a) => a.axis === MODEL_CODE_AXIS);
-    return hasCodeAxis ? "CODE_CONFIRMED" : "NAME_ONLY";
+  /** ② 🔵 **근거 우선** — 식별자 경로이거나 품번 축을 들고 있으면 그것이 근거다. */
+  if ((truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) || (truth === "TEXT_CONFIRMED" && hasCodeAxis)) {
+    return { basis: "CODE_CONFIRMED", source: "JUDGEMENT_EVIDENCE" };
   }
 
-  /** 🔴 SIMILAR · CONFLICT · INSUFFICIENT_EVIDENCE · null 은 근거가 없다. */
-  return "NOT_SAME";
+  /** ③ 사람이 동일상품으로 확정했다. */
+  if (input.ceoConfirmedSame === true) return { basis: "SELLER_CONFIRMED", source: "SELLER_REVIEW" };
+
+  /** ④ 🔴 엔진 자동확정 — 자격은 주지만 **출처를 사람으로 적지 않는다**. */
+  if (input.verified === true) return { basis: "SELLER_CONFIRMED", source: "JUDGEMENT_AUTO_CONFIRM" };
+
+  /** ⑤ 🔴 상품명 근거만 — D1 「브랜드+상품명」 ⟹ 셀러 확인 전까지 제외. */
+  if (truth === "TEXT_CONFIRMED") return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+
+  /**
+   * ⑥ 🔴 SIMILAR · CONFLICT · INSUFFICIENT_EVIDENCE · null 은 근거가 없다.
+   * 🔴 그중 **볼 것이 아예 없었던 경우**(판정 산출도 축도 승인도 없다)는 `UNRESOLVED` 다 —
+   *    「근거를 보고 없다고 판단했다」와 「볼 것이 없었다」를 같은 말로 적지 않는다.
+   */
+  /**
+   * 🟢 `verified`·`ceoConfirmedSame` 은 **여기 도달하면 이미 참이 아니다**(위 ③④가 돌려준다)
+   *    — typecheck 가 그 중복 비교를 잡았다. 그래서 두 칸만 본다.
+   */
+  const sawNothing = truth == null && input.axes == null;
+  return { basis: "NOT_SAME", source: sawNothing ? "UNRESOLVED" : "JUDGEMENT_EVIDENCE" };
+}
+
+/** 🔵 기존 소비처가 쓰는 얇은 껍데기 — 🔴 판단은 위 함수 **하나** 가 소유한다(사본 금지). */
+export function resolveDomesticAggregationBasis(input: DomesticAggregationBasisInput): DomesticAggregationBasis {
+  return resolveDomesticAggregationProvenance(input).basis;
 }
 
 /** 🔵 **집계 자격** — 🔴 이 술어가 금액 집계 투입의 유일한 식별 근거 게이트다. */

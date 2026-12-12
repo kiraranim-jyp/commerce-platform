@@ -378,10 +378,22 @@ export async function computeMarketIntelligence(
    * 🔴 **빼기만 한다** — 게이트는 기존 tier 분기 **앞** 의 `continue` 이므로 어떤
    *    레코드도 **새로 들어오지 않는다**(단조 감소).
    */
+  /**
+   * ══════════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 V8 PART 6 — **저장된 근거가 있으면 그것을 읽는다**
+   * ══════════════════════════════════════════════════════════════════════════════
+   *
+   * 🟢 `aggregationBasis` 는 **판정 시점에** `crossSellerAxes` 를 보고 결정된 값이다
+   *    (`run-domestic-price-check` 가 transient 와 **같은 산출** 을 저장한다) ⟹ 위 Known
+   *    Unknown(「영속 축에서는 품번 축을 알 수 없다」)이 **새로 저장되는 행에서는 닫힌다**.
+   * 🔴 **기존 행은 `null` 이고 backfill 하지 않는다**(CPO 금지) ⟹ 그 행은 **전과 똑같이**
+   *    `matchTruth`·`verified` 로 재계산한다. 🔴 `null` 을 「자격 없음」으로 읽지 않는다.
+   * 🔴 그래서 이 변경은 **기존 결과를 바꾸지 않는다** — 저장 칸이 있는 행만 더 정확해진다.
+   */
   const linkBasisBySourceId = new Map(
     domesticLinks.map((l) => [
       l.sourceId,
-      resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified }),
+      l.aggregationBasis ?? resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified }),
     ]),
   );
   const exactShopRecords: PriceObservationRecord[] = [];

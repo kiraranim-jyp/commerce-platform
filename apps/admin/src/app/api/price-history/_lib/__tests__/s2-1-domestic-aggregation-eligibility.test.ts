@@ -249,13 +249,27 @@ describe("S2-1 C. 집계 입구 배선", () => {
     expect(between2).toContain("continue;");
     expect(between2).toContain("domesticLinkAggregation.excluded");
   });
-  it("C-3 🔴 자격 근거가 **판정 경로에서** 실린다(집계기가 만들지 않는다)", () => {
-    expect(RUNNER).toContain("domesticAggregationBasis: resolveDomesticAggregationBasis({");
+  /**
+   * 🔵🔵 V8 PART 6 에서 **의도적으로 바꿨고, 이 가드가 그것을 잡았다**(갱신·강화).
+   * 🔴 전 모양: 판정 경로가 `resolveDomesticAggregationBasis({...})` 를 **transient
+   *    객체 안에서** 불렀다 ⟹ 영속 경로는 그 값을 볼 수 없었다.
+   * 🟢 지금: **한 번** 계산해(`resolveDomesticAggregationProvenance`) transient 와
+   *    영속 upsert 가 **같은 산출** 을 참조한다. 계약도 그 성질로 바꾼다 —
+   *    「판정 경로에서 실린다」 **＋ 「두 경로가 같은 값을 쓴다」**.
+   */
+  it("C-3 🔴 자격 근거가 **판정 경로에서** 실린다 · 🔵 두 경로가 **같은 산출** 을 쓴다", () => {
+    expect(RUNNER).toContain("const aggregationProvenance = resolveDomesticAggregationProvenance({");
     expect(RUNNER).toContain("axes: best.crossSellerAxes,");
+    /** 🟢 transient 와 영속이 **그 값** 을 참조한다(각자 계산하지 않는다). */
+    expect(RUNNER).toContain("domesticAggregationBasis: aggregationProvenance.basis,");
+    expect(RUNNER).toContain("aggregationBasis: aggregationProvenance.basis,");
+    expect(RUNNER).toContain("aggregationBasisSource: aggregationProvenance.source,");
+    /** 🔴 **계산은 한 번** 이다 — 두 번 적으면 한쪽만 바뀌는 날이 온다. */
+    expect(RUNNER.split("resolveDomesticAggregationProvenance(").length - 1).toBe(1);
     /** 🔴 사람 확정 두 값이 **같은 변수** 를 본다 — 식을 두 번 적지 않는다. */
-    expect(RUNNER).toContain("ceoConfirmedSame: bestCeoConfirmedSame,");
-    expect(RUNNER).toContain("ceoConfirmedDifferent: bestCeoConfirmedDifferent,");
-    expect(RUNNER).toContain("ceoConfirmedSame: bestCeoConfirmedSame");
+    expect(RUNNER).toContain("ceoConfirmedSame: ceoConfirmedSameForShop,");
+    expect(RUNNER).toContain("ceoConfirmedDifferent: ceoConfirmedDifferentForShop,");
+    expect(RUNNER).toContain("const bestCeoConfirmedSame = ceoConfirmedSameForShop;");
   });
 
   it("C-4 🔴 복원 경로도 자격을 **owner 로** 정한다(기본값을 지어내지 않는다)", () => {
