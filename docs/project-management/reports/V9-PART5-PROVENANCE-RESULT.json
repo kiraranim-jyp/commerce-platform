@@ -1,0 +1,150 @@
+{
+  "at": "2026-12-12T14:22:08.544Z",
+  "server": {
+    "version": "17.6",
+    "encoding": "UTF8"
+  },
+  "migration084": "docs/V7-MIGRATION-084-DRAFT.sql",
+  "bootstrap": {
+    "total": 83,
+    "applied": 83,
+    "failed": []
+  },
+  "vectors": [
+    {
+      "id": "P5-1",
+      "sourceId": "dbd3a00c-afe0-4926-ae64-ae6c3a06785b",
+      "basis": "CODE_CONFIRMED",
+      "source": "JUDGEMENT_EVIDENCE"
+    },
+    {
+      "id": "P5-2",
+      "sourceId": "42d94117-749b-4dd3-bc73-61e08d3411a7",
+      "basis": "SELLER_CONFIRMED",
+      "source": "JUDGEMENT_AUTO_CONFIRM"
+    },
+    {
+      "id": "P5-3",
+      "sourceId": "f2fecd2c-7d76-46f2-aff5-a46aa3b35370",
+      "basis": "SELLER_CONFIRMED",
+      "source": "SELLER_REVIEW"
+    },
+    {
+      "id": "P5-4",
+      "sourceId": "883d345c-35a5-4ce7-aced-b2c697ca6b67",
+      "basis": "NOT_SAME",
+      "source": "UNRESOLVED"
+    },
+    {
+      "id": "P5-5",
+      "sourceId": "72810c53-5965-4f7c-afae-3ba684642b2b",
+      "basis": "NAME_ONLY",
+      "source": "JUDGEMENT_EVIDENCE"
+    }
+  ],
+  "checks": [
+    {
+      "id": "S-0",
+      "title": "bootstrap (Prisma init + manual)",
+      "pass": true,
+      "detail": "83/83 적용 · 실패 0"
+    },
+    {
+      "id": "S-1",
+      "title": "084 적용",
+      "pass": true,
+      "detail": "docs 초안"
+    },
+    {
+      "id": "S-2",
+      "title": "기존 90행 · 근거축 전건 **null**(backfill 0)",
+      "pass": true,
+      "detail": "90행 · null 90"
+    },
+    {
+      "id": "P5-1",
+      "title": "JUDGEMENT_EVIDENCE — 식별자 근거(+ verified 여도 근거가 이긴다)",
+      "pass": true,
+      "detail": "CODE_CONFIRMED / JUDGEMENT_EVIDENCE"
+    },
+    {
+      "id": "P5-2",
+      "title": "JUDGEMENT_AUTO_CONFIRM — `verified` **단독**(사람이 아니다)",
+      "pass": true,
+      "detail": "SELLER_CONFIRMED / JUDGEMENT_AUTO_CONFIRM"
+    },
+    {
+      "id": "P5-3",
+      "title": "SELLER_REVIEW — **실제 사람 확인 행위만**",
+      "pass": true,
+      "detail": "SELLER_CONFIRMED / SELLER_REVIEW"
+    },
+    {
+      "id": "P5-4",
+      "title": "UNRESOLVED — 볼 것이 아예 없었다",
+      "pass": true,
+      "detail": "NOT_SAME / UNRESOLVED"
+    },
+    {
+      "id": "P5-5",
+      "title": "NAME_ONLY — 상품명만(집계 제외)",
+      "pass": true,
+      "detail": "NAME_ONLY / JUDGEMENT_EVIDENCE"
+    },
+    {
+      "id": "P5-6",
+      "title": "저장 → 재조회 값이 **운영 함수 산출과 동일**",
+      "pass": true,
+      "detail": "5행 전건"
+    },
+    {
+      "id": "P5-7",
+      "title": "🔴 **NAME_ONLY·NOT_SAME 은 자격에서 빠진다**(운영 술어로 판정)",
+      "pass": true,
+      "detail": "자격 CODE_CONFIRMED,SELLER_CONFIRMED,SELLER_CONFIRMED / 전체 5"
+    },
+    {
+      "id": "P5-8",
+      "title": "🔴 `verified=true` 단독 행이 **SELLER_REVIEW 로 저장되지 않았다**",
+      "pass": true,
+      "detail": "P5-2 출처 = JUDGEMENT_AUTO_CONFIRM"
+    },
+    {
+      "id": "P5-9",
+      "title": "🟢 사람 확인 행은 **SELLER_REVIEW 하나뿐** 이다",
+      "pass": true,
+      "detail": "SELLER_REVIEW 1행"
+    },
+    {
+      "id": "P5-10",
+      "title": "null 폴백이 **기존 90행 전건** 에서 값을 만든다",
+      "pass": true,
+      "detail": "EXACT_IDENTIFIER/true→CODE_CONFIRMED×23 · SIMILAR/false→NOT_SAME×18 · STRONG_IDENTIFIER/true→CODE_CONFIRMED×31 · TEXT_CONFIRMED/false→NAME_ONLY×12 · null/false→NOT_SAME×2 · null/true→SELLER_CONFIRMED×4"
+    },
+    {
+      "id": "P5-11",
+      "title": "🟢 폴백 자격 수가 **V8 측정과 같다**(58 = 31+23+4)",
+      "pass": true,
+      "detail": "58/90"
+    },
+    {
+      "id": "P5-12",
+      "title": "transient 경로(얇은 껍데기)와 **같은 basis**",
+      "pass": true,
+      "detail": "5 벡터"
+    },
+    {
+      "id": "P5-13",
+      "title": "🔴 판정 칸(`match_type`·`match_confidence`·`status`) **변경 0**",
+      "pass": true,
+      "detail": "어긋난 행 0"
+    },
+    {
+      "id": "P5-14",
+      "title": "🔴 `match_truth` 분포가 심은 그대로",
+      "pass": true,
+      "detail": "[{\"t\":\"(null)\",\"c\":8},{\"t\":\"EXACT_IDENTIFIER\",\"c\":24},{\"t\":\"SIMILAR\",\"c\":18},{\"t\":\"STRONG_IDENTIFIER\",\"c\":31},{\"t\":\"TEXT_CONFIRMED\",\"c\":14}]"
+    }
+  ],
+  "passed": 17
+}

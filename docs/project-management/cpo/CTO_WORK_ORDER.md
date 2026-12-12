@@ -1376,3 +1376,73 @@ Production DB migration / Production schema 변경 / Production secret 의 Previ
 Preview 에서 실제 Coupang/SmartStore/Naver API 호출 /
 사용자 MAIN 및 wtr7 변경 / 사용자 stash 변경 / 보호 artifact 변경
 ```
+
+---
+
+# 📋 CPO 작업지시서 v9 — Isolated Preview Completion & Release Gate
+
+## CTO WORK ORDER v9 (CPO · 2026-12-12 수령)
+
+> 🔴 **원문 보존** — CTO 가 요약하지 않는다.
+
+## CPO 결정 셋
+
+```
+① 격리 Preview DB 구축     **승인 · 선행 필수** — 🔴 Production DB·자격증명 **절대 사용 금지**
+② 로컬·CI 외부 API 기본 거부 **승인** — 로컬·CI·Preview 전부 기본 거부 ·
+                            Production 은 기존 승인된 운영 경로 유지 ·
+                            🔴 라이브 측정은 **명시적 opt-in 만** · 기본 정책 완화 금지
+③ Migration 084 운영 적용   **현재 보류** — 격리 Preview Runtime 검증 «이후» 결정
+                            🔴 PG 17.6 의 21/21 은 격리 검증이고 **적용 승인 증거가 아니다**
+```
+
+## V8 판정표(CPO)
+
+```
+PART 1 조건부 완료 · PART 3 완료 · PART 4 격리 검증 완료 · PART 5 완료 ·
+PART 6 조건부 완료 · PART 7 완료 · PART 8 조건부 완료 ·
+PART 2 **미완료** · PART 9 **보류**
+🔴 「자격 결과 불변」이 「기존 가격 집계 결과가 모두 정확하다」는 뜻이 아니다 —
+   실제 저장·재조회·집계 경로를 **Preview 에서** 확인해야 최종 완료다.
+🔴 `sprint3-gate-gt-precision.test.ts` 3건 — 「운영 기능 회귀 미확인 · 기존 계약/산출물
+   불일치 잔여 · 전체 회귀 3 failed 로 기록」. 🔴 삭제·skip·기대값 변경 금지 ·
+   완료 숫자에서 **감추지 않는다** · 향후 기준선 정리 작업으로 관리.
+```
+
+## 범위
+
+```
+PART 0  기준선·보호 상태 재확인(루트·branch·HEAD·worktree·MAIN 204·wtr7 219·stash 1·해시 29)
+PART 1  외부 API 차단 정책 **확정** — 로컬·CI 기본 거부 + 측정 전용 실행 경계
+PART 2  격리 Preview DB 구축(사용자 선행 5단계) — 🔴 Production 자격증명 재사용 금지
+PART 3  Preview Runtime E2E — A. DB(연결·migration·저장·재조회·집계·null provenance)
+                              B. Auth(로그인·보호 페이지·API 인증·세션·비인증 차단)
+        🔴 **둘 다 성공해야** Runtime 검증 통과다
+PART 4  실제 상품 데이터 안전성 — 테스트 상품으로 검색~저장 · 🔴 실등록·외부 판매처 호출 금지
+PART 5  D1 영속 자격 — 네 출처 개별 확인 · `verified` 단독 SELLER_REVIEW 금지 ·
+        NAME_ONLY 제외 · 90행 backfill 금지 · null 폴백 · transient↔persistent 일치 ·
+        🔴 threshold·8축 불변
+PART 6  Migration 084 — 독립 PR 9항 검토 · 🔴 통합해도 Production migration 실행 금지
+PART 7  PR 순서 — #9 Runtime 검증 전 Merge 금지 · #10 의존 유지 · #11 독립 통합 가능
+PART 8  Typecheck · Build · 전수 Vitest · 신규 계약 · 변이 · 해시 29 · 외부 차단 · Runtime E2E
+PART 9  `V9_FINAL_REPORT.md` 19항
+```
+
+## 최종 실행 권한(원문)
+
+```
+CEO 에게 일상적인 커밋·PR·Merge·배포 승인을 반복해서 묻지 않는다.
+CPO 가 승인한 범위 안에서 CTO 가 필요한 작업을 끝까지 수행한다.
+단 금지 — Production DB 를 Preview 검증에 사용 · 사용자 미커밋 변경 수정 ·
+승인 없는 Production migration · 실제 외부 상품 등록 및 수정 ·
+**검증하지 않은 기능을 완료로 보고**
+```
+
+🔴 **최종 목표는 코드 작성 완료가 아니라, 안전한 Preview Runtime 검증을 통과하고
+Production 배포가 가능한 상태를 만드는 것이다.**
+
+## 공정률(V8 유지 · 상승 금지)
+
+```
+전략 단계 45.2% · Production 반영 53.2% · 운영 검증 22.7%
+```
