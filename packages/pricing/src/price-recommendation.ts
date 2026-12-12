@@ -35,6 +35,8 @@
  *    (기존 호출부·테스트 무회귀)
  */
 import { platformFeeKrwAt } from "./landed-cost";
+/** 🔵 D5 — 역산 owner 는 하나다(사본 금지 · breakdown.ts 의 그 함수를 그대로 쓴다). */
+import { priceForNetMargin } from "./breakdown";
 
 export type MarketCaseCode = "A" | "B" | "C" | "D";
 
@@ -92,12 +94,38 @@ export interface PriceRecommendationResult {
    * 추천가 아님, "시장 경쟁력 기반 추천"이라고 부르지 않는다). recommendedPrice와
    * 구분되는 별도 필드라 CASE A/B/C에서는 항상 null이다. */
   referencePriceKrw: number | null;
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 **D6 — 「계산 기준」을 값으로 내보낸다**(CPO 확정 2026-12-08)
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **고치는 결함** — 화면이 「수수료 차감 후」를 말할 수 없었다. `netProfitKrw`·
+   *    `netMarginPercent` 는 이미 응답에 실리는데 **그 수수료율이 어디에도 없어서**
+   *    셀러는 23.3% 가 «무엇을 뺀» 값인지 알 수 없었다.
+   * 🟢 그래서 **적용된 수수료율을 그대로 되돌려준다**(새 계산 0 · 입력의 반사).
+   * 🔴 「특정 채널의 실제 요율」이 아니다 — `expectedFeePercent` 라는 이름 그대로 «예상» 이다.
+   */
+  appliedFeePercent: number;
+  /**
+   * 🔴🔴 **목표/최소 마진이 어느 기준인지** — D5 로 **순마진(수수료 차감 후)** 으로 통일됐다.
+   *    🟢 화면이 이 값을 읽어 「수수료 차감 후 기준」이라고 말한다.
+   * 🔴 상수처럼 보이지만 **칸으로 내보낸다** — 기준이 바뀌면 화면이 **같이** 바뀌어야 하고,
+   *    문구 쪽에 기준을 **복제해 적으면** 둘이 어긋난다(이 리포가 반복해 밟은 함정).
+   * 🔴 `estimatedMarginPercent` 는 이 기준이 **아니다** — 그 값은 **gross** 다(위 주석).
+   */
+  marginBasis: "NET_AFTER_FEE";
 }
 
-function priceForMargin(costKrw: number, marginPercent: number): number {
-  const retainedRatio = 1 - marginPercent / 100;
-  return retainedRatio > 0 ? Math.round(costKrw / retainedRatio) : costKrw;
-}
+/**
+ * 🔵🔵 D5(CPO 확정 2026-12-08) — **`priceForMargin`(수수료 미포함 역산)을 지웠다.**
+ *
+ * 🔴 그 함수가 `minimumPrice`·`targetPrice` 를 **수수료 없이** 역산해서,
+ *    같은 패키지의 `suggestedPriceKrw`(수수료 포함)와 **₩26,786 어긋났다**.
+ *    목표 마진은 **순마진 기준** 으로 통일됐으므로 역산 owner 는
+ *    `priceForNetMargin`(breakdown.ts) **하나** 다.
+ * 🔴 **되살리지 않는다** — 남겨 두면 다음 사람이 다시 수수료 없는 역산을 쓴다.
+ *    gross 마진이 필요하면 `marginPercentAt`(아래)을 쓴다(역산이 아니라 정산이다).
+ */
 
 /** 판매가 기준 마진율 — packages/pricing 전역에서 쓰는 공식과 동일
  * ((판매가-원가)/판매가*100, price-decision.ts와 동일 분모).
@@ -120,8 +148,42 @@ export function marginPercentAt(priceKrw: number, costKrw: number): number {
 export function computePriceRecommendation(
   input: PriceRecommendationInput,
 ): PriceRecommendationResult {
-  const minimumPrice = priceForMargin(input.totalCostKrw, input.minimumMarginPercent);
-  const targetPrice = priceForMargin(input.totalCostKrw, input.targetMarginPercent);
+  /**
+   * 🔵🔵 D5 — 수수료율을 **역산보다 먼저** 확정한다. 전에는 이 값을 CASE C 직전
+   *    (`netProfitAt` 바로 위)에서야 읽었고, 그래서 그 위의 두 역산이 수수료를
+   *    **볼 수 없었다**. 🔴 `?? 0` 이라 수수료를 주지 않는 호출부는 기존과 동일하다.
+   */
+  const feePercent = input.expectedFeePercent ?? 0;
+  /**
+   * 🔵🔵 **D6 — 계산 기준을 결과에 싣는다**(CPO 확정 2026-12-08).
+   *
+   * 🔴 본문은 **D5 그대로** 다(`computeCaseResult`). 두 칸을 여기서 더하므로
+   *    **CASE 분기 5곳을 각각 고치지 않는다** — 손으로 다섯 번 적으면 한 곳을
+   *    빠뜨리고, 그 CASE 만 기준을 말하지 못한다.
+   */
+  return {
+    ...computeCaseResult(input, feePercent),
+    appliedFeePercent: feePercent,
+    marginBasis: "NET_AFTER_FEE",
+  };
+}
+
+/**
+ * 🔴 D6 — **D5 의 본문 그대로** 다. 반환에서 기준 두 칸만 빠져 있고, 그 둘은
+ *    위 래퍼가 더한다. 🔴 CASE 판정·금액·마진 계산은 **한 글자도 바뀌지 않았다**.
+ */
+function computeCaseResult(
+  input: PriceRecommendationInput,
+  feePercent: number,
+): Omit<PriceRecommendationResult, "appliedFeePercent" | "marginBasis"> {
+  /**
+   * 🔴 **둘 다 「순마진」 기준이다**(CPO 정책) — 수수료를 뺀 뒤에도 그 마진이 남는
+   *    판매가다. `minimumPrice` 는 최소 순마진, `targetPrice` 는 목표 순마진.
+   * 🔴 그래서 `targetPrice` 에서 팔면 `netMarginPercent == targetMarginPercent` 가
+   *    «정확히» 성립한다 — 「목표 20% 인데 실제로는 10%」가 더 이상 나오지 않는다.
+   */
+  const minimumPrice = priceForNetMargin(input.totalCostKrw, input.minimumMarginPercent, feePercent);
+  const targetPrice = priceForNetMargin(input.totalCostKrw, input.targetMarginPercent, feePercent);
   const landedCost = input.totalCostKrw;
 
   // CASE D — EXACT 동일상품 시장가가 없다(COMPARISON만 있거나 아예 없음).
@@ -157,8 +219,13 @@ export function computePriceRecommendation(
   }
 
   const marketPrice = input.domesticLowestPriceKrw;
-  const feePercent = input.expectedFeePercent ?? 0;
-  /** MI-P0-COST-02 — 수수료까지 뺀 실제 손익. 「손실」은 이 값으로 판단한다. */
+  /**
+   * 🔵 D5 — `feePercent` 선언을 함수 머리로 **옮겼다**(중복 선언 제거). 같은 값을
+   *    역산과 손익이 **함께** 쓴다 ⟹ 수수료 정의가 갈릴 자리가 없다.
+   * 🔴 MI-P0-COST-02 — 수수료까지 뺀 실제 손익. 「손실」은 이 값으로 판단한다.
+   *    🔴 수수료는 **여기서 한 번만** 차감된다(역산은 가격을 올리는 쪽이고 이중
+   *       차감이 아니다 — `netProfitAt(targetPrice)/targetPrice == targetMargin`).
+   */
   const netProfitAt = (priceKrw: number) =>
     priceKrw - landedCost - platformFeeKrwAt(priceKrw, feePercent);
   const netMarginAt = (priceKrw: number) =>

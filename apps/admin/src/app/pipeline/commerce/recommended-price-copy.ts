@@ -160,12 +160,64 @@ export const SELL_VERDICT_HEADING = "판매 판단";
 export function marketPriceBasisLine(input: {
   marketPriceKrw?: number | null;
   marketPriceMarginPercent?: number | null;
+  /**
+   * 🔵🔵 **D6 — 같은 가격 기준의 «순» 마진율(%)**(수수료 차감 후).
+   * 🟢 서버가 이미 낸 값이다(`recommendation.netMarginPercent`) — 계산 0.
+   * 🔴 없으면 **붙이지 않는다**(gross 만 적는다 · 없는 말을 만들지 않는다).
+   */
+  marketPriceNetMarginPercent?: number | null;
+  /** 🔵 D6 — 적용된 «예상» 수수료율(%). 🔴 특정 채널의 실제 요율이 아니다. */
+  appliedFeePercent?: number | null;
   recommendedPriceKrw?: number | null;
 }): string | null {
-  const { marketPriceKrw, marketPriceMarginPercent, recommendedPriceKrw } = input;
+  const {
+    marketPriceKrw,
+    marketPriceMarginPercent,
+    marketPriceNetMarginPercent,
+    appliedFeePercent,
+    recommendedPriceKrw,
+  } = input;
   if (marketPriceKrw == null || marketPriceMarginPercent == null) return null;
+  /**
+   * ════════════════════════════════════════════════════════════════════════════
+   * 🔵🔵 **D6 — 바꾸는 것은 «순마진 추가» 하나다**(CPO 확정 2026-12-08)
+   * ════════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **주체 문구(「국내 시장가격에 맞추면」)를 건드리지 않았다.** 1차 구현에서
+   *    「두 가격이 같을 때만 그렇게 적는다」로 바꿨다가 **전제가 반증됐다** —
+   *    `marketPriceKrw` 와 `recommendedPriceKrw` 는 **서로 다른 두 가격** 이고
+   *    (앞은 MI 추천가 `recommendation.recommendedPrice`, 뒤는 등록 판매가
+   *    `resolveListingPrice`) 「같으면 시장가 기준」이라는 추론이 성립하지 않는다.
+   * 🔴 그 두 이름과 CPO 가 고정한 세 의미(추천가 A · 시장가격 B · 판단)가 어긋나
+   *    있다는 것은 **사실로 보고** 하고, 여기서 임의로 재해석하지 않는다.
+   */
   /** 🟢 퍼센트 표기는 이 저장소의 기존 규약 그대로다(`mi-headline` · `price-hierarchy`). */
-  const head = `국내 시장가격에 맞추면 예상 마진 ${marketPriceMarginPercent.toFixed(1)}% 입니다`;
+  const gross = `예상 마진 ${marketPriceMarginPercent.toFixed(1)}%(수수료 전)`;
+  const net =
+    marketPriceNetMarginPercent == null
+      ? ""
+      : appliedFeePercent != null && appliedFeePercent > 0
+        ? ` · 순마진 ${marketPriceNetMarginPercent.toFixed(1)}%(수수료 ${appliedFeePercent.toFixed(1)}% 차감 후)`
+        : ` · 순마진 ${marketPriceNetMarginPercent.toFixed(1)}%`;
+  /**
+   * ════════════════════════════════════════════════════════════════════════════
+   * 🔴🔴🔴 **D6 — 「국내 시장가격에 맞추면」을 지웠다**(CPO 지시 2 · 2026-12-08)
+   * ════════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴 이 줄이 쓰는 마진은 `recommendation.estimatedMarginPercent` ·
+   *    `recommendation.netMarginPercent` 이고 **둘 다 MI 추천 판매가 기준** 이다.
+   *    `marketPriceKrw` 에도 `recommendation.recommendedPrice` 가 들어온다
+   *    (`DomesticPriceIntelligencePanel` 의 그 배선) ⟹ 🔴 **이 줄 전체가 «추천가 축»
+   *    이고 시장가 축이 아니다.** 그런데 문구는 「국내 시장가격에 맞추면」이라고
+   *    적어 **추천가 기준 수익성을 시장가 기준인 것처럼** 말했다.
+   *    🟢 CASE B 는 추천가 == 시장가라 우연히 맞았고 🔴 **CASE A 는 어긋났다**.
+   * 🟢 그래서 **기준을 값에 맞춘다**. 🔴 실제 국내 시장가격 기준 수익성을
+   *    **새로 계산하지 않는다**(CPO: 없는 숫자를 만들지 않는다) — 없으면 말하지 않는다.
+   * 🔴 「추천가」는 `mi-headline` 이 이미 쓰는 어휘(「추천 판매가 기준」)와 같은 축이고,
+   *    아래 비교 대상인 **「권장 판매가격」**(등록 판매가 · `resolveListingPrice`)과는
+   *    **다른 가격** 이다 — 둘을 같은 말로 적지 않는다.
+   */
+  const head = `추천가 기준 ${gross}${net} 입니다`;
   if (recommendedPriceKrw == null) return `${head}.`;
   if (marketPriceKrw < recommendedPriceKrw) {
     return `${head} — ${RECOMMENDED_PRICE_LABEL}(목표 마진 반영)보다 낮습니다.`;
