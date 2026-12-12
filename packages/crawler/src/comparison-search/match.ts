@@ -672,6 +672,9 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
                「같은 모델·색상만 다름」과 「상품군까지 다름」이 판정기에서 같은
                CONFLICT 가 된다. */
             crossSellerConflicts: cross.conflicts,
+            /* 🔵 D-SAME-02 ②③ — 근거축도 «값» 으로. 🔴 새로 계산하지 않고
+               `compareCrossSellerProducts` 가 낸 `axes` 에서 **axis·points 만** 서 실는다(detail 문자열 제외). */
+            crossSellerAxes: cross.axes.map((a) => ({ axis: a.axis, points: a.points })),
           }
         : withMatch;
       return { ...withCross, ...derivePriceStatus(withCross) };

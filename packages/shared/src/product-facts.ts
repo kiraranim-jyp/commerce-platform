@@ -881,12 +881,153 @@ export function extractUrlSlug(url: string | null | undefined): string | null {
  * 만들지 않기 위해서다. 실측 근거: junioredition.com "Product code B126AH013
  * SS26 Made in China.", PèPè "Article code: 01195-VERNICE-NERO."
  */
-const LABELED_PRODUCT_CODE_RE = /\b(?:product|article)\s+code[:\s]+([A-Za-z0-9][A-Za-z0-9-]{2,29})\b/i;
+/**
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵🔵 **MI-DESCRIPTION-EVIDENCE-01 1차 — 라벨 사전을 다국어로 넓힌다**(CPO 승인 2026-11-08)
+ * ════════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 **왜 이 함수인가** — 이것이 **원상품·후보 공통 owner** 다(실측):
+ * ```
+ * 원상품  product-identity-dna.ts:213 resolveBrandModelCode · :473 identityDnaFromFields
+ * 후보    seller-facts.ts:247 · :536 · product-evidence.ts(Evidence 축)
+ * ⟹ 🟢 국내/해외 분기 **0** · 여기 한 곳을 넓히면 **양쪽에 동시 적용** 된다
+ * ```
+ * 🔴 **그래서 두 벌째 추출기를 만들지 않았다**(이 파일 머리 주석의 「세 벌째 금지」 원칙 유지).
+ *
+ * ── 🔵 CPO 승인 라벨 11 ────────────────────────────────────────────────────
+ * ```
+ * Product code · Article code · Model code · Manufacturer code ·
+ * Manufacturer product number · MPN · Valmistaja tootenumber ·
+ * 품번 · 모델번호 · 상품코드 · 제조사 품번
+ * ```
+ * 🔴 **실측 근거** — `Model code: B226AC010`(S1-1 · CEO 조서) ·
+ *    `Valmistaja tootenumber B226AC009`(S2-1 · CEO 조서 · 에스토니아어).
+ *    🟢 둘 다 `docs/CEO-GT-LEDGER-2026-11-08.md` 에 **원문 그대로** 보존돼 있다.
+ *
+ * 🔴🔴 **`상품번호` 를 넣지 «않았다»** — 한국 쇼핑몰이 **자기 진열 번호** 에 쓰는 말이고
+ *    기존 계약(`core-2j-identity-field-purity.test.ts:497`)이 그 위험을 이미 잠갔다.
+ *    🔴 CPO 승인 목록에도 없다 — **임의로 더하지 않는다**.
+ */
+/**
+ * 🔴🔴 **라틴 라벨과 한글 라벨을 «갈라서» 둔다 — 단어 경계 규칙이 다르다.**
+ * ```
+ * 라틴  `\b` 가 **필요하다** — 없으면 `mpn` 이 낱말 «안» 에서 걸린다(예: "cha**mpn**ut")
+ * 한글  `\b` 를 붙이면 **매치가 안 된다** — JS `\w` 는 `[A-Za-z0-9_]` 뿐이라
+ *       한글↔한글 사이에는 경계가 **없다**(「제조사품번」 앞에서 `\b` 가 실패한다)
+ * ```
+ * 🔴 1차 구현에서 `\b` 를 **전부 뺐다가** 이 둘을 동시에 틀렸다 — 갈라서 고쳤다.
+ * 🔴 긴 라벨을 **먼저** 둔다(`manufacturer product number` 가 `manufacturer code` 보다 앞).
+ */
+const PRODUCT_CODE_LABELS_LATIN = [
+  /** 🟢 기존 둘 — 실측 근거는 위 주석(junioredition · PèPè). 순서를 바꾸지 않았다. */
+  "product\\s+code",
+  "article\\s+code",
+  /** 🔵 신규 — CPO 승인 목록 그대로. */
+  "manufacturer\\s+product\\s+number",
+  "manufacturer\\s+code",
+  "model\\s+code",
+  "valmistaja\\s+tootenumber",
+  "mpn",
+] as const;
+
+const PRODUCT_CODE_LABELS_HANGUL = ["제조사\\s*품번", "모델번호", "상품코드", "품번"] as const;
+
+/**
+ * 🔴 **전역 플래그를 쓰므로 매번 새로 만든다**(`lastIndex` 공유 사고 방지 ·
+ *    `model-code-from-detail.ts:44` 와 같은 이유).
+ * 🔴 값 모양은 **기존과 동일** 하다 — `[A-Za-z0-9][A-Za-z0-9-]{2,29}`.
+ *    느슨하게 하지 않았다(그러면 일반 낱말이 들어온다).
+ * 🟢 구분자에 한글 조사용 공백·콜론만 허용한다 — 기존 `[:\s]+` 그대로.
+ */
+const LABELED_PRODUCT_CODE_RE = (): RegExp =>
+  new RegExp(
+    `(?:\\b(?:${PRODUCT_CODE_LABELS_LATIN.join("|")})|(?:${PRODUCT_CODE_LABELS_HANGUL.join("|")}))` +
+      `[:\\s]+([A-Za-z0-9][A-Za-z0-9-]{2,29})`,
+    "gi",
+  );
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴🔴 **1차 구현에서 「숫자만이면 버린다」를 넣었고 «회귀 7건» 이 그것을 잡았다**
+ * ════════════════════════════════════════════════════════════════════════════════
+ *
+ * ```
+ * 내가 넣은 것   CODE_IS_NUMERIC_ONLY = /^\d+$/  → 숫자만인 값을 버린다
+ * 🔴 깨진 것     PèPè 실제 품번 **`01325`** 가 죽었다(identifier-safety 등 **7건 FAIL**)
+ *               ⟹ `expected null to be '01325'` · 하류에서 `SAME → PRESUMED_SAME`
+ * 🔴 내 오류     `SLUG_IS_NUMERIC_ONLY`(WU-095)는 **URL slug** 규칙이다 —
+ *               판매처가 만든 경로 조각에만 적용되고 **원문이 라벨로 선언한 품번** 에는
+ *               적용되지 않는다. 🔴 **그 규칙을 과잉 일반화했다.**
+ * ```
+ * 🟢 그래서 **숫자 품번을 허용** 하고, CPO 음성대조 ①(「가격 `N원` 승격 금지」)은
+ *    **통화 꼬리표** 로만 막는다 — 좁고 근거가 있는 조건이다.
+ * 🔴 「일반 숫자 승격 금지」는 **라벨 요구가 이미 담당** 한다(라벨 없이는 아무것도 안 나온다).
+ */
+/**
+ * 🔴 1차에 `^(?:원|₩|won\b)` 로 써서 **앞 공백을 놓쳤다**(`"Model code 88000 won"` 통과).
+ * 🟢 `\s*` 를 넣어 고쳤다. 🔴 `won\b` 의 경계는 유지한다 — 그래야 「wonderful」을 오차단하지 않는다.
+ *
+ * 🔵🔵 **D-CODE-M 통합**(CPO v4 PART 4 · 2026-12-12) — 위 소유자 구현을 기준으로 하고
+ *    **이 상수 한 줄만** 바꿨다. 🔴 라벨 사전 · 라벨↔값 관계 · 숫자형 품번 보존 ·
+ *    Contract M 은 **한 글자도 바꾸지 않았다**.
+ * ```
+ * 통화 표현 13     ₩ 원 won krw · usd $ · eur € · jpy ¥ · gbp £ · cny   (통화 6종)
+ * 원(?![가-힣])    🔴🔴 **양쪽 구현에 있던 오탐을 막는다** — `88000 원산지 한국` · `원가`
+ *                 뒤가 한글로 이어지면 통화가 아니다 ⟹ 정상 품번을 살린다.
+ * ISO\b           `won\b` 와 같은 이유다 — 낱말 «안» 에서 걸리지 않게 한다(`usd` ↔ `usdollar`).
+ * [ \t\u00a0]{0,2}  🔴 `\s*` 를 **수평 공백 2개** 로 좁혔다 — `\s` 는 개행을 포함해서
+ *                 `Article code: 01325` 다음 줄의 `EUR 120` 까지 통화로 읽고 **정상 품번을 죽인다**.
+ *                 통화 목록을 넓히는 만큼 그 위험이 커지므로 같이 좁혔다.
+ *                 🟢 `&nbsp;`(U+00A0)는 살린다 — 페이지 원본에 실제로 온다.
+ * ```
+ * 🔴 **넣지 않은 것** — `cad\b` 는 `cadet`·`cadmium` 오탐 근거를 재지 않았으므로 제외했다.
+ *    풀어 쓴 통화어(`euro`·`dollar`)도 **미측정이라 넓히지 않았다**.
+ */
+const CODE_FOLLOWED_BY_CURRENCY =
+  /^[ \t\u00a0]{0,2}(?:₩|원(?![가-힣])|won\b|krw\b|usd\b|eur\b|jpy\b|gbp\b|cny\b|\$|€|¥|£)/i;
+
+/** 🔵 라벨 ↔ 값의 **관계를 보존** 한다(CPO 요구 3). 🔴 기존 반환 계약은 아래에서 유지한다. */
+export interface LabeledProductCode {
+  /** 원문이 쓴 라벨(소문자 정규화 전 **원문 그대로**). */
+  label: string;
+  /** 추출된 코드(원문 그대로 · trim 만). */
+  value: string;
+}
+
+/**
+ * 🔵 라벨과 값을 **짝으로** 돌려준다. 🔴 지어내지 않는다.
+ *
+ * 🔴🔴 **Contract M — 값이 둘 이상 «서로 다르면» 고르지 않는다**(CPO 요구 「복수·충돌 시
+ *    임의 선택 금지」). `recoverModelCodeFromDetail` 의 Contract C 와 **같은 원칙** 이다.
+ *    🟢 같은 값이 여러 라벨로 반복되는 것은 **충돌이 아니다**(중복 제거 후 1개면 채택).
+ */
+export function extractLabeledProductCodes(text: string | null | undefined): LabeledProductCode[] {
+  if (!text) return [];
+  const out: LabeledProductCode[] = [];
+  const re = LABELED_PRODUCT_CODE_RE();
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    const value = m[1]?.trim();
+    if (!value) continue;
+    /**
+     * 🔴 **가격 방어** — 값 바로 뒤가 통화 표시면 그것은 품번이 아니다(`상품코드 88000원`).
+     * 🟢 숫자 품번 자체는 **허용** 한다(PèPè `01325` 가 실제 품번이다 · 위 주석 참고).
+     */
+    if (CODE_FOLLOWED_BY_CURRENCY.test(text.slice(m.index + m[0].length))) continue;
+    /** 🟢 라벨 원문은 매치 전체에서 값 부분을 떼어 낸 앞머리다. */
+    const label = m[0].slice(0, m[0].length - (m[1]?.length ?? 0)).replace(/[:\s]+$/, "").trim();
+    out.push({ label, value });
+  }
+  return out;
+}
 
 export function extractLabeledProductCode(text: string | null | undefined): string | null {
-  if (!text) return null;
-  const match = LABELED_PRODUCT_CODE_RE.exec(text);
-  return match?.[1]?.trim() ?? null;
+  const found = extractLabeledProductCodes(text);
+  if (found.length === 0) return null;
+  const distinct = [...new Set(found.map((f) => f.value.toUpperCase()))];
+  /** 🔴 Contract M — 서로 다른 값이 둘 이상이면 **null**(지어내지 않는다). */
+  if (distinct.length !== 1) return null;
+  /** 🟢 원문 표기를 그대로 돌려준다(대문자로 바꾸지 않는다 — 기존 계약). */
+  return found[0]!.value;
 }
 
 /**

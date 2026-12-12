@@ -19,12 +19,12 @@
  */
 import { describe, expect, it } from "vitest";
 import { readFileSync, writeFileSync, existsSync, mkdirSync } from "node:fs";
+import { extractLabeledProductCodes as ownerExtractLabeledProductCodes } from "@commerce/shared/src/product-facts";
 import path from "node:path";
 import { productFactsFromListing } from "@commerce/crawler/src/comparison-search/seller-facts";
 import { confirmBrandCodeInTitle } from "@commerce/crawler/src/comparison-search/domestic-identifiers";
 import { findBrandAliasMentions } from "@commerce/crawler/src/comparison-search/brand-alias";
 import { brandsCompatible } from "@commerce/crawler/src/comparison-search/cross-seller";
-import { extractLabeledProductCodes } from "@commerce/shared/src/product-facts";
 
 const DIR = __dirname;
 const EVID = path.join(DIR, "fixtures", "mi-reeval-03-keyword-input.json");
@@ -57,6 +57,33 @@ const key = (code: unknown, url: unknown) => `${s(code).toUpperCase()}|${s(url)}
 
 /** 세 상태 — 🔴 「모른다」와 「달랐다」를 섞지 않는다. */
 type Tri = "PRESENT" | "ABSENT" | "CONFLICT";
+
+/**
+ * 🔴🔴 S1(2026-12-12) — **이 하니스의 owner 가 저장소에 없다.**
+ *
+ * `extractLabeledProductCodes`(복수형)는 **어느 본커밋·어느 커밋에도 없다**
+ * (`git log --all -S` · 모든 ref 전수 확인). 운영엔 단수형
+ * `extractLabeledProductCode`(`packages/shared/src/product-facts.ts:886`)만 있고 그것은
+ * **Contract M(복수·충돌이면 null)을 구현하지 않는다.**
+ * ⟹ 이 하니스는 **생성 이후 한 번도 로드된 적이 없다**(import 시점 TypeError).
+ *
+ * 🟢 그래서 **가짜 구현을 넣지 않고** skip 으로 내리고, 아래 자기만료
+ *    계약이 **owner 가 생기는 순간 FAIL** 하게 해서 이 skip 을 깨워 올린다.
+ * 🔴 Contract M 을 **직접 구현하지 않았다** — 표준 §3.4 Identity 변경 7조건이
+ *    걸리고 CPO 승인 전 정책 집행은 금지다.
+ */
+/**
+ * 🔵🔵 **v4 PART 3 이후 — owner 가 생겼으니 skip 을 해제한다.**
+ *
+ * 🔴 S1 시점의 기록은 정확했다 — `extractLabeledProductCodes`(부수형)는 어떤 커밋에도 없었고,
+ *    그래서 이 하니스는 **한 번도 로드된 적이 없었다**. 그 상황은 **미커밋 사용자 산출물** 이었고
+ *    CPO v4 PART 3 이 **보존 전용 커밋** 을 승인해 저장소에 들어왔다.
+ * 🟢 그래서 **가짜 구현을 지우고 운영 owner 를 그대로 import** 한다 —
+ *    자기만료 계약이 지시한 그대로다(그 계약은 이 파일에서 지운다).
+ * 🔴 하니스 내용은 **한 글자도 고치지 않았다** — 기대값도 숫자도 그대로 두었다.
+ */
+const extractLabeledProductCodes = (text: string | null | undefined): { value: string; label: string }[] =>
+  ownerExtractLabeledProductCodes(text);
 
 describe("KIDS 핵심 식별 증거 감사 (평가 전용 · verdict 재계산 0)", () => {
   const evid = (JSON.parse(readFileSync(EVID, "utf8")) as { pairs: EvidPair[] }).pairs;

@@ -1,0 +1,31 @@
+diff --git a/apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mllc-01-labeled-code-counterfactual.json b/apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mllc-01-labeled-code-counterfactual.json
+index 768111ef..d0a23354 100644
+--- a/apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mllc-01-labeled-code-counterfactual.json
++++ b/apps/admin/src/app/api/price-history/_lib/__tests__/preserved/mllc-01-labeled-code-counterfactual.json
+@@ -17,7 +17,7 @@
+     "③ GT SIMILAR verdict 변화": 0,
+     "④ 미라벨 verdict 변화": 0,
+     "⑤ 전 분모 verdict 변화": 0,
+-    "⑥ 전 분모 brandModelCode 칸 변화": 10
++    "⑥ 전 분모 brandModelCode 칸 변화": 9
+   },
+   "stepA2WithConfirmPath": {
+     "확인 경로가 BASE 에서 발화한 쌍": 61,
+@@ -3066,7 +3066,7 @@
+       },
+       "label": {
+         "verdict": "SIMILAR",
+-        "brandModelCode": "BJ87",
++        "brandModelCode": null,
+         "axisPoints": {
+           "TITLE": 1,
+           "CATEGORY": 1
+@@ -3078,7 +3078,7 @@
+         "conflicts": []
+       },
+       "verdictChanged": false,
+-      "codeChanged": true
++      "codeChanged": false
+     },
+     {
+       "originCode": null,

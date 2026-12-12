@@ -1,0 +1,2636 @@
+{
+ "note": "🔴 간소화 기준 ① 실행 가능성 · 기존 KIDS 109건만 · 운영 0 · HTTP 0 · DB 쓰기 0 · 🔴 분류 기준은 **CLAUDE.md §5-D 핵심 조합** 을 그대로 썼다(새 threshold 0) · 🔴 브랜드 축은 기존 `axisStatus.BRAND` 를 읽기만 했다(재도출 0) · 🔴 이미지는 쓰지 않았다 · 🔴 DIFFERENT/SIMILAR 를 차단 규칙으로 쓰지 않았다",
+ "denominators": {
+  "pairs": 109,
+  "originUrlsRecoveredFromDb": 27,
+  "originCodeAbsentRows": 28,
+  "originTitleAbsentRows": 17,
+  "originCodeAbsentUniqueCandidateUrls": 26,
+  "originTitleAbsentUniqueCandidateUrls": 17,
+  "overlapUniqueCandidateUrls": 0,
+  "unionUniqueCandidateUrls": 43,
+  "overlapNote": "🔴 28 + 17 을 **합산하지 않는다** — 고유 후보 URL 기준 26 + 17 · 겹침 0 · 합집합 43"
+ },
+ "answer": {
+  "basicInfoJudgeable": 11,
+  "gainedByExistingDetailRecovery": 0,
+  "ceoReviewNeeded": 7,
+  "insufficientEvenWithExistingData": 91
+ },
+ "tallyBefore": {
+  "CEO_REVIEW": 7,
+  "INSUFFICIENT": 91,
+  "JUDGEABLE": 11
+ },
+ "tallyAfter": {
+  "CEO_REVIEW": 7,
+  "INSUFFICIENT": 91,
+  "JUDGEABLE": 11
+ },
+ "originRecoveryEffect": {
+  "titleFilledFromDb": 0,
+  "descFilledFromDb": 0,
+  "note": "🔵 원상품 제목·설명문은 **운영 DB 에 이미 있다**(27/27) — 새 수집 없이 읽어 쓸 수 있다"
+ },
+ "ceoReviewList": [
+  {
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/stamp-bloom-all-over-reversible-jacket-by-bobo-choses",
+   "humanGt": null,
+   "axes": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  },
+  {
+   "candidateDomain": "cemarose.ca",
+   "candidateUrl": "https://cemarose.ca/products/bobo-choses-kids-booty-ghosts-sweatshirt-light-blue-c7907",
+   "humanGt": "DIFFERENT",
+   "axes": {
+    "brand": "UNKNOWN",
+    "code": "CONFLICT",
+    "name": "UNKNOWN"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  },
+  {
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://www.junioredition.com/products/hug-hairy-monster-baby-t-shirt-by-bobo-choses",
+   "humanGt": "SAME",
+   "axes": {
+    "brand": "UNKNOWN",
+    "code": "CONFLICT",
+    "name": "UNKNOWN"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  },
+  {
+   "candidateDomain": "tinyapple.net",
+   "candidateUrl": "https://www.tinyapple.net/en-kr/products/bobo-choses-bobo-choses-pop-t-shirt-blue",
+   "humanGt": "DIFFERENT",
+   "axes": {
+    "brand": "UNKNOWN",
+    "code": "CONFLICT",
+    "name": "UNKNOWN"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  },
+  {
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/booty-ghosts-t-shirt-by-bobo-choses",
+   "humanGt": null,
+   "axes": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  },
+  {
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/mush-monster-duo-baby-sweatshirt-by-bobo-choses",
+   "humanGt": null,
+   "axes": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  },
+  {
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/bobo-choses-embossed-t-shirt-by-bobo-choses",
+   "humanGt": "SIMILAR",
+   "axes": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "why": "품번이 양쪽에 있으나 다르다"
+  }
+ ],
+ "rows": [
+  {
+   "originCode": "B226AB097",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/stamp-bloom-all-over-reversible-jacket-by-bobo-choses",
+   "humanGt": null,
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AB097"
+   ],
+   "candidateCodes": [
+    "B226AC097"
+   ],
+   "nameSharedTokens": [
+    "stamp",
+    "bloom",
+    "all",
+    "over"
+   ]
+  },
+  {
+   "originCode": "B226AB097",
+   "candidateDomain": "nickis.com",
+   "candidateUrl": "https://nickis.com/products/colmar-daunenjacke-reversible-quilted-marineblau-7404628282",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AB097"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "reversible"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "biskuit.kr",
+   "candidateUrl": "https://biskuit.kr/product/%eb%b3%b4%eb%b3%b4%ec%87%bc%ec%a6%88-%ed%97%88%ea%b7%b8-%ed%97%a4%ec%96%b4%eb%a6%ac-%eb%aa%ac%ec%8a%a4%ed%84%b0-%ed%8b%b0%ec%85%94%ec%b8%a0-b226ac009/8891/category/367/display/1/",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "bobochoses.com",
+   "candidateUrl": "https://bobochoses.com/products/b226ab040-hug-hairy-monster-t-shirt",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "bornyesterdaykids.com",
+   "candidateUrl": "https://bornyesterdaykids.com/products/bobo-choses-baby-hug-hairy-monster-l-s-t-shirt-booo-bo-choses-tag-denim-pants-set-light-blue-red",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "cemarose.ca",
+   "candidateUrl": "https://cemarose.ca/products/bobo-choses-kids-booty-ghosts-sweatshirt-light-blue-c7907",
+   "humanGt": "DIFFERENT",
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "CONFLICT",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC031"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "cissywears.com",
+   "candidateUrl": "https://cissywears.com/products/bobo-choses-babyhug-hairy-monster-t-shirt",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "global.trenbe.com",
+   "candidateUrl": "https://global.trenbe.com/products/bobo-choses-kids-hug-hairy-monster-long-sleeve-t-shirt-light-blue-b226ac009-451-160484657-p",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "global.trenbe.com",
+   "candidateUrl": "https://global.trenbe.com/products/bobo-choses-kids-hug-hairy-monster-long-sleeve-t-shirt-light-blue-b226ac009-451-160484657-p",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": [
+    "hug",
+    "hairy",
+    "monster",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/hug-hairy-monster-t-shirt-by-bobo-choses",
+   "humanGt": "SAME",
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": [
+    "hug",
+    "hairy",
+    "monster",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/hug-hairy-monster-t-shirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": [
+    "hug",
+    "hairy",
+    "monster",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://www.junioredition.com/products/hug-hairy-monster-baby-t-shirt-by-bobo-choses",
+   "humanGt": "SAME",
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "CONFLICT",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AB040"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://www.junioredition.com/en-kr/collections/bobo-choses/products/hug-hairy-monster-t-shirt-by-bobo-choses",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "kids21.com",
+   "candidateUrl": "https://kids21.com/products/700005621lbl",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "m.luxboy.com",
+   "candidateUrl": "https://m.luxboy.com/product/a14338197cb8698cd92c86431cce8d05",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "miniboutique.co.kr",
+   "candidateUrl": "https://miniboutique.co.kr/product/bobo-chosest-shirt-b226ac009/28043/",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "parkette.ca",
+   "candidateUrl": "https://www.parkette.ca/products/hug-hairy-monster-sweatshirt",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "scoutandcokids.com",
+   "candidateUrl": "https://scoutandcokids.com/collections/bobo-choses/products/bobo-choses-hug-hairy-monster-t-shirt",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "stockmann.ee",
+   "candidateUrl": "https://www.stockmann.ee/et-ee/bobo-choses-trikoosark-hug-monster/18119748633-1.html",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "thefrontshop.com",
+   "candidateUrl": "https://www.thefrontshop.com/products/hug-hairy-monster-t-shirt",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "tinyapple.net",
+   "candidateUrl": "https://www.tinyapple.net/products/bobo-choses-hug-hairy-monster-t-shirt-light-blue",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "tinyapple.net",
+   "candidateUrl": "https://www.tinyapple.net/en-kr/products/bobo-choses-bobo-choses-pop-t-shirt-blue",
+   "humanGt": "DIFFERENT",
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "CONFLICT",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC142"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "tinyapple.net",
+   "candidateUrl": "https://www.tinyapple.net/en-kr/products/bobo-choses-hug-hairy-monster-t-shirt-light-blue",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": null,
+   "originDescSource": null,
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/pale-blue-3d-logo-t-shirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/pale-blue-3d-logo-t-shirt",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/blue-tie-dye-polo-bear-t-shirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": null,
+   "candidateUrl": "https://www.junioredition.com/products/hug-hairy-monster-t-shirt-by-bobo-choses",
+   "humanGt": "SAME",
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [
+    "B226AC009"
+   ],
+   "nameSharedTokens": [
+    "hug",
+    "hairy",
+    "monster",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC009",
+   "candidateDomain": null,
+   "candidateUrl": "https://scoutandcokids.com/products/bobo-choses-hug-hairy-monster-t-shirt",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC009"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "hug",
+    "hairy",
+    "monster",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC010",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/booty-ghosts-t-shirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC010"
+   ],
+   "candidateCodes": [
+    "B226AC141"
+   ],
+   "nameSharedTokens": [
+    "booty",
+    "ghosts",
+    "shirt",
+    "bobo"
+   ]
+  },
+  {
+   "originCode": "B226AC010",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/booty-ghosts-long-sleeve-t-shirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC010"
+   ],
+   "candidateCodes": [
+    "B226AC010"
+   ],
+   "nameSharedTokens": [
+    "booty",
+    "ghosts",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC010",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/booty-ghosts-long-sleeve-t-shirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC010"
+   ],
+   "candidateCodes": [
+    "B226AC010"
+   ],
+   "nameSharedTokens": [
+    "booty",
+    "ghosts",
+    "long",
+    "sleeve"
+   ]
+  },
+  {
+   "originCode": "B226AC017",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/hugo-boss-baby-boys-double-b-graphic-t-shirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC017"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC017",
+   "candidateDomain": "nickis.com",
+   "candidateUrl": "https://nickis.com/products/bobo-choses-t-shirt-cremeweiss-3006678709",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC017"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC017",
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/charlie-white-mandarin-collar-shirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC017"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC017",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/white-stripe-graphic-t-shirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC017"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC029",
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/michael-kors-kids-girls-sweater-pink-r15223-44v",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC029"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/fendi-baby-boys-sweatshirt-blue-buh088-8ra-f19j4",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/stone-island-junior-kids-boys-sweatshirt-blue-6100001-s0a20-v004b",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-sweatsuit-blue-moon-organic-cotton",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/bobo-choses-pop-sweatshirt-by-bobo-choses",
+   "humanGt": "SAME",
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [
+    "B226AC033"
+   ],
+   "nameSharedTokens": [
+    "bobo",
+    "choses",
+    "pop",
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/hugo-boss-navy-zip-sweatshirt",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/lacoste-navy-sweatshirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/maya-blue-cotton-sweater-top",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "shoppiccoliandco.com",
+   "candidateUrl": "https://shoppiccoliandco.com/products/jude-navy-baby-boy-anchor-sweater",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC033",
+   "candidateDomain": "tiptoeboutique.com",
+   "candidateUrl": "https://tiptoeboutique.com/products/b226ac033-midnight-blue",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC033"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "bobo",
+    "choses",
+    "pop",
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC036",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-sweatsuit-blue-moon-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC036"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC036",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/mush-monster-duo-baby-sweatshirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC036"
+   ],
+   "candidateCodes": [
+    "B226AB059"
+   ],
+   "nameSharedTokens": [
+    "mush",
+    "monster",
+    "duo",
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC036",
+   "candidateDomain": null,
+   "candidateUrl": "https://www.beaumonde.co.kr/goods/goods_view.php?goodsno=1000014013",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC036"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC036",
+   "candidateDomain": null,
+   "candidateUrl": "https://www.donokids.com/shop/shopdetail.html?branduid=3362797&type=x&current_category=058",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC036"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "mush",
+    "monster",
+    "duo",
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC038",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-sweatsuit-blue-moon-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC038"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC038",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/hidden-monster-sweatshirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC038"
+   ],
+   "candidateCodes": [
+    "B226AC038"
+   ],
+   "nameSharedTokens": [
+    "hidden",
+    "monster",
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC038",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/fendi-blue-ff-sweater",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC038"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC038",
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/maya-blue-cotton-sweater-top",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC038"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC041",
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/ea7-emporio-armani-kids-boys-polo-navy-7b000023-af1290-ub102",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC041"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "polo"
+   ]
+  },
+  {
+   "originCode": "B226AC041",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-sweatsuit-blue-moon-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC041"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC041",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/fendi-blue-ff-sweater",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC041"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC041",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/navy-logo-rugby-sweatshirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC041"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC043",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-sweatsuit-blue-moon-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC043"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC043",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/stone-island-blue-sweatshirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC043"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC043",
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/maya-blue-cotton-sweater-top",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC043"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC043",
+   "candidateDomain": "shoppiccoliandco.com",
+   "candidateUrl": "https://shoppiccoliandco.com/products/blue-bears-knitted-sweater",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC043"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC043",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/blue-half-zip-sweatshirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC043"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "half",
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/versace-kids-baby-boys-denim-blue-1009197-1a08511-1d200",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "denim"
+   ]
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/gingham-woven-trousers",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/taxi-saurus-tag-denim-pants-by-bobo-choses",
+   "humanGt": null,
+   "before": "JUDGEABLE",
+   "after": "JUDGEABLE",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "MATCH",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [
+    "B226AC073"
+   ],
+   "nameSharedTokens": [
+    "taxi",
+    "saurus",
+    "tag",
+    "denim"
+   ]
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/diesel-viker-jeans",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "nickis.com",
+   "candidateUrl": "https://nickis.com/products/polo-ralph-lauren-jeans-blau-3402271700",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/sparkle-blue-denim-jeans",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "denim"
+   ]
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/denim-blue-jeans",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "denim"
+   ]
+  },
+  {
+   "originCode": "B226AC073",
+   "candidateDomain": null,
+   "candidateUrl": "https://www.donokids.com/shop/shopdetail.html?branduid=3362810&type=x&current_category=058",
+   "humanGt": "SAME",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC073"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "taxi",
+    "saurus",
+    "tag",
+    "denim"
+   ]
+  },
+  {
+   "originCode": "B226AC110",
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/dolce-gabbana-kids-boys-dg-t-shirt-white-l4jthvg7nvc-s9000",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC110"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "embossed",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC110",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/bobo-choses-embossed-t-shirt-by-bobo-choses",
+   "humanGt": "SIMILAR",
+   "before": "CEO_REVIEW",
+   "after": "CEO_REVIEW",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "CONFLICT",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC110"
+   ],
+   "candidateCodes": [
+    "B226AC111"
+   ],
+   "nameSharedTokens": [
+    "bobo",
+    "choses",
+    "embossed",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC110",
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/marc-jacobs-black-t-shirt",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC110"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC110",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/white-multi-sequin-logo-crop-t-shirt",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC110"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": "B226AC170",
+   "candidateDomain": "nickis.com",
+   "candidateUrl": "https://nickis.com/products/levis-sweatshirt-rot-7401897725",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC170"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "sweatshirt"
+   ]
+  },
+  {
+   "originCode": "B226AC170",
+   "candidateDomain": "shoppiccoliandco.com",
+   "candidateUrl": "https://shoppiccoliandco.com/products/rudolph-knitted-sweater",
+   "humanGt": "DIFFERENT",
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226AC170"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "B226TC175",
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-sweater-suit-biscuit-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "B226TC175"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": "WK21A165",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/double-deerstalker-cap-in-blue-soft-tan-by-wynken",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "WK21A165"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "double",
+    "deerstalker",
+    "cap",
+    "blue"
+   ]
+  },
+  {
+   "originCode": "WK21W97",
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/mixed-media-jacket-in-blue-mix-by-wynken",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "WK21W97"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "mixed",
+    "media",
+    "jacket",
+    "mix"
+   ]
+  },
+  {
+   "originCode": "WK21W97",
+   "candidateDomain": "nickis.com",
+   "candidateUrl": "https://nickis.com/products/wynken-jacke-mixed-media-mehrfarbig-7400851022",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "WK21W97"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "mixed",
+    "media"
+   ]
+  },
+  {
+   "originCode": "WK21W97",
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/black-puffer-coat-4",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "NO_OVERLAP"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [
+    "WK21W97"
+   ],
+   "candidateCodes": [],
+   "nameSharedTokens": []
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/givenchy-baby-girls-dress-pink-h31301-46g",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "dress"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/moncler-kids-enfant-baby-k2f-jacket-brown-1a00024-597z8-246",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "jacket",
+    "brown"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "designerkidswear.com",
+   "candidateUrl": "https://designerkidswear.com/products/mackage-kids-jesse-blue-jesse-bl",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "jacket",
+    "blue"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/color-block-jacket-pastel-blue-mellow-yellow",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "jacket",
+    "blue"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-ribbed-booties-grey-melange-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "grey",
+    "melange"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/kim-shirt-organic-cotton-sleet-check",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "organic",
+    "cotton",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "folkberlin.com",
+   "candidateUrl": "https://folkberlin.com/products/baby-ribbed-booties-grey-melange-organic-cotton",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "grey",
+    "melange"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/faux-fur-reversible-jacket-in-blue-ode-to-rose-by-wynken",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "reversible",
+    "jacket",
+    "blue"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/everyday-ghosts-all-over-baby-t-shirt-by-bobo-choses",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [
+    "B226AB039"
+   ],
+   "nameSharedTokens": [
+    "bobo",
+    "choses",
+    "shirt"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/tunique-with-hair-clip-in-garden-flowers-print-by-bonjour",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "tunique",
+    "with",
+    "hair",
+    "clip"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/pixel-abduction-all-over-reversible-jacket-by-bobo-choses",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [
+    "B226AC098"
+   ],
+   "nameSharedTokens": [
+    "reversible",
+    "jacket"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/bubble-sweatshirt-in-grey-melange-by-main-story",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "bubble",
+    "sweatshirt",
+    "grey",
+    "melange"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/mixed-media-jacket-in-ecru-mix-by-wynken",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "mixed",
+    "media",
+    "jacket",
+    "ecru"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/bubble-sweatshirt-in-grey-melange-by-main-story",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "bubble",
+    "sweatshirt",
+    "grey",
+    "melange"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/handsmock-apron-dress-in-natural-by-bonjour",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "handsmock",
+    "dress",
+    "bonjour"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "junioredition.com",
+   "candidateUrl": "https://junioredition.com/products/exclusive-handsmock-dress-in-pink-tapestry-by-bonjour",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "MATCH",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "handsmock",
+    "dress",
+    "bonjour"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/patachou-ecru-tweed-coat",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "ecru"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/mackage-jesse-blue-jacket",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "jacket",
+    "blue"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/givenchy-lilac-dress",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "dress"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "kidbizkid.com",
+   "candidateUrl": "https://kidbizkid.com/products/billieblush-reversible-leopard-jacket",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "reversible",
+    "jacket"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "nickis.com",
+   "candidateUrl": "https://nickis.com/products/colmar-daunenjacke-reversible-quilted-marineblau-7404628282",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "reversible"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/azalea-pink-flower-hair-clip",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "hair",
+    "clip"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "petitemaisonkids.com",
+   "candidateUrl": "https://petitemaisonkids.com/products/georgina-tartan-print-dress-with-red-bow",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "dress",
+    "print"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "shoppiccoliandco.com",
+   "candidateUrl": "https://shoppiccoliandco.com/products/preorder-beatrice-burgundy-handsmocked-girl-sleeves-dress-ships-end-of-october",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "dress",
+    "burgundy"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/lemon-print-dress",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "dress",
+    "print"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/blue-t-shirt",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "shirt"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/copy-of-coral-pink-broderie-anglaise-dress",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "UNKNOWN"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "dress"
+   ]
+  },
+  {
+   "originCode": null,
+   "candidateDomain": "villagekids.co.uk",
+   "candidateUrl": "https://villagekids.co.uk/products/blue-knitted-jacket",
+   "humanGt": null,
+   "before": "INSUFFICIENT",
+   "after": "INSUFFICIENT",
+   "changedByRecovery": false,
+   "axesAfter": {
+    "brand": "UNKNOWN",
+    "code": "UNKNOWN",
+    "name": "MATCH"
+   },
+   "originTitleSource": "fixture",
+   "originDescSource": "fixture",
+   "originCodeFound": [],
+   "candidateCodes": [],
+   "nameSharedTokens": [
+    "jacket",
+    "blue"
+   ]
+  }
+ ]
+}

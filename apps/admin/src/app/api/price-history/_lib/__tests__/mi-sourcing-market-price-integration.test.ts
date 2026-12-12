@@ -35,7 +35,17 @@ import type { CandidateReviewRow } from "../candidate-review";
 
 const LIB = join(__dirname, "..");
 /** 🔴 소스 축은 **주석을 벗기고** 본다 — 주석 문구로 통과하면 계약이 거짓이 된다. */
-const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
+/**
+ * 🔴🔴 **줄끝을 먼저 정규화한다**(v5 PART 1 · 2026-12-12).
+ *
+ * 이 저장소는 `core.autocrlf=true` 라 `.ts` 가 작업트리에서 **CRLF** 다. 그래서 B-6 의
+ * `INTEL.indexOf("\n}\n")` 가 **−1** 을 돌려주고 `slice(at, -1)` 이 **파일 끝까지** 삼켜
+ * 함수 밖 300줄 뒤의 `!== "KR"` 를 잡았다(그 함수 본문엔 **0건**). 🟢 단언의 뜻은 옳고
+ * 틀린 것은 줄끝 가정뿐이라 읽는 자리에서 한 번 정규화한다.
+ * 🔴 `origin/main` 격리 트리에서도 **같은 1건이 실패** 했다(선재 확정 · 운영 코드 무관).
+ */
+const strip = (s: string) =>
+  s.replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
 const INTEL = strip(readFileSync(join(LIB, "market-intelligence.ts"), "utf8"));
 const SAVED = strip(readFileSync(join(LIB, "saved-candidate-rows.ts"), "utf8"));
 const CHECK = strip(

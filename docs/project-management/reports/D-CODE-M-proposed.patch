@@ -1,0 +1,61 @@
+diff --git a/packages/shared/src/product-facts.ts b/packages/shared/src/product-facts.ts
+index d4e8e2cf..c4386887 100644
+--- a/packages/shared/src/product-facts.ts
++++ b/packages/shared/src/product-facts.ts
+@@ -883,10 +883,54 @@ export function extractUrlSlug(url: string | null | undefined): string | null {
+  */
+ const LABELED_PRODUCT_CODE_RE = /\b(?:product|article)\s+code[:\s]+([A-Za-z0-9][A-Za-z0-9-]{2,29})\b/i;
+ 
++/**
++ * ════════════════════════════════════════════════════════════════════════════
++ * 🔴🔴 D-CODE-M(CPO 승인, 2026-12-12) — **위 문단이 약속한 두 가드가 코드에 없었다.**
++ * ════════════════════════════════════════════════════════════════════════════
++ *
++ * `packages/crawler/src/comparison-search/seller-facts.ts` 의 주석이 이 함수의 계약을
++ * 「복수면 **null**(Contract M) · 값 뒤가 **통화면 버린다**」로 적어 뒀는데, 실제 코드는
++ * **정규식 한 번 · 첫 일치 반환** 이었다(S1 실측):
++ * ```
++ * "Product code B226AC009. Article code B226AC033."  → 🔴 "B226AC009" (약속: null)
++ * "Product code 88000₩"                              → 🔴 "88000"     (약속: null)
++ * ⟹ **가격 숫자가 `brandModelCode` 로 들어갈 수 있었다** — Identity 오염 경로다
++ * ```
++ *
++ * 🔴 **일반적인 숫자형 품번까지 일괄 차단하지 않는다**(CPO 명시). 버리는 것은
++ *    「숫자만인 값 **그리고** 그 값에 통화 표기가 붙어 있는 경우」 하나다 ⟹
++ *    `Product code 88000` 은 **그대로 품번으로 읽는다**(라벨이 그렇게 불렀으므로).
++ * 🔴 대소문자를 바꾸지 않는다 — 중복 판별만 대소문자 무시로 하고 **원문 그대로** 돌려준다.
++ * 🔴 라벨 어휘(`product|article code`)를 넓히지 않았다 — 그것은 **새 수집 규칙** 이고
++ *    이 결정의 범위가 아니다(그래서 `Model code` · `상품코드` 는 지금도 읽지 않는다).
++ */
++const LABELED_CODE_IS_DIGITS_ONLY = /^\d+$/;
++/** 값 **뒤** 에 붙는 통화 표기(공백 2칸까지 허용). */
++const CURRENCY_FOLLOWS_VALUE_RE = /^\s{0,2}(?:₩|원|won\b|krw\b|usd\b|eur\b|jpy\b|gbp\b|cny\b|\$|€|¥|£)/i;
++/**
++ * 🔴 값 **앞** 의 통화 기호(`Product code €120` · `Product code: $120`)는 가드가 **필요 없다** —
++ *    위 정규식의 값 패턴이 `[A-Za-z0-9]` 로 시작해야 해서 그 모양은 **애초에 일치하지 않는다**
++ *    (실측 확인 · 둘 다 null). 🔴 그래서 **닿지 않는 가드를 두지 않았다**.
++ */
++
+ export function extractLabeledProductCode(text: string | null | undefined): string | null {
+   if (!text) return null;
+-  const match = LABELED_PRODUCT_CODE_RE.exec(text);
+-  return match?.[1]?.trim() ?? null;
++  /** 🔴 전역 스캔이 필요하다 — 위 정규식은 비전역이라 **첫 일치만** 본다. */
++  const scan = new RegExp(LABELED_PRODUCT_CODE_RE.source, "gi");
++  /** 대문자 키 → 원문 값. 같은 값이 반복되면 한 칸이다(Contract M 은 «다른 값» 을 막는다). */
++  const distinct = new Map<string, string>();
++  for (let m = scan.exec(text); m !== null; m = scan.exec(text)) {
++    const value = m[1]?.trim();
++    if (!value) continue;
++    if (LABELED_CODE_IS_DIGITS_ONLY.test(value)) {
++      const after = text.slice(m.index + m[0].length);
++      if (CURRENCY_FOLLOWS_VALUE_RE.test(after)) continue;
++    }
++    const key = value.toUpperCase();
++    if (!distinct.has(key)) distinct.set(key, value);
++  }
++  if (distinct.size !== 1) return null;
++  return distinct.values().next().value ?? null;
+ }
+ 
+ /**
