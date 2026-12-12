@@ -2505,6 +2505,17 @@ export function DomesticPriceIntelligencePanel({
    */
   const [identityEvidence, setIdentityEvidence] = useState<IdentityEvidencePayload | null>(null);
   /**
+   * 🔵🔵🔵 **G-B — AI Search 를 «왜 돌리지 않았는가»**(CEO·CPO 확정 2026-12-07).
+   *
+   * 🔴🔴 **이 칸이 「후보 0」과 «다른 상태» 다.** 패널의 기존 계약(:1934)이 이미 두 상태를
+   *    가르고 있다 — `rows === null`「조회가 돌지 않았다」 ↔ `rows === []`「돌았는데 후보 0」.
+   *    여기에 **세 번째** 가 생긴다: **「물어보지 않았다」**(브랜드 미확인 · 품번 없음 · 미설정).
+   * 🔴 그래서 이 값을 후보 배열에 섞지 않고 **자기 칸** 으로 들고 있는다 — 섞으면
+   *    「검색했는데 없다」로 읽혀 **검색하지 않은 상품을 검색한 것처럼** 보인다(CPO 완료 조건).
+   * 🟢 `null` 은 「skip 아님」이다(정상 진행했거나 응답이 그 칸을 주지 않았다).
+   */
+  const [webSearchSkipped, setWebSearchSkipped] = useState<string | null>(null);
+  /**
    * 🔴🔴 WU-049 — **해외 참고가격.** MI 가 이미 계산한 집계를 받는다.
    *    🟢 이 값은 **이번 확인에만** 산다 — GET 경로는 transient 를 넘기지 않아
    *       항상 비어 있다(설계). 그래서 상태로 들고 다른 값을 덮어쓰지 않는다.
@@ -2588,6 +2599,15 @@ export function DomesticPriceIntelligencePanel({
         webSearchEvidence?: GeminiTransientRow[] | null;
         /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **MI 입력이 아니다**(표시 전용). */
         weakCandidateEvidence?: GeminiTransientRow[] | null;
+        /**
+         * 🔵🔵🔵 **G-B — 「왜 검색하지 않았는가」를 화면이 말한다**(CEO·CPO 확정 2026-12-07).
+         *
+         * 🟢 이 칸은 **서버가 이미 보내고 있었다**(`run-domestic-price-check.ts:664` ·
+         *    `webSearchMetrics = pool.metrics`) — 응답 계약을 **새로 만들지 않았다**.
+         *    빠진 것은 **화면이 그것을 읽는 줄 하나** 였다(E2E-03 · CORE-2R-5 와 같은 모양).
+         * 🔴 `skipped` 를 「후보 0」으로 **읽지 않는다** — §3 상태 구분 계약을 보라.
+         */
+        webSearchMetrics?: { skipped?: string | null } | null;
       } | null;
     };
     setOverseasReference(j.overseasReference ?? null);
@@ -2611,6 +2631,10 @@ export function DomesticPriceIntelligencePanel({
      *    (빈 배열로 바꾸지 않는다 — 그러면 「대조 대상 0」과 구분이 사라진다).
      */
     setIdentityEvidence(j.identityEvidence ?? null);
+    /**
+     * 🔵 G-B — 🔴 `?? null` 이 **「묻지 않았다」와 「물었다」를 가른다**(빈 문자열로 바꾸지 않는다).
+     */
+    setWebSearchSkipped(j.domesticShop?.webSearchMetrics?.skipped ?? null);
   }, [autoCheckResult]);
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -3206,6 +3230,14 @@ export function DomesticPriceIntelligencePanel({
         setWeakCandidateEvidence(json.domesticShop?.weakCandidateEvidence ?? null);
         /** 🔵 IDENTITY-EVIDENCE-API-UI-1 — **「🔄 다시 분석」 경로에도 같은 줄** 이 필요하다. */
         setIdentityEvidence((json as { identityEvidence?: IdentityEvidencePayload | null }).identityEvidence ?? null);
+        /**
+         * 🔵 G-B — 🔴 **「🔄 다시 분석」 경로에도 같은 줄** 이 필요하다(소비처 둘).
+         *    🔴 이 줄을 빠뜨리면 다시 분석했을 때 **직전 skip 안내가 그대로 남는다**.
+         */
+        setWebSearchSkipped(
+          (json.domesticShop as { webSearchMetrics?: { skipped?: string | null } | null } | null | undefined)
+            ?.webSearchMetrics?.skipped ?? null,
+        );
         setUrlCandidateNotice(describeUrlCandidateMetrics(json.domesticShop?.urlCandidateMetrics ?? null));
         /** 🔵 서버가 「취급 제외라 시작하지 않았다」를 돌려주면 **그 문구를 그대로** 쓴다(사본 0). */
         setBrandExcludedNotice(json.domesticShop?.brandExcluded?.notice ?? null);
@@ -3348,6 +3380,11 @@ export function DomesticPriceIntelligencePanel({
       weakCandidateEvidence={weakCandidateEvidence}
       /** 🔵 IDENTITY-EVIDENCE-API-UI-1 — 표시 전용. 🔴 `miJudgement`·요약·가격 축에 넘기지 않는다. */
       identityEvidence={identityEvidence}
+      /**
+       * 🔵 G-B — 「AI Search 를 돌리지 않았다」. 🔴 **표시 전용** 이다 —
+       *    `miJudgement`·요약·가격 축·후보 배열 **어디에도** 넘기지 않는다.
+       */
+      webSearchSkipped={webSearchSkipped}
       /** 🔴 WU-132 ④ — 검토 구역의 원본 ↔ 후보 육안 비교용. 판정에 들어가지 않는다. */
       originImageUrl={originImageUrl}
       originTitle={originTitle}
@@ -3862,6 +3899,8 @@ export function MiPanelView({
   weakCandidateEvidence = null,
   /** 🔵 IDENTITY-EVIDENCE-API-UI-1 — 표시 전용. 🔴 `null` = 그 경로가 돌지 않았다. */
   identityEvidence = null,
+  /** 🔵 G-B — `null` = skip 아님. 🔴 「후보 0」과 **다른 상태** 다. */
+  webSearchSkipped = null,
   /** 🔴 WU-132 ④ — 검토 구역의 원본 ↔ 후보 육안 비교용. 판정에 들어가지 않는다. */
   originImageUrl = null,
   originTitle = null,
@@ -3937,6 +3976,12 @@ export function MiPanelView({
   domesticListingEvidence?: GeminiTransientRow[] | null;
   /** 🔴 E2E-04 — SP-07 외부 검색(AI Search) 후보. 위 넷과 **다른 출처** 다. */
   webSearchEvidence?: GeminiTransientRow[] | null;
+  /**
+   * 🔵🔵🔵 **G-B — AI Search 를 «돌리지 않은» 사유**(CEO·CPO 확정 2026-12-07).
+   * 🔴 후보 배열이 **아니다** — 「물어보지 않았다」는 상태 하나다.
+   * 🔴 `buildMarketJudgement`·요약 집계·가격 축에 **넣지 않는다**(표시 전용).
+   */
+  webSearchSkipped?: string | null;
   /**
    * 🔵🔵 DIP-01 — ⑧ 게이트가 버린 후보.
    * 🔴🔴 **`buildMarketJudgement` 에 넘기지 않는다** — 판정을 끝내지 않은 후보이고,
@@ -5054,6 +5099,26 @@ export function MiPanelView({
           🟢 그리고 후보가 없으면 두 구역 모두 **아무것도 렌더하지 않는다** —
              기본 화면은 한 픽셀도 바뀌지 않는다(그 성질은 컴포넌트가 보장한다).
         */}
+        {/*
+          🔵🔵🔵 **G-B — 「AI Search 를 진행하지 않았다」를 화면이 말한다**(CEO·CPO 확정 2026-12-07).
+
+          🔴🔴 **후보 구역보다 «앞» 에 선다.** 뒤에 두면 셀러가 빈 후보 목록을 먼저 보고
+             「검색했는데 없다」로 읽는다 — 그것이 CPO 가 금지한 **「검색하지 않은 상품을
+             검색한 것처럼 보이게 하는 것」** 이다.
+          🔴 `NO_BRAND` **하나에만** 선다 — `NO_MODEL_CODE`·`NOT_CONFIGURED` 는 기존 동작을
+             그대로 두고 **이 문장을 만들지 않는다**(그 둘은 다른 사유이고 이번 범위가 아니다).
+          🔴 후보 배열을 **건드리지 않는다** — 다른 출처(국내 목록·해외 자동·재투입 등)의
+             결과는 그대로 아래에 선다. 지우거나 숨기지 않는다.
+        */}
+        {webSearchSkipped === "NO_BRAND" ? (
+          <p
+            data-web-search-skipped="NO_BRAND"
+            className="rounded-md bg-surface-muted px-3 py-2 text-[12px] leading-relaxed text-text-secondary"
+          >
+            원상품의 브랜드 정보를 확인할 수 없습니다. 상품 정보를 확인한 후 다시 시도해 주세요. 브랜드
+            확인이 되지 않아 AI Search를 진행하지 않았습니다.
+          </p>
+        ) : null}
         <TransientCandidateSections web={geminiEvidence} supplied={urlCandidateEvidence} overseasAuto={overseasAutoEvidence} reviewedSame={reviewedSameEvidence} domesticListing={domesticListingEvidence} webSearch={webSearchEvidence} weak={weakCandidateEvidence} notice={urlCandidateNotice} overseasReference={overseasReference} domesticReference={domesticReference} domesticReview={domesticReview} onDomesticReview={handleDomesticReview} reviewSaveState={reviewSaveState} reviewHistory={reviewHistory} originImageUrl={originImageUrl} originTitle={originTitle} />
         {/* 🔵🔵 IDENTITY-EVIDENCE-API-UI-1 — 근거 대조는 후보 구역 «뒤» 에 둔다(후보 목록 계약 불변). */}
         {/* 🔴 SELLER-COMPARISON-UI-1 ① — 기본 **숨김**. 🟢 flag 로 내부 검토에서 그대로 돌아온다. */}

@@ -45,7 +45,12 @@ describe("SEARCH-SUPPLY — 1 질의 · 최대 2 페이지", () => {
      * 🔴 질의 variation 을 만들지 않는다 — 조립기 **호출** 이 하나다.
      * 🔴 1차에 **import 줄까지 세어** FAIL 했다(2) — 그 FAIL 이 맞았다. 괄호까지 본다.
      */
-    expect(BODY.split("buildDiscoverySearchQuery(").length - 1, "🔴 질의 조립 호출이 둘 이상이다").toBe(1);
+    /**
+     * 🔵 2026-12-07 — 운영 조립기가 **`buildRequiredInfoQuery`** 로 교체됐다
+     *    (필수 파라미터 정책 · `brand AND (code OR productName)`).
+     * 🔴 세는 **성질은 그대로** 다 — 조립기 호출이 **하나** 여야 한다(질의 variation 금지).
+     */
+    expect(BODY.split("buildRequiredInfoQuery(").length - 1, "🔴 질의 조립 호출이 둘 이상이다").toBe(1);
   });
 
   /** 🔴 SEARCH-SUPPLY-02 — 페이지는 **최대 2** 다(3 이상은 별도 비용 결정). */

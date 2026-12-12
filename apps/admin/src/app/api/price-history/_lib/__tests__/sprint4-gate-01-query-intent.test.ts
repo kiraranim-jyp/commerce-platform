@@ -100,34 +100,53 @@ describe("SPRINT4-GATE-01 — Search Intent", () => {
    *    🔴 `metrics.query` 와 **건네진 값이 같은지** 까지 본다 — 계측만 맞고 실제로는
    *       다른 문자열을 보내는 모양을 막는다.
    */
-  it("G3 🔴🔴 provider 에 **건네진** 질의에 brand · 품번 · 상품명 · facts · 판매처 의도가 전부 있다", async () => {
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 **방향이 «뒤집혔다» — 질의는 세 필드뿐이다**(CEO·CPO 확정 2026-12-07)
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **이 두 계약(G3·G4)은 원래 반대를 요구했다** — 「facts(`loose fit`)와 고정
+   *    판매처 신호가 질의에 **있어야** 한다」. 그것은 SPRINT4-GATE-01 시점 정책이고
+   *    **폐기됐다.**
+   *
+   * 🔵 CEO 기준 — 「**브랜드 + 품번** 또는 **브랜드 + 상품명** 또는 **브랜드 + 품번 +
+   *    상품명** 값으로만 검색한다」. 🔴 색상·facts·`SELLER_SIGNAL` 은 **질의에서 제외** 다.
+   *
+   * 🔴 **CPO 가 그 정정 이유를 적었다** — `"Bobo Choses" 국내해외 동일상품 판매처` 는
+   *    **브랜드 판매처 검색** 이고 **특정 상품의 동일상품 후보 검색이 아니다**.
+   *
+   * 🔴🔴 **기대값을 «낮추지» 않았다 — 반대 방향으로 잠근다.** 전에는 「있어야 한다」를,
+   *    지금은 「**없어야 한다**」를 단언한다. 정책이 되돌아가면 이 단언이 FAIL 한다.
+   */
+  it("G3 🔵 provider 에 **건네진** 질의가 brand · 품번 · 상품명 **뿐** 이다", async () => {
     const { sent, metricsQuery } = await captureSentQuery(webSearchIdentityFromDna(DNA as never, ORIGIN));
     expect(sent, "🔴 질의가 만들어지지 않았다").toBeTruthy();
     expect(metricsQuery, "🔴 계측값과 **실제 전달값** 이 다르다").toBe(sent);
     const q = sent!;
+    /** 🟢 필수 세 축은 **그대로 있어야** 한다. */
     expect(q, "🔴 브랜드가 질의에 없다").toContain("Bobo Choses");
     expect(q, "🔴 품번이 질의에 없다").toContain("B226AC038");
     expect(q, "🔴 상품명(디자인명)이 질의에 없다").toContain("Hidden Monster");
-    expect(q, "🔴 상세 사실이 질의에 없다").toContain("loose fit");
+    /** 🔴🔴 facts 는 **빠져야** 한다 — 부수 정보로 검색 범위를 넓히지 않는다. */
+    expect(q, "🔴🔴 facts(상세 사실)가 질의에 남아 있다").not.toContain("loose fit");
     /** 🔴 **글자로** 단언한다 — 상수를 import 하면 상수를 바꿔도 통과한다(동어반복). */
-    expect(q, "🔴🔴 **판매처 의도가 질의에 없다 — 이것이 C2 FAIL 조건이다**").toContain(
-      "국내해외 동일상품 판매처",
-    );
+    expect(q, "🔴🔴 **고정 판매처 신호가 질의에 남아 있다**").not.toContain("국내해외 동일상품 판매처");
+    expect(q, "🔴 신호의 일부라도 남으면 안 된다").not.toContain("판매처");
   });
 
   /**
-   * 🔴🔴 CPO 의 FAIL 조건을 **직접** 단언한다 —
-   *    「`brand + product name` 뿐이면 FAIL」.
+   * 🔴🔴 **「브랜드 + 상품명 뿐이면 FAIL」이 뒤집혔다** — 이제 그것이 **허용 조합** 이다
+   *    (CEO 표: 브랜드+품번 / 브랜드+상품명 / 브랜드+품번+상품명).
+   * 🟢 대신 **식별자 정확일치 모양** 과 **꼬리에 신호가 없음** 을 잠근다.
    */
-  it("G4 🔴🔴 질의가 「브랜드 + 상품명」 **뿐이 아니다**", async () => {
+  it("G4 🔵 질의가 식별자 정확일치 모양을 유지하고 **의도 신호로 끝나지 않는다**", async () => {
     const { sent } = await captureSentQuery(webSearchIdentityFromDna(DNA as never, ORIGIN));
     const q = sent!;
-    const onlyBrandAndName = `"Bobo Choses" Hidden Monster sweatshirt`;
-    expect(q, "🔴 질의가 브랜드+상품명으로 쪼그라들었다").not.toBe(onlyBrandAndName);
-    /** 🟢 식별자는 **정확일치** 로 건다(브랜드·품번) — 그 모양이 유지돼야 한다. */
+    /** 🟢 식별자는 **정확일치** 로 건다(브랜드·품번) — 그 모양은 유지돼야 한다. */
+    expect(q).toContain('"Bobo Choses"');
     expect(q).toContain('"B226AC038"');
-    /** 🔴 의도 신호는 **꼬리** 에 있다(본문 토큰 사이에 끼워 넣지 않는다). */
-    expect(q.trim().endsWith("국내해외 동일상품 판매처"), "🔴 의도 신호가 질의 꼬리가 아니다").toBe(true);
+    /** 🔴 전에는 「꼬리가 신호여야 한다」였다 — 지금은 **신호가 아예 없어야** 한다. */
+    expect(q.trim().endsWith("국내해외 동일상품 판매처"), "🔴 의도 신호가 꼬리에 남아 있다").toBe(false);
   });
 
   /* ── C3. Market neutrality ────────────────────────────────────────────── */

@@ -1,0 +1,36 @@
+{
+  "note": "🔵 CEO 육안 GT (확정 2026-12-07) — 국내 동일상품 정답 2건. 🔴 CTO 가 판정하지 않았다.",
+  "source": "candidate_reviews (market=KR) 실측 · 2026-12-07",
+  "originCode": "B226AC009",
+  "originBrand": "Bobo Choses",
+  "originTitle": "Hug Hairy Monster T-shirt",
+  "caveat": "🔴 두 건은 «같은 원상품» 이다 — 일반 정확도 100% 로 주장하지 않는다(CPO 명시).",
+  "candidates": [
+    {
+      "domain": "miniboutique.co.kr",
+      "url": "https://miniboutique.co.kr/product/bobo-chosest-shirt-b226ac009/28043/",
+      "title": "[BOBO CHOSES]T-Shirt - B226AC009 - 미니부띠끄 miniboutique",
+      "humanVerdict": "SAME",
+      "observedVerdicts": ["PRESUMED_SAME"],
+      "observedTiers": ["COMPARISON"],
+      "observedBlockers": [["NO_TITLE_OVERLAP"]],
+      "priceAmount": 88000,
+      "priceCurrency": "KRW",
+      "priceStatus": null,
+      "brandScriptLatin": true
+    },
+    {
+      "domain": "vividvia.com",
+      "url": "https://www.vividvia.com/product/%eb%b3%b4%eb%b3%b4%ec%87%bc%ec%a6%88-26fw-hug-hairy-monster-t-shirt-b226ac009/496/",
+      "title": "보보쇼즈 26FW Hug Hairy Monster T-shirt B226AC009 - VIVIDVIA",
+      "humanVerdict": "SAME",
+      "observedVerdicts": ["PRESUMED_SAME", "SAME"],
+      "observedTiers": ["COMPARISON", "EXACT"],
+      "observedBlockers": [["BRAND_MISMATCH"], []],
+      "priceAmount": 88000,
+      "priceCurrency": "KRW",
+      "priceStatus": "VERIFIED_CURRENT",
+      "brandScriptLatin": false
+    }
+  ]
+}

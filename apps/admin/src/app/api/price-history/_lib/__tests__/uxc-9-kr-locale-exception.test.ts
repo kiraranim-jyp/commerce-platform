@@ -90,7 +90,13 @@ describe("UXC-⒜ 한국 로케일 한정 예외", () => {
 
   it("A-6 🔴 **실패 구분은 그대로다** — 로케일 추가가 그것을 흐리지 않는다", () => {
     expect(CODE).toContain('metrics.skipped = "NOT_CONFIGURED"');
-    expect(CODE).toContain('metrics.skipped = "NO_MODEL_CODE"');
+    /**
+     * 🔵 2026-12-07 — 필수 파라미터 정책으로 그 대입이 **삼항식** 이 됐다
+     *    (`NO_PRODUCT_IDENTIFIER` ↔ `NO_MODEL_CODE`). 🔴 성질은 **그대로** 다 —
+     *    「못 물어봤다」를 사유별로 가른다. 어휘가 사라지면 FAIL 한다.
+     */
+    expect(CODE).toContain('"NO_MODEL_CODE"');
+    expect(CODE).toContain('"NO_PRODUCT_IDENTIFIER"');
     expect(CODE, "🔴 공급자 오류 분류 코드 수집이 사라졌다").toContain("readErrorType(res)");
   });
 });
