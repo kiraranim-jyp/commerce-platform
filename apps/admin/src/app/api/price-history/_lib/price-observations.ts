@@ -445,3 +445,19 @@ export async function getPriceHistory(
   }
   return (data as PriceObservationRow[]).map(toRecord);
 }
+
+/**
+ * 🔴🔴 MI-ORIGIN-KRW-LEGACY ②(CPO 2026-12-13) — **관측이 없는 스냅샷의 정적 원본가** 도 같은 모양이면 원가가 아니다.
+ * 실측: junioredition `/en-kr/` 27 스냅샷 중 관측 0 인 6건 — 그중 5건이 priceValidity VALID 라
+ * 정적 경로(STATIC_SNAPSHOT)로 한국 표시가 ₩177,900 을 원가로 썼다.
+ * 🔴 좁은 조건: 정적 원본가 통화가 KRW **이고** 원본 URL 이 지역 KR 로케일(`/xx-kr/`)이다
+ *    ⟹ 그 값은 매장 기준 시장 가격이 아니라 한국 방문자 표시가다. 행·스냅샷은 수정하지 않는다.
+ */
+export function isKrLocaleStaticOriginPrice(sourceUrl: string | null | undefined, currency: string | null | undefined): boolean {
+  if ((currency ?? "").toUpperCase() !== "KRW" || !sourceUrl) return false;
+  try {
+    return /^\/[a-z]{2}-kr\//i.test(new URL(sourceUrl).pathname);
+  } catch {
+    return false;
+  }
+}

@@ -73,7 +73,12 @@ import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { getSearchInterestRatio } from "./market-signals-cache";
 import { getDefaultSellerProfile } from "@/app/api/coupang/_lib/seller-profile";
 import { getSnapshot } from "../../snapshots/_lib/snapshot";
-import { getPriceHistory, isLatestOriginCheckUnverified, selectCostBasisOriginObservations } from "./price-observations";
+import {
+  getPriceHistory,
+  isKrLocaleStaticOriginPrice,
+  isLatestOriginCheckUnverified,
+  selectCostBasisOriginObservations,
+} from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { listDomesticPriceSources } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -350,7 +355,10 @@ export async function computeMarketIntelligence(
   // 자체 환산가다) 선택 규칙을 헬퍼 한 곳에 모았다 — 아래 costPriceKrw/costBasis/
   // 원가추세는 전부 이 배열만 읽으므로 판정 로직 자체는 그대로다.
   /** 🔴 MI-COST-BASIS-GUARD — 마지막 원본 확인이 원본가를 검증하지 못했으면 원가는 미확정이다. */
-  const originCostUnverified = isLatestOriginCheckUnverified(originRecords);
+  const originCostUnverified =
+    isLatestOriginCheckUnverified(originRecords) ||
+    /** 🔴 MI-ORIGIN-KRW-LEGACY ② — 관측이 없고 정적 원본가가 /xx-kr/ 의 KRW 면 원가 미확정. */
+    (originRecords.length === 0 && isKrLocaleStaticOriginPrice(product.sourceUrl, product.price.value.currency));
   const originHistory = originCostUnverified ? [] : selectCostBasisOriginObservations(originRecords);
 
   // P-19-B Sprint 7(CPO 지시, 2026-09-02) — "🟢 동일상품 확인" 가격과 "🟡 비교상품"

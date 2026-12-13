@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  isKrLocaleStaticOriginPrice,
   isLatestOriginCheckUnverified,
   selectCostBasisOriginObservations,
 } from "../price-observations";
@@ -70,6 +71,20 @@ describe("MI-ORIGIN-KRW-LEGACY — 라벨 이전(null) KRW 원본가는 원가�
   });
   it("라벨 ORIGIN_FX 의 KRW(한국 매장의 기준 통화) → 원가 유지", () => {
     expect(costRows([row("ORIGIN_FX", "KRW", 59000)]).map((r) => r.currency)).toEqual(["KRW"]);
+  });
+});
+
+describe("MI-ORIGIN-KRW-LEGACY ② — 관측 0 · 정적 원본가가 /xx-kr/ 의 KRW", () => {
+  it("junioredition /en-kr/ + KRW → 원가 아님", () => {
+    expect(isKrLocaleStaticOriginPrice("https://www.junioredition.com/en-kr/collections/x/products/y", "KRW")).toBe(true);
+  });
+  it.each([
+    ["외화(GBP)", "https://www.junioredition.com/en-kr/products/y", "GBP"],
+    ["지역 KR 아님(/en-gb/)", "https://www.junioredition.com/en-gb/products/y", "KRW"],
+    ["로케일 없음 · 한국 매장(.kr)", "https://luksusbaby.kr/products/y", "KRW"],
+    ["URL 없음", null, "KRW"],
+  ])("%s → 해당 없음", (_l, url, cur) => {
+    expect(isKrLocaleStaticOriginPrice(url as string | null, cur)).toBe(false);
   });
 });
 
