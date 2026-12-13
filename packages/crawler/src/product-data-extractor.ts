@@ -20,7 +20,8 @@ export type ProductDataSource = "json-ld" | "microdata" | "open-graph" | "dom" |
  */
 export interface SelectedVariantResolution {
   requestedId: string;
-  status: "RESOLVED" | "SOLD_OUT" | "NOT_FOUND";
+  /** 🔴 STOCK_UNKNOWN(MI-STOCK-CODE-01) — 찾았지만 재고를 확인할 수 없다 · 가격은 그대로 · 품절로 적지 않는다. */
+  status: "RESOLVED" | "SOLD_OUT" | "STOCK_UNKNOWN" | "NOT_FOUND";
   /** 찾았을 때만. 예: `{ Size: "29 EUR (UK 11)" }` */
   optionValues?: Record<string, string>;
 }

@@ -14,6 +14,7 @@ import {
   extractShopifyHandle,
   fetchPlainHtmlWithFinalUrl,
   fetchPlainHtmlWithFinalUrlDetailed,
+  shopifyVariantsAvailability,
 } from "../shopify-product-json";
 import { extractSiteBrandName } from "../site-brand-name";
 import { fetchWithDomainRateLimit } from "../rate-limit/domain-rate-limiter";
@@ -157,22 +158,11 @@ interface ShopifyProductJsonBody {
  * qty 를 주지 않는 variant 가 남아 있다               → null  (모른다)
  * ```
  * 🔴 **추가 HTTP 0** — 가격과 같은 응답을 다시 읽는다.
- * 🔴 운영 `isVariantAvailable` 은 **고치지 않았다**(원상품 경로 불변).
+ * 🔵 MI-STOCK-CODE-01 — 원본 경로도 이제 같은 판정을 쓴다(owner `shopify-product-json.ts`).
  */
 export function shopifyVariantAvailability(body: ShopifyProductJsonBody): boolean | null {
-  const variants = body.variants;
-  if (!variants || variants.length === 0) return null;
-  let sawUnknownQuantity = false;
-  for (const v of variants) {
-    if (!v.inventory_management) return true;
-    if (v.inventory_policy === "continue") return true;
-    if (typeof v.inventory_quantity === "number" && Number.isFinite(v.inventory_quantity)) {
-      if (v.inventory_quantity > 0) return true;
-    } else {
-      sawUnknownQuantity = true;
-    }
-  }
-  return sawUnknownQuantity ? null : false;
+  // 🔴 MI-STOCK-CODE-01 — 판정 owner 는 `shopify-product-json.ts` 하나다(원본 경로와 같은 식).
+  return shopifyVariantsAvailability(body.variants);
 }
 
 /**

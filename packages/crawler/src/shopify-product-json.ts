@@ -86,12 +86,63 @@ interface ShopifyJsonVariant {
   image_id?: number | null;
 }
 
-/** N-4.18-Q2 P0-3 — Shopify 공식 "구매 가능" 판정 공식(위 inventory_policy 주석
- * 참고): 재고추적 안 함 또는 backorder 허용 또는 실재고>0. */
-function isVariantAvailable(variant: ShopifyJsonVariant): boolean {
+/**
+ * N-4.18-Q2 P0-3 — Shopify 공식 "구매 가능" 판정 공식(위 inventory_policy 주석
+ * 참고): 재고추적 안 함 또는 backorder 허용 또는 실재고>0.
+ *
+ * 🔴🔴 MI-STOCK-CODE-01 STEP 1(CPO 승인 2026-12-13) — **재고 칸이 없으면 `null`**.
+ *    예전 식은 `inventory_quantity ?? 0` 이라 수량을 «주지 않는» 매장을 전부
+ *    「품절」로 적었다. 실측: bobochoses.com 원본 관측 9~12월 **942/942 품절**
+ *    (junioredition 603 · smallable 248 은 0). WU-136 이 후보 경로에서 같은 함정을
+ *    이미 막아 두었고(`shopifyVariantAvailability`), 원본 경로만 남아 있었다.
+ *
+ *   true   판매 가능이 «확인됨»(재고추적 안 함 · backorder · 수량 > 0)
+ *   false  품절이 «확인됨»(수량을 «주고» 0 이하)
+ *   null   확인 불가(수량 칸이 없다) — 🔴 품절로도 판매중으로도 만들지 않는다
+ *
+ * 🔴 이 파일이 판정 owner 다 — 후보 경로(`product-url-facts.ts`)도 이것을 쓴다.
+ */
+export function shopifyVariantStockState(variant: {
+  inventory_management?: string | null;
+  inventory_policy?: string | null;
+  inventory_quantity?: number;
+}): boolean | null {
   if (!variant.inventory_management) return true;
   if (variant.inventory_policy === "continue") return true;
-  return (variant.inventory_quantity ?? 0) > 0;
+  if (typeof variant.inventory_quantity === "number" && Number.isFinite(variant.inventory_quantity)) {
+    return variant.inventory_quantity > 0;
+  }
+  return null;
+}
+
+/**
+ * 상품 단위 판매여부 — 「구매 가능 variant 가 하나라도 있으면 판매중」(P-12A).
+ *   variants 없음 → null · 하나라도 true → true · 확인 불가가 남아 있으면 null ·
+ *   전부 «확인된» 품절 → false
+ */
+export function shopifyVariantsAvailability(
+  variants: readonly Parameters<typeof shopifyVariantStockState>[0][] | undefined,
+): boolean | null {
+  if (!variants || variants.length === 0) return null;
+  let sawUnknown = false;
+  for (const v of variants) {
+    const s = shopifyVariantStockState(v);
+    if (s === true) return true;
+    if (s === null) sawUnknown = true;
+  }
+  return sawUnknown ? null : false;
+}
+
+/** 지정 옵션의 재고 상태 → `SelectedVariantResolution.status`. */
+function stockStatusOf(state: boolean | null): "RESOLVED" | "SOLD_OUT" | "STOCK_UNKNOWN" {
+  if (state === true) return "RESOLVED";
+  if (state === false) return "SOLD_OUT";
+  return "STOCK_UNKNOWN";
+}
+
+/** 가격 variant 선택용 — «확인된» 구매 가능만 true(예전 선택 결과와 같다). */
+function isVariantAvailable(variant: ShopifyJsonVariant): boolean {
+  return shopifyVariantStockState(variant) === true;
 }
 
 /**
@@ -511,7 +562,9 @@ export async function fetchShopifyProductJson(
   const selectedVariant: SelectedVariantResolution | undefined = requestedVariantId
     ? {
         requestedId: requestedVariantId,
-        status: !requestedVariant ? "NOT_FOUND" : isVariantAvailable(requestedVariant) ? "RESOLVED" : "SOLD_OUT",
+        status: !requestedVariant
+          ? "NOT_FOUND"
+          : stockStatusOf(shopifyVariantStockState(requestedVariant)),
         optionValues: requestedVariant ? buildOptionValues(requestedVariant, optionNames) : undefined,
       }
     : undefined;
@@ -547,11 +600,13 @@ export async function fetchShopifyProductJson(
   // 않는다.
   // P0-A.29-E — 🔴 옵션을 «지정한» 경우에는 「아무 사이즈나 살 수 있다」가 아니라
   //    「그 사이즈를 살 수 있다」가 답이다. 지정이 없으면 예전 기준 그대로.
+  // 🔴 MI-STOCK-CODE-01 — 확인 불가(null)는 `undefined` 로 내보낸다(「모른다」).
+  //    소비자(run-price-check)가 undefined → soldOut null 로 적는다.
   const available = requestedVariantId
-    ? (requestedVariant ? isVariantAvailable(requestedVariant) : undefined)
-    : product.variants?.length
-      ? availableVariant != null
-      : undefined;
+    ? requestedVariant
+      ? (shopifyVariantStockState(requestedVariant) ?? undefined)
+      : undefined
+    : (shopifyVariantsAvailability(product.variants) ?? undefined);
 
   const optionGroups: CanonicalProductOptionGroup[] = (product.options ?? [])
     .filter((o): o is Required<Pick<ShopifyJsonOption, "name" | "values">> => Boolean(o.name && o.values))
