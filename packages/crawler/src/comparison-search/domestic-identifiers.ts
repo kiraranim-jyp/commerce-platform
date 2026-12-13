@@ -1,3 +1,4 @@
+import { lookupBrandByAliasInTitle } from "./brand-alias";
 import { fetchForetforetModelCode } from "./foretforet";
 
 /**
@@ -281,6 +282,75 @@ export function confirmBrandCodeInEvidence(
   fields: BrandCodeEvidenceFields,
 ): string | null {
   return confirmBrandCodeInEvidenceWithSource(foreignCode, fields)?.code ?? null;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 MI-STOCK-CODE-01 STEP 2 — **품번 앞 `B` 한 글자 표기 차이**(CPO 조건부 승인 2026-12-13)
+ * ════════════════════════════════════════════════════════════════════════════
+ * 실측: donokids 가 Bobo Choses 품번을 **앞 `B` 를 빼고** 적는다 —
+ *   원본 `B226AC114` ↔ 후보 제목 `… Bolder half zipped sweatshirt #226AC114`
+ *   원본 `B226AC009` ↔ 후보 제목 `… Hug Hairy Monster T-shirt #226AC009`
+ * 그래서 「품번증거=unavailable」 → SIMILAR/TEXT_CONFIRMED 로 떨어졌다.
+ *
+ * 🔴 CPO 조건 — 전부 지킨다:
+ *   ① 브랜드가 일치해야 한다          → `brandConfirmed` 가 false 면 시도하지 않는다
+ *   ② 앞의 `B` **한 글자만** 제거     → 원본이 `B`+숫자로 시작할 때만 · 후보 쪽은 바꾸지 않는다
+ *   ③ 정규화 결과가 **완전히 일치**   → 기존 토큰 수열 규칙(경계 포함)을 그대로 쓴다
+ *   ④ 부분 일치·임의 접두어 제거 금지 → `X226AC114` · `226AC1140` 은 걸리지 않는다
+ *   ⑤ 원본·후보 문자열 모두 보존      → `normalization.originCode` · `candidateToken`
+ *   ⑥ 정규화 적용 사실 기록          → `normalization != null`
+ * 🔴 반환 `code` 는 **원본 품번 그대로** — compareModelCode 값 공간(`exact|unavailable`)을
+ *    깨지 않는다. 판정 문턱(threshold)은 건드리지 않는다.
+ */
+export interface NormalizedBrandCodeEvidence {
+  code: string;
+  source: BrandCodeEvidenceSource;
+  normalization: { rule: "LEADING_B"; originCode: string; candidateToken: string } | null;
+}
+
+const LEADING_B_RE = /^B(?=\d)/i;
+const MIN_NORMALIZED_CODE_LENGTH = 6;
+
+export function confirmBrandCodeInEvidenceNormalized(
+  foreignCode: string | null,
+  fields: BrandCodeEvidenceFields,
+  opts: { brandConfirmed: boolean },
+): NormalizedBrandCodeEvidence | null {
+  const exact = confirmBrandCodeInEvidenceWithSource(foreignCode, fields);
+  if (exact) return { ...exact, normalization: null };
+  const code = foreignCode?.trim();
+  if (!code || !opts.brandConfirmed || !LEADING_B_RE.test(code)) return null;
+  const stripped = code.slice(1);
+  if (stripped.replace(/[^A-Za-z0-9]/g, "").length < MIN_NORMALIZED_CODE_LENGTH) return null;
+  if (!/[A-Za-z]/.test(stripped) || !/\d/.test(stripped)) return null;
+  const hit = confirmBrandCodeInEvidenceWithSource(stripped, fields);
+  if (!hit) return null;
+  return {
+    code,
+    source: hit.source,
+    normalization: { rule: "LEADING_B", originCode: code, candidateToken: stripped.toUpperCase() },
+  };
+}
+
+const normBrand = (s: string | null | undefined): string =>
+  (s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * 🔵 STEP 2 ① — 정규화를 허용할 «브랜드 일치» 판정.
+ * 🔴 느슨한 양방향 포함(`brandsMatch`)을 쓰지 않는다 — 「후보 브랜드 == 원본 브랜드」 ·
+ *    「후보 제목에 원본 브랜드가 들어 있다」 · 「후보 제목의 등록부 표기가 원본 브랜드」 셋뿐.
+ */
+export function brandConfirmedForCodeNormalization(
+  originBrand: string | null | undefined,
+  candidateBrand: string | null | undefined,
+  candidateTitle: string | null | undefined,
+): boolean {
+  const ob = normBrand(originBrand);
+  if (ob.length < 3) return false;
+  if (normBrand(candidateBrand) === ob) return true;
+  if (normBrand(candidateTitle).includes(ob)) return true;
+  return normBrand(lookupBrandByAliasInTitle(candidateTitle)) === ob;
 }
 
 /** 도메인별 국내 상품 식별자 추출기 레지스트리. 새 판매처를 여기 한 줄만

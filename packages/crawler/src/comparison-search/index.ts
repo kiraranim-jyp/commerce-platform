@@ -64,6 +64,8 @@ export { compareModelCode, extractForeignModelCode } from "./model-code";
 export {
   confirmBrandCodeInTitle,
   confirmBrandCodeInEvidence,
+  confirmBrandCodeInEvidenceNormalized,
+  brandConfirmedForCodeNormalization,
   type BrandCodeEvidenceFields,
   extractBobochosesModelCode,
   fetchDomesticModelCode,

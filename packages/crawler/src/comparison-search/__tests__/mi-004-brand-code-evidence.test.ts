@@ -158,10 +158,13 @@ describe("⑤ 🔴🔴 운영 호출부가 **url 을 넘긴다** — 넘기지 �
       .replace(/\/\/.*$/gm, "");
   const MATCH = strip("../match.ts");
 
-  it("match.ts 가 confirmBrandCodeInEvidence 에 `url: c.url` 을 넘긴다", () => {
-    const at = MATCH.indexOf("confirmBrandCodeInEvidence(");
+  /* 🔵 MI-STOCK-CODE-01 STEP 2 — 확인 owner 가 `confirmBrandCodeInEvidenceNormalized` 로 옮겨졌다
+     (정확 일치를 먼저 그대로 부르고, 브랜드 일치일 때만 앞 B 정규화). 🔴 이 가드의 뜻은
+     그대로다 — 운영 호출부가 title·url·sku 를 «넘긴다». 블록 끝은 브랜드 인자 앞이다. */
+  it("match.ts 가 confirmBrandCodeInEvidenceNormalized 에 `url: c.url` 을 넘긴다", () => {
+    const at = MATCH.indexOf("confirmBrandCodeInEvidenceNormalized(");
     expect(at).toBeGreaterThan(0);
-    const block = MATCH.slice(at, MATCH.indexOf("})", at) + 2);
+    const block = MATCH.slice(at, MATCH.indexOf("brandConfirmed", at));
     expect(block).toContain("title: c.title");
     expect(block).toContain("url: c.url");
     expect(block).toContain("sku:");

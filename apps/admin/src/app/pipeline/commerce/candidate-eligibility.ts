@@ -41,7 +41,10 @@
  *    `saurus` · `handsmock` · `otter`)은 **식별어** 이므로 **절대 넣지 않는다**.
  */
 
-import { confirmBrandCodeInEvidence } from "@commerce/crawler/src/comparison-search/domestic-identifiers";
+import {
+  brandConfirmedForCodeNormalization,
+  confirmBrandCodeInEvidenceNormalized,
+} from "@commerce/crawler/src/comparison-search/domestic-identifiers";
 
 export const GENERIC_NAME_TOKENS: readonly string[] = [
   /* ── 상품 유형(CPO 지명 + 22건 실측) ── */
@@ -329,11 +332,22 @@ export function evaluateCandidateEligibility(
   const codeInEvidence =
     !codeEqual &&
     oc.length > 0 &&
-    confirmBrandCodeInEvidence(input.originModelCode ?? null, {
-      title: input.candidateTitle ?? null,
-      url: input.candidateUrl ?? null,
-      sku: input.candidateModelCode ?? null,
-    }) != null;
+    /* 🔵 MI-STOCK-CODE-01 STEP 2 — 운영 MI 경로(match.ts)와 같은 owner · 같은 브랜드 조건. */
+    confirmBrandCodeInEvidenceNormalized(
+      input.originModelCode ?? null,
+      {
+        title: input.candidateTitle ?? null,
+        url: input.candidateUrl ?? null,
+        sku: input.candidateModelCode ?? null,
+      },
+      {
+        brandConfirmed: brandConfirmedForCodeNormalization(
+          input.originBrand,
+          input.candidateBrand,
+          input.candidateTitle,
+        ),
+      },
+    ) != null;
   if (codeEqual || codeInEvidence) reasons.push("CODE_LINK");
   else if (oc.length > 0 && cc.length > 0) {
     return { eligibility: "EXCLUDED", reasons: ["MODEL_CODE_CONFLICT"], matchedNameTokens: [] };

@@ -246,9 +246,13 @@ describe("WU-152 ④ 자격·검토 대기 — 실제 저장분으로 다시 잰
       why[e.reasons.join("+")] = (why[e.reasons.join("+")] ?? 0) + 1;
     }
     expect(tally).toEqual({ ELIGIBLE: 41 });
-    /** 🔴 국내 34행은 **품번이 아니라 상품명(영문)** 으로 통과한다 ⟹ `CODE_LINK` 가 **없다**. */
-    expect(why["NAME_LINK"]).toBe(34);
-    expect(why["CODE_LINK+NAME_LINK"]).toBe(6);
+    /**
+     * 🔵 MI-STOCK-CODE-01 STEP 2(CPO 조건부 승인 2026-12-13) — Q-1 이 센 「접두 1글자 생략」 **34행** 이
+     *    품번 앞 `B` 정규화(브랜드 일치 조건)로 `CODE_LINK` 를 얻었다. 정규화 전 값:
+     *    NAME_LINK 34 · CODE_LINK+NAME_LINK 6 · BRAND_LINK+CODE_LINK 1.
+     */
+    expect(why["NAME_LINK"]).toBeUndefined();
+    expect(why["CODE_LINK+NAME_LINK"]).toBe(40);
     expect(why["BRAND_LINK+CODE_LINK"]).toBe(1);
   });
 
