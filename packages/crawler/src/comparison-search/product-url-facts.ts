@@ -1,3 +1,4 @@
+import { extractPageIdentifierEvidence } from "./candidate-identifier-evidence";
 import { CRAWLER_USER_AGENT } from "../utils/user-agent";
 /** 🔴 WU-151 — 브랜드 표기 등록부(실측 전용 · 브랜드당 1개). 새 사전을 만들지 않았다. */
 import { lookupBrandByAliasInTitle } from "./brand-alias";
@@ -629,6 +630,11 @@ async function htmlPath(
        */
       price: priced,
       regularPrice: null,
+      /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 같은 html 의 JSON-LD 식별자를 출처별로 보존(추가 HTTP 0 · 판정 입력 아님). */
+      identifierEvidence: (() => {
+        const e = extractPageIdentifierEvidence(html, crawlerUrl, new Date().toISOString());
+        return e.length ? e : undefined;
+      })(),
       /**
        * ══════════════════════════════════════════════════════════════════════
        * 🔵🔵🔵 UIRD-5 — **PLAIN_HTML 경로가 이미지를 «읽지 않고 있었다»**

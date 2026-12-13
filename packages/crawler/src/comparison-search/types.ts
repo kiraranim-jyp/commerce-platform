@@ -1,3 +1,4 @@
+import type { CandidateIdentifierEvidence } from "./candidate-identifier-evidence";
 import type { CrossSellerAxis, CrossSellerBlocker, CrossSellerConflict } from "./cross-seller";
 import type { MarketEvidence } from "./market-evidence";
 import type { ProductFacts } from "@commerce/shared";
@@ -18,6 +19,10 @@ export interface ComparisonCandidate {
   brand?: string;
   /** 사이트에 명시적으로 존재하는 SKU/article code. 없는 사이트는 채우지 않는다(추측 금지). */
   sku?: string;
+  /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 후보 식별자를 출처별(제목 코드 · 페이지 MPN · 페이지 SKU · 바코드)로
+   *  원문·URL·시점·추출방법과 함께 보존한다. 🔴 판정·가격·집계 입력이 아니다(증거 기록 전용).
+   *  🔴 위 `sku` 와 섞지 않는다 — 포레포레의 `sku` 는 «제목 끝 코드» 다(기존 동작 그대로 둔다). */
+  identifierEvidence?: CandidateIdentifierEvidence[];
   /** GOLF-01.5 축 C(CEO 지시, 2026-09-16) — **마켓플레이스 안의 실제 판매 점포**.
    * CEO 가 MI 가 받아야 한다고 말한 7칸 중 «판매처»는 지금까지 판매처=사이트
    * 하나였다(ComparisonSearchResult.shopName). 마켓플레이스는 그 안에 판매자가
