@@ -1,3 +1,4 @@
+import { resolveVendorLineBrandAlias, VENDOR_LINE_ALIAS_RULE } from "./vendor-line-brand-alias";
 import {
   extractAge,
   extractCareInstructions,
@@ -334,7 +335,10 @@ function buildCanonicalProductRaw(
    * brand 자체가 없음      → 복구값이 "" 이고(위 게이트) `productData.brand ?? ""`
    * ```
    */
-  const resolvedBrandName = recoveredSiteBrand || (brandResolution?.cleaned ?? productData.brand ?? "");
+  /** 🔵 MI-BRAND-ALIAS-LMKID — 공식몰 vendor 가 라인명인 «정확» 사례만 표준 브랜드로(원문은 raw 로 보존). */
+  const vendorLineAlias = resolveVendorLineBrandAlias(productData.brand, sourceUrl);
+  const resolvedBrandName =
+    vendorLineAlias?.brand || recoveredSiteBrand || (brandResolution?.cleaned ?? productData.brand ?? "");
 
   return {
     sourceUrl,
@@ -347,8 +351,9 @@ function buildCanonicalProductRaw(
     brand: resolvedBrandName
       ? field(resolvedBrandName, "brand", sources)
       : { value: "", source: "REQUIRED" as const, confidence: 0 },
-    brandResolution:
-      brandResolution?.changed && brandResolution.confidence
+    brandResolution: vendorLineAlias
+      ? { raw: (productData.brand ?? "").trim(), ruleApplied: [VENDOR_LINE_ALIAS_RULE], confidence: "HIGH" as const }
+      : brandResolution?.changed && brandResolution.confidence
         ? {
             raw: brandResolution.raw,
             ruleApplied: brandResolution.ruleApplied,
