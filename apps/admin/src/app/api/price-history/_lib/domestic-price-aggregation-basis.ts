@@ -99,14 +99,20 @@ export const DOMESTIC_AGGREGATION_EXCLUSION_REASON: Readonly<Record<DomesticAggr
 };
 
 /**
- * 🔴 **품번 근거의 판별은 두 자리에서만 온다**:
+ * 🔴 **품번 근거의 판별은 한 자리에서만 온다** — matchTruth `EXACT_IDENTIFIER` /
+ *    `STRONG_IDENTIFIER`(판정 엔진의 식별자 등급).
+ *
+ * 🔵 MI-D1-P3-ALIGN(CPO 승인 2026-12-13) — **S1 D-SAME-02 ⒜ 를 변경했다.**
  * ```
- * ① matchTruth EXACT_IDENTIFIER / STRONG_IDENTIFIER   식별자 경로가 확인한 것
- * ② crossSellerAxes 에 MODEL_CODE 축이 **있다**        근거축이 품번을 들고 있는 것
+ * 이전  ② `TEXT_CONFIRMED` + crossSellerAxes 에 MODEL_CODE 축 → CODE_CONFIRMED
+ *       (보류 275건 중 「품번+상품명」 66건을 집계에 남기려던 분기)
+ * 지금  그 분기를 뺐다 — 판정 엔진(match-truth.ts)이 품번 일치에도 식별자 등급을
+ *       «보류» 한 후보(관측 차이 · PRESUMED_SAME 보류 · 색상 미확인)를 D1 이 다시
+ *       집계로 들이지 않는다.
+ * 근거  MI-D1-CODE-REUSE-01 — 스타일 단위 품번(Main Story AW26MS185: Grey Melange ·
+ *       Rose Shadow · Conker Stripe)에서 CEO DIFFERENT 후보가 그 분기로 집계 자격을 얻었다.
+ * 유지  STRONG + 교차판매처 SIMILAR(골든 Pèpè)는 엔진이 보류하지 않은 등급이라 그대로 자격이다.
  * ```
- * 🔴 ②가 필요한 이유 — 운영 보류(`PRESUMED_SAME` · tier COMPARISON) 중 **품번 근거를
- *    들고 있는 후보가 실재** 한다(S1 실측: 보류 275건 중 「품번+상품명」 **66건 · 24.0%**).
- *    ①만 보면 D1 의 「브랜드+품번+상품명 → 포함」이 그 66건에서 깨진다.
  * 🔴 축이 **없는 경우**(복원분 등)는 **「품번 없음」이 아니라 「모른다」** 이고, 모르면
  *    자격을 주지 않는다(CPO ③: 「실제 근거가 확인된 조합에만 자격을 부여한다」).
  */
@@ -114,8 +120,6 @@ const CODE_CONFIRMING_TRUTHS: ReadonlySet<MatchTruth> = new Set<MatchTruth>([
   "EXACT_IDENTIFIER",
   "STRONG_IDENTIFIER",
 ]);
-
-const MODEL_CODE_AXIS: CrossSellerAxis = "MODEL_CODE";
 
 export interface DomesticAggregationBasisInput {
   matchTruth: MatchTruth | null;
@@ -173,7 +177,6 @@ export function resolveDomesticAggregationProvenance(
   if (input.ceoConfirmedDifferent === true) return { basis: "SELLER_DIFFERENT", source: "SELLER_REVIEW" };
 
   const truth = input.matchTruth;
-  const hasCodeAxis = (input.axes ?? []).some((a) => a.axis === MODEL_CODE_AXIS);
 
   /**
    * 🔴🔴 MI-STOCK-CODE-01 CPO 최종 보완 — D1 은 **브랜드와 품번이 «모두» 확인된** 동일상품만
@@ -183,11 +186,9 @@ export function resolveDomesticAggregationProvenance(
    */
   const brandNotVerified = hasBrandNotVerifiedBlocker(input.judgementBlockers);
 
-  /** ② 🔵 **근거 우선** — 식별자 경로이거나 품번 축을 들고 있으면 그것이 근거다. */
-  if (
-    !brandNotVerified &&
-    ((truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) || (truth === "TEXT_CONFIRMED" && hasCodeAxis))
-  ) {
+  /** ② 🔵 **근거 우선** — 판정 엔진이 식별자 등급(EXACT/STRONG)을 준 것만 근거다.
+   *    🔴 MI-D1-P3-ALIGN — `TEXT_CONFIRMED` 는 품번 축이 있어도 여기서 자격을 얻지 않는다. */
+  if (!brandNotVerified && truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) {
     return { basis: "CODE_CONFIRMED", source: "JUDGEMENT_EVIDENCE" };
   }
 
