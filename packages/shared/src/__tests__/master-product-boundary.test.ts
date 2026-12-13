@@ -94,9 +94,10 @@ describe("① 분류되지 않은 필드는 «없다»", () => {
      막혔고, 그래서 「이게 어느 층인가」를 다시 생각했다(COMMERCE_BINDING —
      상품의 사실이 아니라 채널에 무엇을 보낼지에 대한 셀러의 결정이다).
      숫자를 «지우지» 않고 새 진실로 올린다. */
-  it("두 목록의 개수가 같다 — 현재 53칸", () => {
+  /* 🔵 MI-ORIGIN-OPTION-COLOR(CPO 2026-12-13) — 53 → 54. `colorEvidence` 는 색상의 «출처 기록» 이라 brandResolution 과 같은 SOURCE 다. */
+  it("두 목록의 개수가 같다 — 현재 54칸", () => {
     expect(DECLARED.length).toBe(MAPPED.length);
-    expect(MAPPED.length).toBe(53);
+    expect(MAPPED.length).toBe(54);
   });
 });
 
@@ -120,7 +121,8 @@ describe("② 층별 구성이 CPO 확정 구조와 같다", () => {
     ["SELLING", 4],
     /* NAVER-CHANNEL-NOTICE-OVERRIDES-03 — 6 → 7 (channelNoticeOverrides). */
     ["COMMERCE_BINDING", 7],
-    ["SOURCE", 7],
+    /* MI-ORIGIN-OPTION-COLOR — 7 → 8 (colorEvidence). */
+    ["SOURCE", 8],
     ["LEGACY", 2],
   ])("%s = %d칸", (layer, expected) => {
     /* 숫자를 박아 두는 이유: 분류가 «조용히» 움직이는 것을 막는다. 새 필드를

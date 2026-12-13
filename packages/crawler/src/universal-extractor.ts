@@ -1,3 +1,4 @@
+import { resolveColorFromOptions } from "./option-color";
 import { normalizeOptionModel } from "./common-option-model";
 import type { Page } from "playwright-core";
 import type { ExtractedImage } from "@commerce/shared";
@@ -171,6 +172,9 @@ async function tryFastPath(
     /* 🔴 P5.6 Phase 1 — 사이트 전략 결과도 «같은 문» 을 지난다. 전략을 고치지
        않고, 쓸 수 없는 축/조합만 떨어낸다(common-option-model.ts). */
     ...normalizeOptionModel(siteResult.productData.optionGroups, siteResult.productData.variants),
+    /** 🔵 MI-ORIGIN-OPTION-COLOR — 정규화는 「1축×1값」을 «고를 것이 없다» 며 지운다(등록 옵션 기준으로 옳다).
+     *  그러나 그 한 값이 곧 상품 색상이다(Jasmina 실측) ⟹ 지우기 «전» 원본 축에서 색상만 읽어 둔다. */
+    sourceOptionColor: resolveColorFromOptions(siteResult.productData.optionGroups) ?? undefined,
     breadcrumbPath: siteResult.productData.breadcrumbPath,
     jsonLdCategory: siteResult.productData.jsonLdCategory,
     shopifyTags: siteResult.productData.shopifyTags,

@@ -2,6 +2,7 @@ export * from "./browser-launcher";
 export * from "./config";
 export * from "./image-extractor";
 export * from "./universal-extractor";
+export * from "./option-color";
 export * from "./description-facts";
 export * from "./brand-resolver";
 /** 🔴 WU-134 — 사이트가 밝힌 이름(브랜드 «결정» 은 호출부가 한다). */

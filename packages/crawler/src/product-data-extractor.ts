@@ -40,6 +40,8 @@ export interface ExtractedProductData {
    * 🔴 후보(교차판매처) 경로는 이 칸을 **쓰지 않는다** — WU-080 이 REJECT 한 축이다.
    */
   siteBrandName?: string;
+  /** 🔵 MI-ORIGIN-OPTION-COLOR — 원본 사이트의 «단일 색상 옵션»(옵션 정규화 «전» 에 읽는다). 등록 옵션이 아니라 식별 증거다. */
+  sourceOptionColor?: { value: string; optionName: string };
   price?: { amount: number; currency: string };
   /** N-4.18-Q2 P0-1(대표님 지시, 2026-08-26: "정상가와 할인가를 분리한다") —
    * Shopify variants[].compare_at_price(할인 전 정가)에서만 채워진다(실측
