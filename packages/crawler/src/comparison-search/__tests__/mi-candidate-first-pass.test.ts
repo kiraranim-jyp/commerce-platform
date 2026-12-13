@@ -5,7 +5,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { classifyCandidateFirstPass } from "../candidate-first-pass";
+import { classifyCandidateFirstPass, candidateLineOf } from "../candidate-first-pass";
 import { selectCandidatesForDetailConfirmation, MAX_DETAIL_CONFIRMATIONS_PER_SHOP } from "../price-confirmation";
 import type { ComparisonCandidate, ComparisonQuery } from "../types";
 
@@ -36,6 +36,49 @@ describe("A. Jasmina 실제 104건 1차 분류", () => {
   });
   it("🔴 원피스·블라우스 등 다른 유형은 EXCLUDE", () => {
     expect(fp.find((y) => mpn(y.c) === "LM26KADRE0021BSH")!.r.cls).toBe("EXCLUDE");
+  });
+});
+
+describe("A-2. CPO 2차 검토 E — 사례별", () => {
+  const KID_Q: ComparisonQuery = { ...JASMINA, originProductLine: "KID" };
+  const fpOf = (sku: string, q = KID_Q) => classifyCandidateFirstPass(q, cands.find((c) => c.sku === sku)!);
+  const synth = (title: string, brand = "LOUISE MISHA"): ComparisonCandidate => ({ title, url: "https://x/" + title, brand, price: null, imageUrl: null, confidence: 0, matchLevel: "low" });
+  it("Jasmina AW26 한글 음역 정답 — HOLD · 상세 수집 대상", () => {
+    expect(fpOf("LM26KACOA0300CRM")).toMatchObject({ cls: "HOLD", detailWorthy: true });
+  });
+  it("AW25 다른 색상 Jasmina — 상세 수집은 가능(PASS) · 정답보다 뒤 · SAME 판정은 이 모듈이 하지 않는다", () => {
+    const aw25 = fpOf("LM25KACOA0084CCH");
+    expect(aw25).toMatchObject({ cls: "PASS", detailWorthy: true });
+    expect(aw25.priority).toBeLessThan(fpOf("LM26KACOA0300CRM").priority);
+  });
+  it("🔴 KID/BABY 충돌 — 후보가 라인을 명시하면 EXCLUDE", () => {
+    expect(classifyCandidateFirstPass(KID_Q, synth("AW26[루이스미샤] 베이비 자스미나 리버서블 코트"))).toMatchObject({ cls: "EXCLUDE", detailWorthy: false });
+    expect(classifyCandidateFirstPass({ ...JASMINA, originProductLine: "BABY" }, synth("AW26[루이스미샤] 키즈 자스미나 리버서블 코트"))).toMatchObject({ cls: "EXCLUDE" });
+  });
+  it("🔴 「Baby Blue」 색상명은 라인이 아니다(실데이터 4건) — 라인 충돌로 빼지 않는다", () => {
+    for (const sku of ["LM26KABLO0049BBL", "LM26KADRE0076BBL", "LM26KADRE0081BBL", "LM26KASOC0335BBL"]) {
+      expect(candidateLineOf(cands.find((c) => c.sku === sku)!.title)).toBeNull();
+    }
+    /* 같은 유형(코트)이라 라인 검사까지 «도달» 하는 모양으로도 확인한다 */
+    expect(classifyCandidateFirstPass(KID_Q, synth("AW26[루이스미샤]자스미나 리버서블 코트 Baby Blue"))).toMatchObject({ cls: "HOLD", detailWorthy: true });
+  });
+  it("라인을 모르면(원본 또는 후보) 비교하지 않는다 — 추측 금지", () => {
+    expect(classifyCandidateFirstPass(JASMINA, synth("AW26[루이스미샤] 베이비 자스미나 리버서블 코트")).cls).not.toBe("EXCLUDE");
+  });
+  it("상품 유형 불일치 → EXCLUDE (원피스)", () => expect(fpOf("LM26KADRE0021BSH").cls).toBe("EXCLUDE"));
+  it("버킷햇 → hat 으로 분류 → EXCLUDE", () => {
+    expect(fpOf("LM25KSHAT0064BCC")).toMatchObject({ cls: "EXCLUDE" });
+    expect(fpOf("LM25KSHAT0064BCC").reasons.join()).toContain("coat↔hat");
+  });
+  it("상품 유형 미확인 → 상세 수집 안 함", () => {
+    expect(classifyCandidateFirstPass(KID_Q, synth("AW26[루이스미샤] 자스미나 Cream Pink Sorrel"))).toMatchObject({ detailWorthy: false });
+  });
+  it("브랜드 불일치 → EXCLUDE", () => {
+    expect(classifyCandidateFirstPass(KID_Q, synth("Jasmina 리버서블 코트", "BONPOINT"))).toMatchObject({ cls: "EXCLUDE", reasons: ["브랜드 불일치"] });
+  });
+  it("실데이터 104건에는 라인 명시가 없다 — 라인 비교를 켜도 분류 수 불변(2·14·88)", () => {
+    const n = (k: string) => cands.filter((c) => classifyCandidateFirstPass(KID_Q, c).cls === k).length;
+    expect([n("PASS"), n("HOLD"), n("EXCLUDE")]).toEqual([2, 14, 88]);
   });
 });
 

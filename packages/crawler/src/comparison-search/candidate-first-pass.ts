@@ -57,6 +57,17 @@ function seasonLabel(code: string | null | undefined): string | null {
   return m ? `${m[1] === "W" ? "AW" : "SS"}${m[2]}` : null;
 }
 
+/**
+ * 후보 제목이 라인을 «명시» 할 때만 읽는다. 「Baby Blue」 같은 색상명은 라인이 아니다(포레포레 104건 실측 4건).
+ * 둘 다 나오거나 아무것도 없으면 null(추측하지 않는다).
+ */
+export function candidateLineOf(title: string): "KID" | "BABY" | null {
+  const t = title.toLowerCase().replace(/baby\s+(blue|pink|yellow|green|rose|lilac|mint)/g, "");
+  const baby = /베이비|\bbabies\b|\bbaby\b|\binfant\b/.test(t);
+  const kid = /키즈|\bkids?\b/.test(t);
+  return baby === kid ? null : baby ? "BABY" : "KID";
+}
+
 export function classifyCandidateFirstPass(query: ComparisonQuery, c: ComparisonCandidate): FirstPassResult {
   const reasons: string[] = [];
   const brand = brandCompatible(query.brand, c.brand);
@@ -64,6 +75,10 @@ export function classifyCandidateFirstPass(query: ComparisonQuery, c: Comparison
   const ot = query.facts?.categoryText ? productTypeOf(query.facts.categoryText) ?? productTypeOf(query.title) : productTypeOf(query.title);
   const ct = productTypeOf(c.title);
   if (ot && ct && ot !== ct) return { cls: "EXCLUDE", detailWorthy: false, priority: 0, reasons: [`상품 유형 충돌 ${ot}↔${ct}`] };
+  const cl = candidateLineOf(c.title);
+  if (query.originProductLine && cl && cl !== query.originProductLine) {
+    return { cls: "EXCLUDE", detailWorthy: false, priority: 0, reasons: [`라인 충돌 ${query.originProductLine}↔${cl}`] };
+  }
   const typeSame = !!ot && ot === ct;
   const nameTok = originNameToken(query.title);
   const nameHit = !!nameTok && c.title.toLowerCase().includes(nameTok);

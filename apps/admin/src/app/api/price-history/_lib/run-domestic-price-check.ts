@@ -1,3 +1,5 @@
+import { productLevelCodeRuleFor } from "../../pipeline/product-level-code-rules";
+import { createUrlRequestMemo } from "./url-request-memo";
 import { evaluateOriginRequiredInfo, type OriginRequiredInfoGate } from "./origin-required-info-gate";
 import type { CandidateIdentifierEvidence } from "@commerce/crawler";
 import {
@@ -1348,7 +1350,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
   // foretforet.com 하드코딩을 걷어내고 도메인 무관 카운터로 일반화했다.
   let domesticModelCodeFetchCount = 0;
   /** 🔵 MI-CANDIDATE-FIRST-PASS — 실행 단위 URL 중복 요청 방지. */
-  const modelCodeByUrl = new Map<string, Promise<string | null>>();
+  const modelCodeRequests = createUrlRequestMemo<string | null>();
 
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -1531,6 +1533,10 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
     sku,
     /** 🔵 MI-CANDIDATE-FIRST-PASS — 규칙 브랜드만 값이 있다 · 상세 수집 대상 선별에만 쓰인다. */
     originProductLevelCode: input.dna.productLevelCode?.status === "CAPTURED" ? (input.dna.productLevelCode.value ?? undefined) : undefined,
+    originProductLine:
+      input.dna.productLevelCode?.status === "CAPTURED" && input.dna.productLevelCode.value
+        ? (productLevelCodeRuleFor(input.dna.sourceUrl)?.lineOf(input.dna.productLevelCode.value) ?? undefined)
+        : undefined,
     searchTerm,
     searchTerms,
     /**
@@ -2311,15 +2317,12 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       sourceUrl: query.sourceUrl,
       foreignModelCode,
       foreignColor: input.dna.color,
-      fetchModelCode: (url) => {
-        /** 🔵 MI-CANDIDATE-FIRST-PASS — 같은 실행 안에서 같은 URL 은 한 번만 요청한다. */
-        const hit = modelCodeByUrl.get(url);
-        if (hit) return hit;
-        domesticModelCodeFetchCount += 1;
-        const pending = fetchDomesticModelCode(result.domain, url);
-        modelCodeByUrl.set(url, pending);
-        return pending;
-      },
+      /** 🔵 MI-CANDIDATE-FIRST-PASS — 같은 실행 안에서 같은 URL 은 한 번만 요청한다(실패해도 재요청 없음). */
+      fetchModelCode: (url) =>
+        modelCodeRequests.request(url, () => {
+          domesticModelCodeFetchCount += 1;
+          return fetchDomesticModelCode(result.domain, url);
+        }),
     });
     if (judgement.selfReferenceExcluded > 0) {
       console.log(

@@ -881,7 +881,9 @@ export interface ChannelNoticeOverride {
 
 /** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 상품 단위 식별 코드와 그 확보 상태. */
 export interface ProductLevelCode {
-  status: "CAPTURED" | "ABSENT" | "AMBIGUOUS";
+  /** CAPTURED 1개 확보 · ABSENT 태그는 받았는데 코드 없음 · AMBIGUOUS 서로 다른 코드 2개+ ·
+   *  NOT_FETCHED 태그 자체를 받지 못함(수집 경로가 태그를 안 줌) · EXTRACTION_FAILED FM 표기는 있으나 형식이 다름 */
+  status: "CAPTURED" | "ABSENT" | "AMBIGUOUS" | "NOT_FETCHED" | "EXTRACTION_FAILED";
   value: string | null;
   /** 원문(태그 그대로 · 모호하면 후보 전부). */
   raw: string | null;
