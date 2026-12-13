@@ -2416,6 +2416,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       ceoConfirmedSame: ceoConfirmedSameForShop,
       ceoConfirmedDifferent: ceoConfirmedDifferentForShop,
       axes: best.crossSellerAxes,
+      /** 🔴 MI-STOCK-CODE-01 — 브랜드 미확인/불일치면 품번이 맞아도 집계 자격 없음(후보는 유지). */
+      judgementBlockers: best.crossSellerBlockers,
     });
 
     /* 🔴🔴 MI-GEMINI-005 ⑤ — **여기서 멈춘다.** Gemini 후보는 판정까지만 쓰고

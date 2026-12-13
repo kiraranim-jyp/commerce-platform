@@ -45,8 +45,9 @@ function d1(originCode: string, originTitle: string, candTitle: string, pageBran
     r!.crossSellerConflicts,
     isColorUnverified(query.facts!.colorText, r!.facts?.colorText),
   );
-  const prov = resolveDomesticAggregationProvenance({ matchTruth: truth, axes: r!.crossSellerAxes });
-  return { basis: prov.basis, included: qualifiesForDomesticPriceAggregation(prov.basis), normalized: r!.modelCodeNormalization ?? null };
+  /* 🔴 운영(run-domestic-price-check)과 같은 입력 — 판정기의 보류 사유를 함께 넘긴다. */
+  const prov = resolveDomesticAggregationProvenance({ matchTruth: truth, axes: r!.crossSellerAxes, judgementBlockers: r!.crossSellerBlockers });
+  return { basis: prov.basis, included: qualifiesForDomesticPriceAggregation(prov.basis), normalized: r!.modelCodeNormalization ?? null, truth, blockers: (r!.crossSellerBlockers ?? []).map((b) => b.blocker) };
 }
 
 const OT = "Bobo Choses Bolder half zipped sweatshirt";
@@ -73,6 +74,31 @@ describe("CPO §3-A 네 조건", () => {
     const r = d1("B226AC114", OT, "Bolder half zipped sweatshirt #226AC114", "Mini Rodini");
     expect(r.included).toBe(false);
     expect(r.normalized).toBeNull();
+  });
+});
+
+describe("CPO 최종 보완 — 이미 배포된 D1 의 «브랜드 미확인 + 품번 완전 일치» 경로 차단", () => {
+  it("⑤ 🔴 브랜드 미확인 + 품번 완전 일치 → 집계 제외(전에는 CODE_CONFIRMED 였다)", () => {
+    const r = d1("B226AC009", "Hug Hairy Monster T-shirt", "[보보쇼즈] Hug Hairy Monster T-shirt B226AC009", null);
+    expect(r.blockers).toContain("BRAND_UNCONFIRMED");
+    expect(r.truth).toBe("TEXT_CONFIRMED");
+    expect(r.basis).not.toBe("CODE_CONFIRMED");
+    expect(r.included).toBe(false);
+  });
+  it("⑥ 🔴 브랜드 불일치 + 품번 완전 일치 → 집계 제외", () => {
+    const r = d1("B226AC009", "Hug Hairy Monster T-shirt", "Hug Hairy Monster T-shirt B226AC009", "Mini Rodini");
+    expect(r.included).toBe(false);
+  });
+  it("사람이 동일상품으로 확정하면(셀러 확인) 브랜드 미확인이어도 자격 — 판매자 확인 축", () => {
+    const p = resolveDomesticAggregationProvenance({ matchTruth: "TEXT_CONFIRMED", judgementBlockers: ["BRAND_UNCONFIRMED"], ceoConfirmedSame: true });
+    expect(p).toEqual({ basis: "SELLER_CONFIRMED", source: "SELLER_REVIEW" });
+  });
+  it("엔진 자동확정(verified)도 브랜드 미확인이면 자격이 아니다", () => {
+    const p = resolveDomesticAggregationProvenance({ matchTruth: "STRONG_IDENTIFIER", verified: true, judgementBlockers: [{ blocker: "BRAND_MISMATCH" }] });
+    expect(qualifiesForDomesticPriceAggregation(p.basis)).toBe(false);
+  });
+  it("사유를 모르는 과거 행(판정기 이전)은 예전 그대로 — 저장된 식별자 링크를 지우지 않는다", () => {
+    expect(resolveDomesticAggregationProvenance({ matchTruth: "EXACT_IDENTIFIER", verified: true }).basis).toBe("CODE_CONFIRMED");
   });
 });
 
