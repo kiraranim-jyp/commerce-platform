@@ -302,6 +302,8 @@ interface ShopifyJsProduct {
   media?: ShopifyJsMedia[];
   variants?: ShopifyJsVariant[];
   options?: ShopifyJsOption[];
+  /** 🔵 MI-ORIGIN-LANGUAGE-PATH — `.js` 응답은 태그를 «배열» 로 준다(있을 때만). */
+  tags?: string[];
 }
 
 export interface ShopifyProductResult {
@@ -431,6 +433,15 @@ export function extractShopifyLanguagePrefix(url: string): string {
   return match ? `/${match[1].toLowerCase()}` : "";
 }
 
+/**
+ * 🔵 MI-ORIGIN-LANGUAGE-PATH — 원본 URL 경로에 «적힌» 언어(`/en/products/…` → `/en` · `/en-kr/products/…` → `/en`).
+ * 없으면 "". 🔴 추론하지 않는다 — 경로의 첫 칸이 언어(-국가) 모양일 때만 그 언어 부분을 쓴다.
+ */
+export function shopifyUrlLanguagePath(url: string): string {
+  const match = /^\/([a-z]{2})(?:-[a-z]{2})?\/products\//i.exec(new URL(url).pathname);
+  return match ? `/${match[1].toLowerCase()}` : "";
+}
+
 export function stripShopifyLocalePrefix(url: string): string {
   const localePrefix = extractShopifyLocalePrefix(url);
   if (!localePrefix) return url;
@@ -461,6 +472,13 @@ export async function fetchShopifyProductJson(
      * 🔴 지역 프리픽스가 없을 때만 쓰인다 — 시장(국가·통화)은 기존처럼 `?country=` 로 기준 시장에 고정된다.
      */
     languagePrefix?: string;
+    /**
+     * 🔵 MI-ORIGIN-LANGUAGE-PATH(CPO 4차 승인) — 첫 요청이 «404» 이고 원본 URL 에 언어 경로가 있으면
+     * 그 언어 경로로 «한 번만» 다시 요청한다(시장 파라미터·handle 그대로).
+     * 🔴 404 에서만 · 429/5xx/네트워크 오류는 기존대로 null · 두 번째도 실패하면 null(무한 반복 없음).
+     * 🔴 언어는 원본 URL 에 «적힌 것» 만 쓴다(`/en/` 또는 `/en-kr/` 의 `en`) — 다른 언어로 바꾸지 않는다.
+     */
+    languagePathFallbackOn404?: boolean;
   },
 ): Promise<ShopifyProductResult | null> {
   const handle = extractShopifyHandle(url);
@@ -532,6 +550,19 @@ export async function fetchShopifyProductJson(
     );
   } catch {
     return null;
+  }
+  if (!response.ok && response.status === 404 && options?.languagePathFallbackOn404 && !localePrefix && !options.languagePrefix) {
+    const language = shopifyUrlLanguagePath(url);
+    if (language) {
+      try {
+        response = await fetchWithDomainRateLimit(`${origin}${language}/products/${handle}.json${currencyParam}`, {
+          headers: { Accept: "application/json", "User-Agent": CHROME_UA },
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+      } catch {
+        return null;
+      }
+    }
   }
   if (!response.ok) return null;
 
@@ -768,6 +799,8 @@ export async function fetchShopifyProductJs(url: string): Promise<ShopifyProduct
       description: product.description ? stripHtmlTags(product.description) : undefined,
       price: centsAmount != null ? { amount: centsAmount / 100, currency: shopCurrency ?? "" } : undefined,
       options: (product.options ?? []).map((o) => o.name).filter((n): n is string => Boolean(n)),
+      /** 🔵 응답에 tags 가 있을 때만 옮긴다(`.json` 과 같은 쉼표 문자열 · 원문 값 그대로). 없으면 칸 없음 = 미수집. */
+      ...(Array.isArray(product.tags) ? { shopifyTags: product.tags.join(", ") } : {}),
     },
   };
 }

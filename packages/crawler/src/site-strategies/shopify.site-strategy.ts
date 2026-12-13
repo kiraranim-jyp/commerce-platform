@@ -160,7 +160,8 @@ export const shopifySiteStrategy: SiteStrategy = {
     // market으로 고정해서 받는다. 벗기기 정규식이 /en-int/를 놓쳐 International
     // market 가격(€84.00)이 매장 기준가(€75.00) 대신 들어오던 경로를 없앤다.
     const sourceUrl = stripShopifyLocalePrefix(url);
-    const result = await fetchShopifyProductJson(url, { forceCanonicalMarket: true });
+    /** 🔵 MI-ORIGIN-LANGUAGE-PATH — 언어별 handle 상점(louisemisha.com 실측)은 루트가 404 다 → 원본 URL 의 언어 경로로 1회만. */
+    const result = await fetchShopifyProductJson(url, { forceCanonicalMarket: true, languagePathFallbackOn404: true });
     if (!result) return null;
     /** 🔴 WU-134 — `vendor` 가 브랜드로 쓸 수 없을 때만 사이트 이름을 보러 간다. */
     return fillRejectedBrand(await fillMissingCurrency(result, sourceUrl), sourceUrl);
