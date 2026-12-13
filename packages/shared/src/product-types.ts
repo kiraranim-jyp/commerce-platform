@@ -187,6 +187,8 @@ export interface CanonicalProductVariant {
   /** CanonicalProduct.optionGroups[].name과 일치해야 한다. */
   optionValues: Record<string, string>;
   sku?: string;
+  /** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 이 옵션(사이즈 등)의 바코드. 원본이 줄 때만 · 상품 단위 품번이 아니다. */
+  barcode?: string;
   /** Layer 1(Source Price) — 원본 통화 그대로. 환율/마진을 여기서 절대
    * 적용하지 않는다(Layer 2는 packages/pricing이 별도로 계산한다). */
   price?: { amount: number; currency: string };
@@ -585,6 +587,9 @@ export interface CanonicalProduct {
    * vendor 필드에 시즌코드("SS26")가 들어와 브랜드 신호를 못 쓸 때도 tags에
    * "children","Kid" 같은 나이 신호가 남아 있었다 — Shopify가 아니면 undefined. */
   shopifyTags?: string;
+  /** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 브랜드별 규칙으로 읽은 «상품 단위 식별 코드»(제조사 공식 모델 코드라는 뜻이 아니다).
+   *  규칙이 없는 브랜드는 칸이 없다 · 🔴 `sku` 와 다른 칸이다(`sku` 는 기존 의미 그대로). */
+  productLevelCode?: ProductLevelCode;
   shopifyProductType?: string;
   /** Sprint A-2.5(Category Resolver 2.0) — CPO 요구사항: "등록마다 Resolver
    * Accuracy KPI를 저장한다." 사용자가 카테고리를 선택하는 시점에(CommerceWorkspace의
@@ -872,4 +877,14 @@ export interface ChannelNoticeOverride {
   values?: Record<string, string>;
   /** 🔴 셀러가 「상세페이지 참조」를 **명시적으로 고른** 칸. 기본값은 여기 없다. */
   referenced?: string[];
+}
+
+/** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 상품 단위 식별 코드와 그 확보 상태. */
+export interface ProductLevelCode {
+  status: "CAPTURED" | "ABSENT" | "AMBIGUOUS";
+  value: string | null;
+  /** 원문(태그 그대로 · 모호하면 후보 전부). */
+  raw: string | null;
+  source: "SHOPIFY_TAGS";
+  ruleId: string;
 }

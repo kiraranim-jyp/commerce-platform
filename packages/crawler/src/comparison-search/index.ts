@@ -377,7 +377,7 @@ async function searchOneDomesticShop(
   const searchTerm = query.searchTerm ?? query.title;
   const searchWith = (term: string) => adapter.search({ term, currency: source.currency });
   const enrich = (candidates: ComparisonCandidate[]) =>
-    adapter.enrichScored ? adapter.enrichScored(candidates) : Promise.resolve(candidates);
+    adapter.enrichScored ? adapter.enrichScored(candidates, query) : Promise.resolve(candidates);
   try {
     // MATCHING-2.0-CORE(CEO 지시, 2026-09-13) — 좁은 검색어부터 차례로 시도하고
     // 결과가 나오면 멈춘다. 검색어 하나가 0건이라는 사실은 "이 상품이 국내에

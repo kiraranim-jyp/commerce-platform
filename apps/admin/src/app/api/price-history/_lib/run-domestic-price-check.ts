@@ -1,3 +1,4 @@
+import { evaluateOriginRequiredInfo, type OriginRequiredInfoGate } from "./origin-required-info-gate";
 import type { CandidateIdentifierEvidence } from "@commerce/crawler";
 import {
   canonicalizeProductUrl,
@@ -538,6 +539,8 @@ export interface DomesticPriceCheckResult {
    * 🔴 optional 이다 — 기존 호출부에 breaking change 가 없다.
    */
   brandExcluded?: { brand: string; notice: string } | null;
+  /** 🔵 MI-ORIGIN-REQUIRED-INFO-GATE — 원본 필수정보 확인 결과(규칙 있는 브랜드만). PASS 가 아니면 검색하지 않았다. */
+  originRequiredInfo?: OriginRequiredInfoGate | null;
   /** 🔴 MI-GEMINI-005 §10 — flag OFF 면 `null` 이다(「0 회」가 아니라 「안 돌았다」). */
   geminiMetrics?: GeminiPoolMetrics | null;
   /**
@@ -1012,7 +1015,12 @@ export async function selectDomesticCandidate(
   }[] = [];
   for (const candidate of ordered.slice(0, MAX_EVIDENCE_CANDIDATES)) {
     let domesticModelCode = confirmBrandCodeInTitle(foreignModelCode, candidate.title);
-    if (domesticModelCode === null && canExtract) {
+    /** 🔵 MI-CANDIDATE-FIRST-PASS — 검색 단계 상세 응답에서 이미 읽은 페이지 MPN 이 있으면 «다시 요청하지 않는다». */
+    const alreadyFetchedMpn = candidate.identifierEvidence?.find((e) => e.kind === "CANDIDATE_PAGE_MPN")?.value ?? null;
+    if (domesticModelCode === null && alreadyFetchedMpn) domesticModelCode = alreadyFetchedMpn;
+    if (domesticModelCode === null && candidate.detailFetchStatus === "FETCHED" && !alreadyFetchedMpn) {
+      /* 상세는 이미 받았고 MPN 이 «원천에 없다» — 같은 페이지를 다시 받지 않는다. */
+    } else if (domesticModelCode === null && canExtract) {
       // N-4.18-Q3 PART H-3-11 STEP 7(대표님 지시, 2026-08-27: "실제로 네트워크
       // 요청이 생략됐는지 확인한다") — isEvidenceEvaluationWorthwhile 가드가
       // 실제로 이 fetch 자체를 막는지 Vercel 로그로 관측할 수 있게 하는 관측용
@@ -1339,6 +1347,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
   // 카운터 하나만 잰다(판정 로직에는 관여하지 않음). P-28(2026-09-03)에서
   // foretforet.com 하드코딩을 걷어내고 도메인 무관 카운터로 일반화했다.
   let domesticModelCodeFetchCount = 0;
+  /** 🔵 MI-CANDIDATE-FIRST-PASS — 실행 단위 URL 중복 요청 방지. */
+  const modelCodeByUrl = new Map<string, Promise<string | null>>();
 
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -1362,6 +1372,13 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       domesticModelCodeFetchCount: 0,
       brandExcluded: { brand: EXCLUDED_BRAND_LABEL, notice: EXCLUDED_BRAND_NOTICE },
     };
+  }
+
+  /** 🔵 MI-ORIGIN-REQUIRED-INFO-GATE — 필수정보가 없으면 검색·상세 수집·판정을 시작하지 않는다(규칙 없는 브랜드는 null · 기존 흐름). */
+  const originRequiredInfo = evaluateOriginRequiredInfo(input.dna);
+  if (originRequiredInfo && originRequiredInfo.status !== "PASS") {
+    console.log(`[ORIGIN-GATE] ${originRequiredInfo.status} rule=${originRequiredInfo.ruleId} items=${JSON.stringify(originRequiredInfo.items)} — 국내 검색을 시작하지 않았다`);
+    return { linksCreatedOrUpdated: 0, pricesRecorded: 0, sourceErrors: [], domesticModelCodeFetchCount: 0, originRequiredInfo };
   }
 
   const alreadyChecked = input.skipIfCheckedToday
@@ -1512,6 +1529,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
     brand: input.dna.brand.value || undefined,
     sourceUrl: input.dna.sourceUrl,
     sku,
+    /** 🔵 MI-CANDIDATE-FIRST-PASS — 규칙 브랜드만 값이 있다 · 상세 수집 대상 선별에만 쓰인다. */
+    originProductLevelCode: input.dna.productLevelCode?.status === "CAPTURED" ? (input.dna.productLevelCode.value ?? undefined) : undefined,
     searchTerm,
     searchTerms,
     /**
@@ -2293,8 +2312,13 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       foreignModelCode,
       foreignColor: input.dna.color,
       fetchModelCode: (url) => {
+        /** 🔵 MI-CANDIDATE-FIRST-PASS — 같은 실행 안에서 같은 URL 은 한 번만 요청한다. */
+        const hit = modelCodeByUrl.get(url);
+        if (hit) return hit;
         domesticModelCodeFetchCount += 1;
-        return fetchDomesticModelCode(result.domain, url);
+        const pending = fetchDomesticModelCode(result.domain, url);
+        modelCodeByUrl.set(url, pending);
+        return pending;
       },
     });
     if (judgement.selfReferenceExcluded > 0) {

@@ -67,6 +67,8 @@ interface ShopifyJsonVariant {
   compare_at_price?: string;
   compare_at_price_currency?: string;
   sku?: string;
+  /** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 상품별 JSON 에만 있다(전체 목록 products.json 에는 칸이 없다). */
+  barcode?: string | null;
   option1?: string | null;
   option2?: string | null;
   option3?: string | null;
@@ -655,6 +657,7 @@ export async function fetchShopifyProductJson(
           optionValues: buildOptionValues(v, optionNames),
           sku: v.sku || undefined,
           skuSource: v.sku ? "ORIGINAL" : undefined,
+          barcode: v.barcode || undefined,
           price: priceUsable
             ? {
                 amount: Number(v.price),

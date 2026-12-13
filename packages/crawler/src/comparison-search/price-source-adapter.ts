@@ -317,11 +317,12 @@ export async function enrichCandidatePrices(
  * (추측 금지).
  *
  * 🔴 index.ts 에서 그대로 옮겨 왔다(enrichCandidatePrices 와 같은 이유·같은 방식). */
-async function enrichSoldOutViaDetail(
+export async function enrichSoldOutViaDetail(
   candidates: ComparisonCandidate[],
   fetchDetail: (url: string) => Promise<{ soldOut: boolean | null; identifierEvidence?: CandidateIdentifierEvidence[] }>,
+  query?: ComparisonQuery,
 ): Promise<ComparisonCandidate[]> {
-  const eligible = selectCandidatesForDetailConfirmation(candidates);
+  const eligible = selectCandidatesForDetailConfirmation(candidates, query);
   if (eligible.length === 0) return candidates;
   const result = [...candidates];
   await Promise.all(
@@ -333,8 +334,11 @@ async function enrichSoldOutViaDetail(
           soldOut: detail.soldOut,
           /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 같은 상세 응답의 페이지 식별자를 출처별로 덧붙인다(판정 입력 아님). */
           identifierEvidence: mergeIdentifierEvidence(candidates[i].identifierEvidence, detail.identifierEvidence),
+          detailFetchStatus: "FETCHED",
         };
       } catch {
+        /** 🔵 MI-CANDIDATE-FIRST-PASS — 요청 실패를 «원천 부재» 와 구분해 남긴다(재시도하지 않는다). */
+        result[i] = { ...candidates[i], detailFetchStatus: "FAILED" };
         // soldOut 미채움 유지 — 검색 매칭 결과 자체는 그대로 둔다
       }
     }),
@@ -432,7 +436,7 @@ const PRICE_SOURCE_ADAPTERS: PriceSourceAdapter[] = [
     method: "WEB",
     readiness: ALWAYS_READY,
     search: ({ term }) => searchRulii(term),
-    enrichScored: (candidates) => enrichSoldOutViaDetail(candidates, fetchRuliiProductPrice),
+    enrichScored: (candidates, query) => enrichSoldOutViaDetail(candidates, fetchRuliiProductPrice, query),
   },
   /* ══ TENNIS AUTO 1호 (CPO 확정 2026-10-04) ══════════════════════════════
      스카이스포츠 — 국내 테니스 전문점. 후보 11곳을 같은 기준으로 재서 통과한
@@ -476,7 +480,7 @@ const PRICE_SOURCE_ADAPTERS: PriceSourceAdapter[] = [
     method: "WEB",
     readiness: ALWAYS_READY,
     search: ({ term }) => searchForetforet(term),
-    enrichScored: (candidates) => enrichSoldOutViaDetail(candidates, fetchForetforetProductPrice),
+    enrichScored: (candidates, query) => enrichSoldOutViaDetail(candidates, fetchForetforetProductPrice, query),
   },
 ];
 

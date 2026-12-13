@@ -94,9 +94,9 @@ describe("① 분류되지 않은 필드는 «없다»", () => {
      막혔고, 그래서 「이게 어느 층인가」를 다시 생각했다(COMMERCE_BINDING —
      상품의 사실이 아니라 채널에 무엇을 보낼지에 대한 셀러의 결정이다).
      숫자를 «지우지» 않고 새 진실로 올린다. */
-  it("두 목록의 개수가 같다 — 현재 53칸", () => {
+  it("두 목록의 개수가 같다 — 현재 54칸 (MI-ORIGIN-PRODUCT-LEVEL-CODE: productLevelCode 추가)", () => {
     expect(DECLARED.length).toBe(MAPPED.length);
-    expect(MAPPED.length).toBe(53);
+    expect(MAPPED.length).toBe(54);
   });
 });
 
@@ -120,7 +120,7 @@ describe("② 층별 구성이 CPO 확정 구조와 같다", () => {
     ["SELLING", 4],
     /* NAVER-CHANNEL-NOTICE-OVERRIDES-03 — 6 → 7 (channelNoticeOverrides). */
     ["COMMERCE_BINDING", 7],
-    ["SOURCE", 7],
+    ["SOURCE", 8],
     ["LEGACY", 2],
   ])("%s = %d칸", (layer, expected) => {
     /* 숫자를 박아 두는 이유: 분류가 «조용히» 움직이는 것을 막는다. 새 필드를
@@ -172,6 +172,7 @@ describe("③ 🔴 Master 는 커머스를 «모른다»", () => {
        Binding 에 넣으면 「원본에서 읽은 신호」가 채널 값으로 둔갑한다. */
     expect(masterFieldLayerOf("shopifyTags")).toBe("SOURCE");
     expect(masterFieldLayerOf("shopifyProductType")).toBe("SOURCE");
+    expect(masterFieldLayerOf("productLevelCode")).toBe("SOURCE");
     expect(COMMERCE_NAME_PATTERN.test("shopifyTags")).toBe(false);
   });
 });

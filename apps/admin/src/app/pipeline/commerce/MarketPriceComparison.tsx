@@ -447,6 +447,8 @@ export interface MarketPriceComparisonProps {
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  /** 🔵 MI-ORIGIN-REQUIRED-INFO-GATE — 국내 비교를 하지 않은 사유(서버 문구 그대로 · 없으면 null). */
+  originGateNotice?: string | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 권장 판매가격**(CPO 확정 2026-10-26)
@@ -570,6 +572,7 @@ export function MarketPriceComparison({
   brandMarketProfile,
   costPriceKrw,
   costUnresolvedReason,
+  originGateNotice = null,
   recommendedPriceKrw,
   marketPriceKrw,
   marketPriceMarginPercent,
@@ -1380,6 +1383,12 @@ export function MarketPriceComparison({
        * 🔴 ⓘ 는 이 블록에 **없다** — ③ 근거 **뒤** 로 내려갔다(④ · CPO 고정 순서).
        */}
       {/** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사실을 말한다(수익성을 확정값처럼 두지 않는다). */}
+      {/** 🔵 MI-ORIGIN-REQUIRED-INFO-GATE — 검색을 «하지 않았다» 를 「후보 없음」과 구분해 그대로 말한다. */}
+      {originGateNotice && (
+        <p data-testid="market-origin-gate" className="mt-3 whitespace-pre-line text-[11px] font-medium text-text-secondary">
+          {originGateNotice}
+        </p>
+      )}
       {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" && (
         <p data-testid="market-cost-unresolved" className="mt-3 text-[11px] font-medium text-text-secondary">
           {COST_SOURCE_UNVERIFIED_NOTE}

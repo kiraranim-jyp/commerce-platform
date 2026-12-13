@@ -1,3 +1,4 @@
+import { classifyCandidateFirstPass } from "./candidate-first-pass";
 import { deriveProductMatchTruth } from "./product-identity";
 import type { ComparisonCandidate, ComparisonQuery } from "./types";
 
@@ -46,6 +47,16 @@ export function selectCandidatesForDetailConfirmation(
   candidates: ComparisonCandidate[],
   query?: ComparisonQuery,
 ): number[] {
+  /** 🔵 MI-CANDIDATE-FIRST-PASS — 원본 상품 단위 코드가 있으면(규칙 브랜드) 목록 1차 비교로 대상을 고른다.
+   *  PASS + 같은 유형 HOLD 만 · 우선순위 순 · 🔴 판매처당 상한은 그대로. 없으면 기존 텍스트 점수 경로(불변). */
+  if (query?.originProductLevelCode) {
+    return candidates
+      .map((c, i) => ({ i, fp: classifyCandidateFirstPass(query, c) }))
+      .filter(({ fp }) => fp.detailWorthy)
+      .sort((a, b) => b.fp.priority - a.fp.priority || a.i - b.i)
+      .slice(0, MAX_DETAIL_CONFIRMATIONS_PER_SHOP)
+      .map(({ i }) => i);
+  }
   const truthOf = (c: ComparisonCandidate) => (query ? deriveProductMatchTruth(query, c, c.confidence) : undefined);
   const byTextLevel = (c: ComparisonCandidate) =>
     c.matchLevel === "very_high" || c.matchLevel === "high" || c.matchLevel === "medium";

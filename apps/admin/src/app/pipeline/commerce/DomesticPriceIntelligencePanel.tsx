@@ -2055,6 +2055,8 @@ export interface MarketComparisonInput {
   costPriceKrw: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  /** 🔵 MI-ORIGIN-REQUIRED-INFO-GATE — 원본 필수정보가 없어 국내 비교를 «하지 않은» 사유(서버 문구 그대로). */
+  originGateNotice?: string | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵 CORE-NEXT STEP 4 ① — **B(시장가격) 두 칸.** 🔴 A 와 합치지 않는다
@@ -2502,6 +2504,8 @@ export function DomesticPriceIntelligencePanel({
    * 🟢 그래서 이 state 는 **후보 카드 구역에만** 쓰인다(소비처 둘 중 하나에만).
    */
   const [weakCandidateEvidence, setWeakCandidateEvidence] = useState<GeminiTransientRow[] | null>(null);
+  /** 🔵 MI-ORIGIN-REQUIRED-INFO-GATE — 직전 확인 응답의 안내(없으면 null). */
+  const [originGateNotice, setOriginGateNotice] = useState<string | null>(null);
   /**
    * 🔵🔵 IDENTITY-EVIDENCE-API-UI-1 — `/check` 응답의 **근거 대조**.
    * 🔴 `null`(경로 미실행) 과 `{candidates:[]}`(돌았는데 대조 0) 을 **가른다** —
@@ -2592,6 +2596,7 @@ export function DomesticPriceIntelligencePanel({
         webSearchEvidence?: GeminiTransientRow[] | null;
         /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **MI 입력이 아니다**(표시 전용). */
         weakCandidateEvidence?: GeminiTransientRow[] | null;
+        originRequiredInfo?: { notice: string | null } | null;
       } | null;
     };
     setOverseasReference(j.overseasReference ?? null);
@@ -2610,6 +2615,7 @@ export function DomesticPriceIntelligencePanel({
     setWebSearchEvidence(j.domesticShop?.webSearchEvidence ?? null);
     /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **여기 한 자리에만** 넣는다. */
     setWeakCandidateEvidence(j.domesticShop?.weakCandidateEvidence ?? null);
+    setOriginGateNotice(j.domesticShop?.originRequiredInfo?.notice ?? null);
     /**
      * 🔵 IDENTITY-EVIDENCE-API-UI-1 — 🔴 `?? null` 이 **경로 미실행** 을 그대로 보존한다
      *    (빈 배열로 바꾸지 않는다 — 그러면 「대조 대상 0」과 구분이 사라진다).
@@ -2734,6 +2740,7 @@ export function DomesticPriceIntelligencePanel({
        */
       costPriceKrw: data?.currentPrice?.costPriceKrw ?? null,
       costUnresolvedReason: data?.currentPrice?.costUnresolvedReason ?? null,
+      originGateNotice,
       /**
        * 🔵 CORE-NEXT STEP 4 ① — **B 를 그대로 올려보낸다**(가공 0 · 계산 0).
        *    🔴 「A 가 없을 때 B 로 대신 채운다」를 하지 않는다 — 그것이 두 값을
@@ -2809,6 +2816,7 @@ export function DomesticPriceIntelligencePanel({
     marketKrwComparison,
     /** 🔴 deps 에 빠지면 원가를 입력해도 결론이 **보류로 남는다**(CORE-2R-5 의 그 함정). */
     data?.currentPrice?.costPriceKrw,
+    originGateNotice,
     /** 🔵 CORE-NEXT STEP 4 — 같은 함정. 빠지면 B 가 **영원히 null 로 보인다**. */
     data?.recommendation?.recommendedPrice,
     data?.recommendation?.estimatedMarginPercent,
@@ -3176,6 +3184,7 @@ export function DomesticPriceIntelligencePanel({
             webSearchEvidence?: GeminiTransientRow[] | null;
             /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보(표시 전용 · MI 입력 아님). */
             weakCandidateEvidence?: GeminiTransientRow[] | null;
+            originRequiredInfo?: { notice: string | null } | null;
             /* 🔴 이 경로의 `identityEvidence` 는 **최상위** 다 — 아래 json 타입에 따로 선언한다. */
             /**
              * 🔵 **취급 제외 브랜드라 검색을 시작하지 않았다**(CEO 결정 2026-11-07).
@@ -3209,6 +3218,7 @@ export function DomesticPriceIntelligencePanel({
         setWebSearchEvidence(json.domesticShop?.webSearchEvidence ?? null);
         /** 🔵 DIP-01 UI — 「🔄 다시 분석」 경로에도 같은 줄이 필요하다(두 소비처). */
         setWeakCandidateEvidence(json.domesticShop?.weakCandidateEvidence ?? null);
+        setOriginGateNotice(json.domesticShop?.originRequiredInfo?.notice ?? null);
         /** 🔵 IDENTITY-EVIDENCE-API-UI-1 — **「🔄 다시 분석」 경로에도 같은 줄** 이 필요하다. */
         setIdentityEvidence((json as { identityEvidence?: IdentityEvidencePayload | null }).identityEvidence ?? null);
         setUrlCandidateNotice(describeUrlCandidateMetrics(json.domesticShop?.urlCandidateMetrics ?? null));
