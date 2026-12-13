@@ -344,7 +344,6 @@ export function evaluateCandidateEligibility(
         brandConfirmed: brandConfirmedForCodeNormalization(
           input.originBrand,
           input.candidateBrand,
-          input.candidateTitle,
         ),
       },
     ) != null;

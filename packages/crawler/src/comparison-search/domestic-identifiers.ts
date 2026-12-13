@@ -337,20 +337,27 @@ const normBrand = (s: string | null | undefined): string =>
   (s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /**
- * 🔵 STEP 2 ① — 정규화를 허용할 «브랜드 일치» 판정.
- * 🔴 느슨한 양방향 포함(`brandsMatch`)을 쓰지 않는다 — 「후보 브랜드 == 원본 브랜드」 ·
- *    「후보 제목에 원본 브랜드가 들어 있다」 · 「후보 제목의 등록부 표기가 원본 브랜드」 셋뿐.
+ * 🔵 STEP 2 ① — 정규화를 허용할 «브랜드 확인» 판정.
+ *
+ * 🔴🔴 CPO 보완 지시(2026-12-13) — **「후보 제목에 브랜드가 적혀 있다」와 「후보 페이지에서
+ *    브랜드를 확인했다」를 구분한다.** 제목은 판매처가 붙인 상품명이고 MI 가 그 상태를
+ *    `BRAND_UNCONFIRMED` 로 적는다. 그런 후보가 «품번 정규화만으로» D1 집계 자격
+ *    (CODE_CONFIRMED)을 얻으면 「브랜드와 품번이 확인된 동일상품만 집계」 정책과 충돌한다.
+ * 🟢 그래서 인정하는 것은 **후보의 브랜드 칸**(페이지 구조화 데이터 · 목록 브랜드 마크업)
+ *    하나뿐이다. 그 칸이 한글 표기(「보보쇼즈」)면 등록부로 정규 브랜드명을 찾는다.
+ * 🔴 제목은 **보지 않는다** — 정확 일치 경로(`confirmBrandCodeInEvidence`)는 이 판정과 무관하게
+ *    예전 그대로다(CPO 표 ① · 이 PR 이 바꾸지 않는다).
  */
 export function brandConfirmedForCodeNormalization(
   originBrand: string | null | undefined,
-  candidateBrand: string | null | undefined,
-  candidateTitle: string | null | undefined,
+  candidatePageBrand: string | null | undefined,
 ): boolean {
   const ob = normBrand(originBrand);
   if (ob.length < 3) return false;
-  if (normBrand(candidateBrand) === ob) return true;
-  if (normBrand(candidateTitle).includes(ob)) return true;
-  return normBrand(lookupBrandByAliasInTitle(candidateTitle)) === ob;
+  const cb = normBrand(candidatePageBrand);
+  if (!cb) return false;
+  if (cb === ob) return true;
+  return normBrand(lookupBrandByAliasInTitle(candidatePageBrand)) === ob;
 }
 
 /** 도메인별 국내 상품 식별자 추출기 레지스트리. 새 판매처를 여기 한 줄만

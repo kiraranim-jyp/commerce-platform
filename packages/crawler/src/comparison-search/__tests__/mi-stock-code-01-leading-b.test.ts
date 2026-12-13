@@ -63,20 +63,20 @@ describe("① owner — 조건을 모두 갖췄을 때만 정규화한다", () =
   });
 });
 
-describe("② 브랜드 일치 판정", () => {
-  it("후보 브랜드 == 원본 브랜드", () => {
-    expect(brandConfirmedForCodeNormalization("Bobo Choses", "BOBO CHOSES", null)).toBe(true);
+describe("② 브랜드 확인 — 후보 «페이지 브랜드 칸» 만 인정한다(CPO 보완 2026-12-13)", () => {
+  it("페이지 브랜드 칸 == 원본 브랜드 → true", () => {
+    expect(brandConfirmedForCodeNormalization("Bobo Choses", "BOBO CHOSES")).toBe(true);
   });
-  it("후보 제목에 원본 브랜드", () => {
-    expect(brandConfirmedForCodeNormalization("Bobo Choses", null, T114)).toBe(true);
+  it("페이지 브랜드 칸이 한글 등록부 표기(보보쇼즈) → true", () => {
+    expect(brandConfirmedForCodeNormalization("Bobo Choses", "보보쇼즈")).toBe(true);
   });
-  it("후보 제목의 등록부 한글 표기(보보쇼즈)", () => {
-    expect(brandConfirmedForCodeNormalization("Bobo Choses", null, T009)).toBe(true);
+  it("🔴 페이지 브랜드 칸이 비어 있으면 false — 제목에 브랜드가 있어도 인정하지 않는다", () => {
+    expect(brandConfirmedForCodeNormalization("Bobo Choses", null)).toBe(false);
+    expect(brandConfirmedForCodeNormalization("Bobo Choses", "")).toBe(false);
   });
-  it("🔴 다른 브랜드 제목 · 원본 브랜드 없음 → false", () => {
-    expect(brandConfirmedForCodeNormalization("Bobo Choses", null, "[마이마이] Hug T-shirt #226AC009")).toBe(false);
-    expect(brandConfirmedForCodeNormalization("Bobo Choses", "Mini Rodini", "Hug T-shirt #226AC009")).toBe(false);
-    expect(brandConfirmedForCodeNormalization(null, null, T009)).toBe(false);
+  it("🔴 다른 브랜드 · 원본 브랜드 없음 → false", () => {
+    expect(brandConfirmedForCodeNormalization("Bobo Choses", "Mini Rodini")).toBe(false);
+    expect(brandConfirmedForCodeNormalization(null, "Bobo Choses")).toBe(false);
   });
 });
 
@@ -88,25 +88,30 @@ describe("③ 운영 MI 경로(withConfidence) — donokids 실데이터 모양"
     sourceUrl: originUrl,
     facts: { ...productFactsFromListing({ title: "Bobo Choses Bolder half zipped sweatshirt", url: originUrl, brand: "Bobo Choses" }), brandModelCode: "B226AC114" },
   };
-  const cand = (title: string): ComparisonCandidate =>
+  const cand = (title: string, pageBrand: string | null): ComparisonCandidate =>
     ({
       title,
       url: "https://www.donokids.com/shop/shopdetail.html?branduid=3363106&type=x&current_category=058",
       price: { amount: 168000, currency: "KRW" },
-      facts: productFactsFromListing({ title, url: "https://www.donokids.com/shop/shopdetail.html?branduid=3363106", brand: null }),
+      facts: productFactsFromListing({ title, url: "https://www.donokids.com/shop/shopdetail.html?branduid=3363106", brand: pageBrand }),
     }) as unknown as ComparisonCandidate;
 
-  it("정규화가 적용되면 MODEL_CODE 축이 생기고 근거가 남는다", () => {
-    const [r] = withConfidence(query, [cand(T114)]);
+  it("🔴 donokids 실제 모양(페이지 브랜드 칸 없음) → 정규화하지 않는다 · 품번 축 없음", () => {
+    const [r] = withConfidence(query, [cand(T114, null)]);
+    expect(r!.facts?.brandModelCode).toBeNull();
+    expect(r!.modelCodeNormalization).toBeUndefined();
+    expect(r!.crossSellerAxes?.some((a) => a.axis === "MODEL_CODE") ?? false).toBe(false);
+  });
+  it("페이지 브랜드 칸이 원본 브랜드면 정규화 — MODEL_CODE 축과 근거가 남는다", () => {
+    const [r] = withConfidence(query, [cand(T114, "Bobo Choses")]);
     expect(r!.facts?.brandModelCode).toBe("B226AC114");
     expect(r!.modelCodeNormalization).toEqual({ rule: "LEADING_B", originCode: "B226AC114", candidateToken: "226AC114" });
     expect(r!.crossSellerAxes?.some((a) => a.axis === "MODEL_CODE")).toBe(true);
     expect(r!.matchReasons?.some((m) => m.includes("품번 정규화") && m.includes("B226AC114") && m.includes("226AC114"))).toBe(true);
   });
-  it("🔴 다른 브랜드 제목이면 정규화하지 않는다 — 품번 축 없음", () => {
-    const [r] = withConfidence(query, [cand("[마이마이] Bolder half zipped sweatshirt #226AC114")]);
+  it("🔴 페이지 브랜드 칸이 다른 브랜드면 정규화하지 않는다", () => {
+    const [r] = withConfidence(query, [cand(T114, "Mini Rodini")]);
     expect(r!.facts?.brandModelCode).toBeNull();
     expect(r!.modelCodeNormalization).toBeUndefined();
-    expect(r!.crossSellerAxes?.some((a) => a.axis === "MODEL_CODE") ?? false).toBe(false);
   });
 });

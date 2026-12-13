@@ -101,7 +101,7 @@ export async function attachMatchTruth(
     confirmBrandCodeInEvidenceNormalized(
       foreignModelCode,
       { title: c.title, url: c.url, sku: c.sku ?? c.facts?.sellerSku ?? null },
-      { brandConfirmed: brandConfirmedForCodeNormalization(foreignBrand, c.facts?.brand ?? c.brand ?? null, c.title) },
+      { brandConfirmed: brandConfirmedForCodeNormalization(foreignBrand, c.facts?.brand ?? c.brand ?? null) },
     )?.code ?? null;
   /** 저장 경로(selectDomesticCandidate)와 «같은 순서» 로 품번을 정한다 — 제목에서
    *  확인되면 그것, 아니면 도메인 추출기. 두 경로가 다른 품번을 쓰면 화면과 DB가

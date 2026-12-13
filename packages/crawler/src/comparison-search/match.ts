@@ -628,7 +628,7 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
       /* 🟢 WU-004 — 건초더미를 **title → title+url+sku** 로 넓힌다. 판정 규칙은
          같다(confirmBrandCodeInEvidence 가 같은 함수를 필드마다 부른다).
          🔴 실측: title 0건 · **URL 3건**(bobochoses·trenbe·운영링크).
-         🔵 MI-STOCK-CODE-01 STEP 2 — 브랜드가 일치할 때만 앞 `B` 한 글자 표기 차이를
+         🔵 MI-STOCK-CODE-01 STEP 2 — 후보 «페이지 브랜드 칸» 이 원본 브랜드와 같을 때만(제목은 보지 않는다) 앞 `B` 한 글자 표기 차이를
          정규화한다(owner `confirmBrandCodeInEvidenceNormalized`). 적용 사실은
          `modelCodeNormalization` 과 matchReasons 에 그대로 남긴다. */
       const codeEvidence =
@@ -640,7 +640,6 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
                 brandConfirmed: brandConfirmedForCodeNormalization(
                   query.facts.brand ?? query.brand ?? null,
                   c.facts.brand ?? c.brand ?? null,
-                  c.title,
                 ),
               },
             )
@@ -652,7 +651,7 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
       const codeNormalization = codeEvidence?.normalization ?? null;
       if (codeNormalization) {
         reasons.push(
-          `품번 정규화: 원본 ${codeNormalization.originCode} ↔ 후보 ${codeNormalization.candidateToken} (앞 B 한 글자 표기 차이 · 브랜드 일치)`,
+          `품번 정규화: 원본 ${codeNormalization.originCode} ↔ 후보 ${codeNormalization.candidateToken} (앞 B 한 글자 표기 차이 · 후보 페이지 브랜드 확인)`,
         );
       }
       const withMatch: ComparisonCandidate = {

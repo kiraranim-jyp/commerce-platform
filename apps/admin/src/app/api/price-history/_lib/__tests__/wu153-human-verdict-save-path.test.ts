@@ -635,15 +635,9 @@ describe("H. 🔴 화면 축으로 다시 센 검토 대기", () => {
      *    **합쳐 적지 않는다** — 축이 다르면 분모가 다르다. 운영 화면의 값은 이쪽이다.
      */
     expect(tally).toEqual({ ELIGIBLE: 40, EXCLUDED: 1 });
-    /**
-     * 🔵 MI-STOCK-CODE-01 STEP 2(CPO 조건부 승인 2026-12-13) — 품번 앞 `B` 표기 차이 정규화로
-     *    donokids 「[[보보쇼즈] Hug Hairy Monster T-shirt #226AC009]」 **26행** 이
-     *    NAME_LINK → CODE_LINK+NAME_LINK 로 옮겨졌다(26행 전부 그 한 쌍 · 다른 후보 0).
-     *    정규화 전 값: NAME_LINK 35 · CODE_LINK+NAME_LINK 5.
-     */
     expect(why).toEqual({
-      NAME_LINK: 9,
-      "CODE_LINK+NAME_LINK": 31,
+      NAME_LINK: 35,
+      "CODE_LINK+NAME_LINK": 5,
       /** 🔴 **브랜드만 맞는 것으로 읽힌다** — 제목에 품번이 있는데도 그렇다(H-3). */
       "BRAND_ONLY_NO_IDENTITY+BRAND_LINK": 1,
     });
