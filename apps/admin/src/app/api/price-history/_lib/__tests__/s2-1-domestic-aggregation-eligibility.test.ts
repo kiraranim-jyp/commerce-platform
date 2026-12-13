@@ -66,11 +66,16 @@ describe("S2-1 A. 집계 자격 9 케이스 (전략 D1)", () => {
     expect(qualifiesForDomesticPriceAggregation(basis)).toBe(false);
   });
 
-  it("③ 브랜드+품번+상품명 → 집계 **포함**(보류여도 품번 근거를 들고 있다)", () => {
+  it("③ 🔵 [MI-D1-P3-ALIGN 정책 변경] 보류(TEXT_CONFIRMED)+품번 축 → 집계 **제외**(NAME_ONLY)", () => {
     /**
-     * 🔴🔴 **이 케이스가 S2-1 의 가장 중요한 경계다.** 「보류 전체를 빼기」는 D1 의
-     *    뜻이 아니다 — S1 실측에서 보류 275건 중 **66건(24.0%)** 이 품번 근거를 들고
-     *    있었다. 그 66건을 같이 빼면 D1 의 세 번째 줄이 깨진다.
+     * 🔵 정책 변경 이력 — 이 계약은 원래 S1 D-SAME-02 ⒜ 를 잠갔다:
+     *    「보류 275건 중 66건(24.0%)이 품번 근거를 들고 있으니 그 보류는 집계에 남긴다」
+     *    (기대값 CODE_CONFIRMED · 자격 true).
+     * 🔴 CPO 승인(2026-12-13 · MI-D1-P3-ALIGN)으로 **뒤집었다** — 판정 엔진이 품번 일치에도
+     *    식별자 등급을 보류한 후보(관측 차이 · PRESUMED_SAME 보류 · 색상 미확인)를 D1 이 다시
+     *    집계로 들이면, 스타일 단위 품번(Main Story AW26MS185)에서 CEO DIFFERENT 후보가
+     *    집계 자격을 얻었다(MI-D1-CODE-REUSE-01 실측).
+     * 🟢 품번 근거는 판정 엔진의 식별자 등급(EXACT/STRONG)으로만 자격이 된다(① 케이스).
      */
     const basis = resolveDomesticAggregationBasis({
       matchTruth: "TEXT_CONFIRMED",
@@ -79,8 +84,8 @@ describe("S2-1 A. 집계 자격 9 케이스 (전략 D1)", () => {
         { axis: "TITLE", points: 2 },
       ],
     });
-    expect(basis).toBe<DomesticAggregationBasis>("CODE_CONFIRMED");
-    expect(qualifiesForDomesticPriceAggregation(basis)).toBe(true);
+    expect(basis).toBe<DomesticAggregationBasis>("NAME_ONLY");
+    expect(qualifiesForDomesticPriceAggregation(basis)).toBe(false);
   });
 
   it("④ 셀러(CEO) 확정 SAME → 집계 **포함**(자동 판정이 보류여도)", () => {

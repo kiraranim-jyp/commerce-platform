@@ -101,3 +101,19 @@ Identity 변경 7조건 · 정책 집행 금지) ⒝ 테스트 완화는 **보�
 | WU-154 STEP 2·3 | **S4 선행** — CEO 클릭 1건 + 읽기 전용 DB 조회 수단 결정 |
 | Contract M | **D-CODE-M 결정 뒤** |
 | 누락 fixture | **D-FIXTURE-01 결정 뒤** |
+
+---
+
+## H. 🔵 D-SAME-02 ⒜ 변경 이력 — MI-D1-P3-ALIGN (CPO 승인 2026-12-13)
+
+| 항목 | 내용 |
+|---|---|
+| 이전 결정 | ⒜ 품번 근거가 있는 보류(`TEXT_CONFIRMED` + 근거축 `MODEL_CODE`)는 국내 가격 집계에 남긴다(`CODE_CONFIRMED`). 근거: 보류 275건 중 「품번+상품명」 66건(24%) — `match_reasons` 문자열 분류 · 국내·해외 혼합 분모 |
+| 변경 | 시스템 자동 `CODE_CONFIRMED` 는 판정 엔진의 식별자 등급 `EXACT_IDENTIFIER` / `STRONG_IDENTIFIER` 일 때만. `TEXT_CONFIRMED` 는 품번 축이 있어도 `NAME_ONLY`(집계 제외) |
+| 변경 이유 | 판정 엔진(`match-truth.ts`)은 품번이 일치해도 관측 차이 · `PRESUMED_SAME` 보류 · 색상 미확인이면 식별자 등급을 «보류» 한다. 이전 분기는 그 보류를 D1 이 되살렸다. 실측(MI-CATEGORY-CF-01 · MI-D1-CODE-REUSE-01): 스타일 단위 품번 Main Story `AW26MS185`(Grey Melange · Rose Shadow · Conker Stripe)에서 CEO DIFFERENT 후보(donokids 3362912)가 그 분기로 집계 자격을 얻었다 |
+| 유지(변경 없음) | 브랜드 미확인·불일치 차단 · 판매자 DIFFERENT 우선 · 판매자 SAME(`SELLER_REVIEW`) · `verified` 분기(`JUDGEMENT_AUTO_CONFIRM` 명칭 포함) · `NAME_ONLY` 제외 · B 정규화 · Identity 8축 |
+| 보존 확인 | 골든 Pèpè(foretforet `PP24KASHE1195NER` · `STRONG` + 교차판매처 `SIMILAR`) 자격 유지 · 판매자 확정 C2 유지 |
+| 채택하지 않은 안 | P1(교차판매처 SAME 만) — 골든 Pèpè 를 잃는다 · P2(재사용 관측 시 보류) — 보조 방어로만 유지, 미구현 · P3 문자 그대로 — 차단 사유가 빈 C3 를 막지 못한다 |
+| 영향 | 레거시 링크 90행 / 고유쌍 25(집계 가능 15) 결과 변화 0 — 폴백 입력에 근거축이 없어 그 분기가 애초에 발동하지 않았다. 새 가격 확인부터 「보류 + 품번 축」 후보가 국내 집계에서 빠진다(측정 국내 6 URL 중 1건 · miniboutique). 과거 데이터 소급 수정 0 |
+| 별도 추적(해결 아님) | ① `JUDGEMENT_AUTO_CONFIRM` 출처 표기 혼선(레거시 3쌍) ② CEO DIFFERENT 일부 운영 DB 미저장 ③ T6(miniboutique) 정답 미확인 ④ Main Story 외 브랜드 품번 재사용 미확인 |
+| 계약 | `s2-1-domestic-aggregation-eligibility` ③ · `v8-persistent-provenance` ⑤ 방향 전환 · 신규 `mi-d1-p3-align.test.ts` |

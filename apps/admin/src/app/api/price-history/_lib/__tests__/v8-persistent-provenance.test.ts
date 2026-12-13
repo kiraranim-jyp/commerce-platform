@@ -70,13 +70,19 @@ describe("V8 A. 근거 우선 · 출처 구분", () => {
     expect(qualifiesForDomesticPriceAggregation(p.basis)).toBe(false);
   });
 
-  it("⑤ 🟢 보류(TEXT_CONFIRMED) + **MODEL_CODE 축** → CODE_CONFIRMED", () => {
+  it("⑤ 🔵 [MI-D1-P3-ALIGN 정책 변경] 보류(TEXT_CONFIRMED) + **MODEL_CODE 축** → NAME_ONLY(집계 제외)", () => {
+    /**
+     * 🔵 정책 변경 이력 — 원래 기대값은 CODE_CONFIRMED 였다(S1 D-SAME-02 ⒜).
+     * 🔴 CPO 승인(2026-12-13 · MI-D1-P3-ALIGN)으로 뒤집었다 — 판정 엔진이 보류한 TEXT 등급을
+     *    품번 축만으로 다시 집계하지 않는다. 근거·영향은 s2-1 ③ 과 같다.
+     */
     const p = resolveDomesticAggregationProvenance({
       matchTruth: "TEXT_CONFIRMED",
       axes: [{ axis: "TITLE", points: 2 }, { axis: "MODEL_CODE", points: 3 }],
     });
-    expect(p.basis).toBe<DomesticAggregationBasis>("CODE_CONFIRMED");
+    expect(p.basis).toBe<DomesticAggregationBasis>("NAME_ONLY");
     expect(p.source).toBe<DomesticAggregationBasisSource>("JUDGEMENT_EVIDENCE");
+    expect(qualifiesForDomesticPriceAggregation(p.basis)).toBe(false);
   });
 
   it("⑥ 🔴 보류 + 축에 품번이 **없다** → NAME_ONLY(집계 제외)", () => {
