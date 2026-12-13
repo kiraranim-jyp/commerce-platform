@@ -1,5 +1,5 @@
 import { compareCrossSellerProducts } from "./cross-seller";
-import { confirmBrandCodeInEvidence } from "./domestic-identifiers";
+import { brandConfirmedForCodeNormalization, confirmBrandCodeInEvidenceNormalized } from "./domestic-identifiers";
 import type { ComparisonCandidate, ComparisonQuery } from "./types";
 import { normalizeMatchingTitle } from "./title-normalize";
 
@@ -625,25 +625,41 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
       const brandConfirmedAcrossMarkets =
         sameStoreListing && !query.facts!.brand && !!c.facts!.brand ? c.facts!.brand : null;
 
+      /* 🟢 WU-004 — 건초더미를 **title → title+url+sku** 로 넓힌다. 판정 규칙은
+         같다(confirmBrandCodeInEvidence 가 같은 함수를 필드마다 부른다).
+         🔴 실측: title 0건 · **URL 3건**(bobochoses·trenbe·운영링크).
+         🔵 MI-STOCK-CODE-01 STEP 2 — 후보 «페이지 브랜드 칸» 이 원본 브랜드와 같을 때만(제목은 보지 않는다) 앞 `B` 한 글자 표기 차이를
+         정규화한다(owner `confirmBrandCodeInEvidenceNormalized`). 적용 사실은
+         `modelCodeNormalization` 과 matchReasons 에 그대로 남긴다. */
+      const codeEvidence =
+        c.facts && c.facts.brandModelCode === null && query.facts?.brandModelCode
+          ? confirmBrandCodeInEvidenceNormalized(
+              query.facts.brandModelCode,
+              { title: c.title, url: c.url, sku: c.sku ?? c.facts.sellerSku ?? null },
+              {
+                brandConfirmed: brandConfirmedForCodeNormalization(
+                  query.facts.brand ?? query.brand ?? null,
+                  c.facts.brand ?? c.brand ?? null,
+                ),
+              },
+            )
+          : null;
       const candidateFacts =
         c.facts && c.facts.brandModelCode === null && query.facts?.brandModelCode
-          ? {
-              ...c.facts,
-              /* 🟢 WU-004 — 건초더미를 **title → title+url+sku** 로 넓힌다. 판정 규칙은
-                 같다(confirmBrandCodeInEvidence 가 같은 함수를 필드마다 부른다).
-                 🔴 실측: title 0건 · **URL 3건**(bobochoses·trenbe·운영링크). */
-              brandModelCode: confirmBrandCodeInEvidence(query.facts.brandModelCode, {
-                title: c.title,
-                url: c.url,
-                sku: c.sku ?? c.facts.sellerSku ?? null,
-              }),
-            }
+          ? { ...c.facts, brandModelCode: codeEvidence?.code ?? null }
           : c.facts;
+      const codeNormalization = codeEvidence?.normalization ?? null;
+      if (codeNormalization) {
+        reasons.push(
+          `품번 정규화: 원본 ${codeNormalization.originCode} ↔ 후보 ${codeNormalization.candidateToken} (앞 B 한 글자 표기 차이 · 후보 페이지 브랜드 확인)`,
+        );
+      }
       const withMatch: ComparisonCandidate = {
         ...c,
         confidence,
         matchLevel: level,
         matchReasons: reasons,
+        ...(codeNormalization ? { modelCodeNormalization: codeNormalization } : {}),
         // 🔴 판정에 쓴 facts 를 그대로 내보낸다 — 저장 경로·화면이 다른 값을 보면
         //    「화면과 DB가 갈린다」가 다시 생긴다(decision.ts 맨 위 P-7-C 원칙).
         facts: candidateFacts,

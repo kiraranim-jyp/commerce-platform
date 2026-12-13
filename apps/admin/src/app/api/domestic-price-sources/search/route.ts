@@ -213,7 +213,7 @@ export async function POST(request: Request) {
    *    `_lib/attach-match-truth.ts` 의 `excludeSelfReference` 주석에 있다.
    */
   const { results: deduped, excluded: selfReferenceExcluded } = excludeSelfReference(rawResults, body.sourceUrl);
-  const results = await attachMatchTruth(deduped, foreignModelCode, dna.color ?? null);
+  const results = await attachMatchTruth(deduped, foreignModelCode, dna.color ?? null, body.brand ?? null);
 
   logDomesticFunnel(searchTerm, rawResults, results, selfReferenceExcluded);
 

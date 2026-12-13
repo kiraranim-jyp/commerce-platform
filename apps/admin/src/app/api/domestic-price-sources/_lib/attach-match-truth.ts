@@ -1,6 +1,7 @@
 import {
   compareModelCode,
-  confirmBrandCodeInEvidence,
+  brandConfirmedForCodeNormalization,
+  confirmBrandCodeInEvidenceNormalized,
   deriveMatchTruth,
   fetchDomesticModelCode,
   isColorUnverified,
@@ -92,7 +93,16 @@ export async function attachMatchTruth(
   results: ComparisonSearchResult[],
   foreignModelCode: string | null,
   foreignColor: string | null,
+  /** 🔵 MI-STOCK-CODE-01 STEP 2 — 품번 앞 `B` 정규화의 «브랜드 일치» 조건에 쓴다.
+   *    없으면 정규화하지 않는다(예전과 같다). match.ts 와 **같은 owner** 를 부른다. */
+  foreignBrand?: string | null,
 ): Promise<ComparisonSearchResult[]> {
+  const confirmCode = (c: ComparisonCandidate): string | null =>
+    confirmBrandCodeInEvidenceNormalized(
+      foreignModelCode,
+      { title: c.title, url: c.url, sku: c.sku ?? c.facts?.sellerSku ?? null },
+      { brandConfirmed: brandConfirmedForCodeNormalization(foreignBrand, c.facts?.brand ?? c.brand ?? null) },
+    )?.code ?? null;
   /** 저장 경로(selectDomesticCandidate)와 «같은 순서» 로 품번을 정한다 — 제목에서
    *  확인되면 그것, 아니면 도메인 추출기. 두 경로가 다른 품번을 쓰면 화면과 DB가
    *  갈린다. */
@@ -121,11 +131,7 @@ export async function attachMatchTruth(
                 c,
                 /* 🟢 WU-004 — match.ts 와 **같은 건초더미** 를 본다(둘이 갈라지면
                    화면과 저장이 다른 판정을 낸다). */
-                confirmBrandCodeInEvidence(foreignModelCode, {
-                  title: c.title,
-                  url: c.url,
-                  sku: c.sku ?? c.facts?.sellerSku ?? null,
-                }),
+                confirmCode(c),
               )
             : undefined,
         }));
@@ -140,11 +146,7 @@ export async function attachMatchTruth(
           if (!c.matchLevel) return c;
           /* 🟢 WU-004 — 위 분기와 **같은 건초더미**(title+url+sku). 둘이 갈라지면
              상세확인 경로와 화면 경로가 다른 판정을 낸다. */
-          const confirmed = confirmBrandCodeInEvidence(foreignModelCode, {
-            title: c.title,
-            url: c.url,
-            sku: c.sku ?? c.facts?.sellerSku ?? null,
-          });
+          const confirmed = confirmCode(c);
           const domesticModelCode =
             confirmed ??
             (i < MAX_MODEL_CODE_FETCH_PER_SHOP ? await fetchDomesticModelCode(result.domain, c.url) : null);

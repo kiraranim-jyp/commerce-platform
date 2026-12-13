@@ -127,6 +127,25 @@ export interface DomesticAggregationBasisInput {
   ceoConfirmedDifferent?: boolean;
   /** 판정기가 낸 근거축. 🔴 `undefined` 는 **「모른다」** 이고 「없다」가 아니다. */
   axes?: readonly { axis: CrossSellerAxis; points: number }[] | null;
+  /**
+   * 🔴🔴 MI-STOCK-CODE-01 CPO 최종 보완(2026-12-13) — 판정기가 낸 **보류·충돌 사유**.
+   *    문자열(`"BRAND_UNCONFIRMED"`)이든 `{ blocker }` 객체든 받는다(저장분은 문자열이다).
+   *    여기에 `BRAND_UNCONFIRMED` · `BRAND_MISMATCH` 가 있으면 **후보 페이지에서 브랜드가
+   *    확인되지 않은 것** 이고, 품번이 완전히 일치해도 `CODE_CONFIRMED` 를 주지 않는다.
+   * 🔴 `undefined` 는 「사유를 모른다」 — 판정기가 돌지 않은 과거 행(교차판매처 판정 이전)이다.
+   */
+  judgementBlockers?: readonly unknown[] | null;
+}
+
+const BRAND_NOT_VERIFIED_BLOCKERS: ReadonlySet<string> = new Set(["BRAND_UNCONFIRMED", "BRAND_MISMATCH"]);
+
+/** 🔵 판정 사유 목록에 «브랜드 미확인/불일치» 가 있는가(문자열·객체 둘 다 읽는다). */
+export function hasBrandNotVerifiedBlocker(blockers: readonly unknown[] | null | undefined): boolean {
+  for (const b of blockers ?? []) {
+    const name = typeof b === "string" ? b : (b as { blocker?: unknown } | null)?.blocker;
+    if (typeof name === "string" && BRAND_NOT_VERIFIED_BLOCKERS.has(name)) return true;
+  }
+  return false;
 }
 
 /**
@@ -156,16 +175,30 @@ export function resolveDomesticAggregationProvenance(
   const truth = input.matchTruth;
   const hasCodeAxis = (input.axes ?? []).some((a) => a.axis === MODEL_CODE_AXIS);
 
+  /**
+   * 🔴🔴 MI-STOCK-CODE-01 CPO 최종 보완 — D1 은 **브랜드와 품번이 «모두» 확인된** 동일상품만
+   *    집계한다. 판정기가 「브랜드 미확인/불일치」를 적었으면 품번이 완전히 일치해도 ②④ 의
+   *    자동 자격을 주지 않는다. 🟢 후보는 지우지 않는다 — 이 함수는 **집계 자격** 만 가른다.
+   *    🟢 사람이 동일상품으로 확정한 것(③)은 그대로 자격이다(판매자 확인).
+   */
+  const brandNotVerified = hasBrandNotVerifiedBlocker(input.judgementBlockers);
+
   /** ② 🔵 **근거 우선** — 식별자 경로이거나 품번 축을 들고 있으면 그것이 근거다. */
-  if ((truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) || (truth === "TEXT_CONFIRMED" && hasCodeAxis)) {
+  if (
+    !brandNotVerified &&
+    ((truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) || (truth === "TEXT_CONFIRMED" && hasCodeAxis))
+  ) {
     return { basis: "CODE_CONFIRMED", source: "JUDGEMENT_EVIDENCE" };
   }
 
   /** ③ 사람이 동일상품으로 확정했다. */
   if (input.ceoConfirmedSame === true) return { basis: "SELLER_CONFIRMED", source: "SELLER_REVIEW" };
 
-  /** ④ 🔴 엔진 자동확정 — 자격은 주지만 **출처를 사람으로 적지 않는다**. */
-  if (input.verified === true) return { basis: "SELLER_CONFIRMED", source: "JUDGEMENT_AUTO_CONFIRM" };
+  /** ④ 🔴 엔진 자동확정 — 자격은 주지만 **출처를 사람으로 적지 않는다**.
+   *    🔴 브랜드 미확인이면 엔진 자동확정도 자격이 아니다(위와 같은 이유). */
+  if (input.verified === true && !brandNotVerified) {
+    return { basis: "SELLER_CONFIRMED", source: "JUDGEMENT_AUTO_CONFIRM" };
+  }
 
   /** ⑤ 🔴 상품명 근거만 — D1 「브랜드+상품명」 ⟹ 셀러 확인 전까지 제외. */
   if (truth === "TEXT_CONFIRMED") return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };

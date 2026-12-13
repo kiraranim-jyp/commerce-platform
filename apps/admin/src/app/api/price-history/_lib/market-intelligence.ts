@@ -299,6 +299,8 @@ function savedCandidateRowsToEvidence(
        */
       domesticAggregationBasis: resolveDomesticAggregationBasis({
         matchTruth: r.matchTruth as GeminiTransientEvidence["matchTruth"],
+        /** 🔴 MI-STOCK-CODE-01 — 저장분 사유는 conflicts 칸에 합쳐져 있다(saved-candidate-rows). */
+        judgementBlockers: [...(r.crossSellerBlockers ?? []), ...(r.crossSellerConflicts ?? [])],
       }),
       /**
        * 🔵 STEP 1 — **저장분의 재고 3상태를 그대로 되돌린다.** `candidate_reviews.sold_out`

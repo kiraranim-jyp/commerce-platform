@@ -163,7 +163,8 @@ describe("CORE-2J — Product Code Extraction / Identity Field Purity (운영 �
 
     /** 🟢 ③ 그리고 그 공백을 메우는 **안전한 확인 경로** 가 이미 있다. */
     expect(mtc).toContain("brandModelCode === null");
-    expect(mtc).toContain("confirmBrandCodeInEvidence(query.facts.brandModelCode");
+    /* 🔵 MI-STOCK-CODE-01 STEP 2 — 같은 확인 경로의 owner 이름이 바뀌었다(정확 일치 우선 · 브랜드 일치 시 앞 B 정규화). */
+    expect(mtc).toMatch(/confirmBrandCodeInEvidenceNormalized\(\s*query\.facts\.brandModelCode/);
     console.log("\n    ③ 확인 경로     match.ts — `c.facts.brandModelCode **=== null**` 일 때만");
     console.log("       confirmBrandCodeInEvidence(원상품품번, { title, url, sku })");
     console.log("       🔴🔴 **그래서 품번 칸이 먼저 채워지면 이 안전 경로가 «아예 돌지 않는다».**");

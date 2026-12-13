@@ -261,7 +261,9 @@ function buildCostBasisObservation(params: {
   let originalPriceKrw: number | null = null;
   let soldOut: boolean | null = null;
   if (probe) {
-    soldOut = probe.available === false;
+    // 🔴 MI-STOCK-CODE-01 — undefined(재고 확인 불가)를 `false`(판매중)로 적지 않는다.
+    //    위 시장 probe 경로와 같은 식이다.
+    soldOut = probe.available == null ? null : probe.available === false;
     // regularPrice(할인 전 정가)가 있고 현재가보다 실제로 클 때만 "할인 중"이다
     // — 같거나 작으면 할인이 아니다(정가=현재가인 상품을 할인 중으로 지어내지 않는다).
     if (probe.regularPrice && probe.regularPrice.amount > probe.amount) {

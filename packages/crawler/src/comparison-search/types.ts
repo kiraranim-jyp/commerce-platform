@@ -135,6 +135,11 @@ export interface ComparisonCandidate {
    */
   crossSellerAxes?: { axis: CrossSellerAxis; points: number }[];
   /**
+   * 🔵 MI-STOCK-CODE-01 STEP 2 — 품번 «표기» 정규화가 적용됐을 때만 선다.
+   *    원본 품번과 후보에서 실제로 본 토큰을 **둘 다** 보존한다(CPO 조건 ⑤⑥).
+   */
+  modelCodeNormalization?: { rule: "LEADING_B"; originCode: string; candidateToken: string };
+  /**
    * P0-A.29-E ㉮ — **이 가격이 어느 옵션의 가격인가.**
    *
    *   SAME_OPTION       원상품이 고른 옵션과 «같은» 옵션의 가격이다 → 비교 가능

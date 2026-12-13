@@ -177,7 +177,8 @@ export type VariantPriceMode = "ABSOLUTE" | "DELTA" | "UNKNOWN";
  */
 export interface SelectedVariantOnProduct {
   requestedId: string;
-  status: "RESOLVED" | "SOLD_OUT" | "NOT_FOUND";
+  /** 🔴 STOCK_UNKNOWN(MI-STOCK-CODE-01) — 찾았지만 재고를 확인할 수 없다 · 가격은 그대로 · 품절로 적지 않는다. */
+  status: "RESOLVED" | "SOLD_OUT" | "STOCK_UNKNOWN" | "NOT_FOUND";
   optionValues?: Record<string, string>;
 }
 
