@@ -259,16 +259,14 @@ describe("GLOBAL-MARKET ③ — 추가 시장 관측이 실제로 저장된다",
     expect(originRow).toMatchObject({ currency: "EUR", price_amount: 75, market_country: null });
   });
 
-  it("selectCostBasisOriginObservations — ORIGIN_FX가 없는 과거 스냅샷은 예전 그대로 KR_MARKET이 원가다", () => {
+  /** 🔴 MI-COST-BASIS-GUARD(CPO 결정 2026-12-13) — 정책이 바뀌었다: 한국 표시가(KR_MARKET)는 과거 스냅샷에서도 원가가 아니다(행은 보존). */
+  it("selectCostBasisOriginObservations — ORIGIN_FX가 없는 과거 스냅샷에서도 KR_MARKET은 원가가 아니다", () => {
     const legacy = [
       { sourceLabel: "KR_MARKET" as string | null },
       { sourceLabel: MARKET_PROBE_SOURCE_LABEL as string | null },
       { sourceLabel: null as string | null },
     ];
-    expect(selectCostBasisOriginObservations(legacy)).toEqual([
-      { sourceLabel: "KR_MARKET" },
-      { sourceLabel: null },
-    ]);
+    expect(selectCostBasisOriginObservations(legacy)).toEqual([{ sourceLabel: null }]);
   });
 
   it("A) sellerCount === 1 — 시장이 셋이어도 판매처는 Bobo Choses 한 곳이다", async () => {

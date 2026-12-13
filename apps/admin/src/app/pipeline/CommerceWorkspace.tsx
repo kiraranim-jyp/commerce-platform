@@ -3875,6 +3875,7 @@ export function CommerceWorkspace({
              *    🔴 이 영역에서 계산하지 않는다(추천가·마진·예상수익 **0** · §3 금지축).
              */
             costPriceKrw={marketComparison?.costPriceKrw ?? null}
+            costUnresolvedReason={marketComparison?.costUnresolvedReason ?? null}
             /**
              * ══════════════════════════════════════════════════════════════
              * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 는 여기서 «이미» 만들어져 있다**

@@ -182,7 +182,8 @@ describe("MI-ORIGIN-FX-ACCURACY-01 — 원본가격 정확도(운영 덤프 전�
      *    ⒝ 읽는 쪽에서 KR_MARKET 도 배제 ⟹ **원가 정책 변경**(그 상품은 원가가 사라진다)
      */
     expect(noOrigin, "🔴 이 분모에서 1건이다").toHaveLength(1);
-    expect(noOrigin[0].picked, "🔴 원가로 한국 표시가가 남는다").toEqual(["KR_MARKET 258000 KRW"]);
+    /* 🟢 MI-COST-BASIS-GUARD(CPO 2026-12-13) — 결함이 고쳐졌다: 한국 표시가는 원가 시계열에서 빠진다(행은 보존). */
+    expect(noOrigin[0].picked, "🟢 한국 표시가는 원가 후보가 아니다").toEqual([]);
 
     console.log(`\n═══ C-1 실제 결함(잔존 데이터) ═══`);
     for (const n of noOrigin) console.log(`    ${n.snap.slice(0, 8)} ${n.url}\n      원가 → ${n.picked.join(" , ")}`);

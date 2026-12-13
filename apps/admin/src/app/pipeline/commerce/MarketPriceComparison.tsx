@@ -36,6 +36,7 @@ import {
   nextStepLines,
   /** 🟢 CORE-2AO-R2 — 1차에서 내려온 비용 축 줄들(상세에서 선다). */
   costHoldLines,
+  COST_SOURCE_UNVERIFIED_NOTE,
   PRICE_DETAIL_FOLD_LABEL,
   priceBasisLines,
   type MarketReferencePrices,
@@ -444,6 +445,8 @@ export interface MarketPriceComparisonProps {
    *    currentPrice.costPriceKrw` 로 **이미 응답에 있다**(새 API 0 · 새 계산 0).
    */
   costPriceKrw?: number | null;
+  /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 권장 판매가격**(CPO 확정 2026-10-26)
@@ -566,6 +569,7 @@ export function MarketPriceComparison({
   sellerActionReasons,
   brandMarketProfile,
   costPriceKrw,
+  costUnresolvedReason,
   recommendedPriceKrw,
   marketPriceKrw,
   marketPriceMarginPercent,
@@ -1375,6 +1379,12 @@ export function MarketPriceComparison({
        * 🔴 `market-next-step-line`(설명문 ≤ 1줄)·`₩ 1개` 계약은 **그대로** 다.
        * 🔴 ⓘ 는 이 블록에 **없다** — ③ 근거 **뒤** 로 내려갔다(④ · CPO 고정 순서).
        */}
+      {/** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사실을 말한다(수익성을 확정값처럼 두지 않는다). */}
+      {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" && (
+        <p data-testid="market-cost-unresolved" className="mt-3 text-[11px] font-medium text-text-secondary">
+          {COST_SOURCE_UNVERIFIED_NOTE}
+        </p>
+      )}
       {(nextSteps.length > 0 || recommendedPriceKrw != null) && (
         <div data-testid="market-next-step" className="mt-3">
           <p className="text-[11px] font-medium text-text-secondary">{NEXT_STEP_HEADING}</p>

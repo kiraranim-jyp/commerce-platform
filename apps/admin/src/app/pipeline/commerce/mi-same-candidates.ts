@@ -2954,6 +2954,10 @@ export function nextStepLines(hasMarketPrice: boolean): string[] {
  *    ① 무엇을 더해야 하는가 ② 원가가 없으면 그 사실(두 줄).
  * 🔴 **계산 0** — 이 줄들은 「무엇이 비어 있는지」만 말한다.
  */
+/** 🔴 MI-COST-BASIS-GUARD — 원본가를 확인하지 못해 원가를 확정하지 않았다는 사실(한국 표시가는 원가가 아니다). */
+export const COST_SOURCE_UNVERIFIED_NOTE =
+  "원본 가격을 확인하지 못해 소싱 원가를 확정하지 않았습니다 — 한국 표시가는 원가로 쓰지 않습니다";
+
 export function costHoldLines(
   hasMarketPrice: boolean,
   costPriceKrw?: number | null,

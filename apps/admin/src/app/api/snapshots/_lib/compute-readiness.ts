@@ -14,7 +14,7 @@ import {
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { resolveNaverContext } from "../../naver/_lib/resolve-context";
 import { getRegisteredPlatforms } from "./registration-status";
-import { getPriceHistory, selectCostBasisOriginObservations } from "../../price-history/_lib/price-observations";
+import { getPriceHistory, isLatestOriginCheckUnverified, selectCostBasisOriginObservations } from "../../price-history/_lib/price-observations";
 import { computeChecklistReadiness, computeNaverPayloadReadiness } from "../../../pipeline/commerce/readiness";
 import {
   buildPriorityItems,
@@ -138,7 +138,8 @@ async function computePriceSummaryForSnapshot(
   // GLOBAL-ORIGIN-PRICE-WIRING-1(CEO 지시, 2026-09-13) — market-intelligence.ts와
   // 같은 이유로 같은 헬퍼를 쓴다. readiness의 원가가 화면 원가와 다른 행을
   // 읽으면 "판매 가능"과 "마진"이 서로 다른 근거 위에 서게 된다.
-  const originHistory = selectCostBasisOriginObservations(originRecords);
+  /** 🔴 MI-COST-BASIS-GUARD — MI 와 같은 규칙(원본가 미검증이면 원가 미확정). */
+  const originHistory = isLatestOriginCheckUnverified(originRecords) ? [] : selectCostBasisOriginObservations(originRecords);
   const costPriceKrw = originHistory[0]?.priceKrw ?? null;
   const domesticRecords = [...domesticShopHistory, ...naverShoppingHistory];
   /**
