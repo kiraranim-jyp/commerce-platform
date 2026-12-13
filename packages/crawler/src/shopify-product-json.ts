@@ -417,6 +417,18 @@ export function extractShopifyLocalePrefix(url: string): string {
  * sourceUrl은 전부 /en-kr/ 프리픽스가 붙어 있고, 그 로케일로 후보 상세가를
  * 재조회하면 Shopify Markets 자체 환산 KRW가 나와 우리 앱의 Frankfurter 환율과
  * 최대 6% 어긋났다) — 중복 구현 대신 여기로 옮겨 두 호출부가 공유한다. */
+/**
+ * 🔵 MI-ORIGIN-VERIFY-LOCALE(CPO 승인 2026-12-13) — **언어만 있는 경로**(`/en/products/…`).
+ * 🔴 `/xx-yy/`(지역 포함 · 시장이 바뀐다)는 여기서 잡지 않는다 — 그쪽은 `extractShopifyLocalePrefix` 다.
+ * 실측: louisemisha.com 은 `/en/products/{handle}.json` 만 200 이고 `/products/{handle}.json` 은 404 다
+ * (handle 이 언어별로 다르다) ⟹ 언어 경로를 버리면 원본가 검증 기회를 잃는다.
+ */
+export function extractShopifyLanguagePrefix(url: string): string {
+  const pathname = new URL(url).pathname;
+  const match = /^\/([a-z]{2})\/products\//i.exec(pathname);
+  return match ? `/${match[1].toLowerCase()}` : "";
+}
+
 export function stripShopifyLocalePrefix(url: string): string {
   const localePrefix = extractShopifyLocalePrefix(url);
   if (!localePrefix) return url;
@@ -440,7 +452,14 @@ export function stripShopifyLocalePrefix(url: string): string {
  * (N-3.76 2차, en-kr URL이 실제 통화를 KRW로 잘못 표시한 버그). */
 export async function fetchShopifyProductJson(
   url: string,
-  options?: { forceCanonicalMarket?: boolean },
+  options?: {
+    forceCanonicalMarket?: boolean;
+    /**
+     * 🔵 MI-ORIGIN-VERIFY-LOCALE — 언어만 있는 경로(`/en`)를 요청 경로에 **보존** 한다.
+     * 🔴 지역 프리픽스가 없을 때만 쓰인다 — 시장(국가·통화)은 기존처럼 `?country=` 로 기준 시장에 고정된다.
+     */
+    languagePrefix?: string;
+  },
 ): Promise<ShopifyProductResult | null> {
   const handle = extractShopifyHandle(url);
   if (!handle) return null;
@@ -503,7 +522,7 @@ export async function fetchShopifyProductJson(
   let response: Response;
   try {
     response = await fetchWithDomainRateLimit(
-      `${origin}${localePrefix}/products/${handle}.json${currencyParam}`,
+      `${origin}${localePrefix || (options?.languagePrefix ?? "")}/products/${handle}.json${currencyParam}`,
       {
         headers: { Accept: "application/json", "User-Agent": CHROME_UA },
         signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),

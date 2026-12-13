@@ -402,6 +402,10 @@ export async function POST(request: Request) {
       : storedPrice;
   /** 🔴 원본가를 **확인하지 못했을 때만** ORIGIN_FX 를 막는다(`NOT_APPLICABLE` 은 기존 동작). */
   const skipOriginFxObservation = originVerification.status === "PRICE_UNAVAILABLE";
+  /** 🔵 MI-ORIGIN-VERIFY-LOCALE — 경로별 검증 기록(요청 URL · 시장 · 통화 · 가격 · 채택). 비밀값 0. */
+  if ("attempts" in originVerification && originVerification.attempts?.length) {
+    console.log(`[ORIGIN-VERIFY] ${JSON.stringify({ status: originVerification.status, attempts: originVerification.attempts })}`);
+  }
   if (skipOriginFxObservation) {
     /** 🔵 거부 사유와 빈도만 남긴다 — 🔴 가격 원문·전체 URL·상품명은 적지 않는다. */
     let host = "(unparsed)";

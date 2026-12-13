@@ -300,7 +300,24 @@ export function isCostBasisOriginObservation(record: { sourceLabel: string | nul
  * 예전 필터 결과와 **완전히 동일**하다 — KR_MARKET/null 행이 그대로 원가로
  * 남는다. 과거 행을 지우거나 다시 계산하지 않는다(읽는 쪽만 달라진다).
  */
-export function selectCostBasisOriginObservations<T extends { sourceLabel: string | null }>(records: T[]): T[] {
+/**
+ * 🔴🔴 MI-ORIGIN-KRW-LEGACY(CPO 2026-12-13) — **라벨 이전(null) 행 중 KRW** 는 원본가가 아니다.
+ * 실측(Production 전수): 그 모양은 junioredition `/en-kr/` 크롤(08-23~26) **20 스냅샷 · 47 행뿐** 이고,
+ * 원본가 필드에 한국 표시가가 저장된 것이다. 🟢 행은 지우지도 고치지도 않는다 — 원가 자격만 뺀다.
+ * 🟢 라벨이 붙은 ORIGIN_FX(예: luksusbaby.kr · 한국 매장의 기준 통화 KRW)는 그대로다.
+ */
+export function isLegacyKrwOriginRow(record: { sourceLabel: string | null; currency?: string | null }): boolean {
+  return record.sourceLabel == null && (record.currency ?? "").toUpperCase() === "KRW";
+}
+
+/** 원가로 인정되는 원본가 행인가 — ORIGIN_FX 이거나 라벨 이전(null)의 비-KRW 행. */
+function isVerifiedOriginCostRow(record: { sourceLabel: string | null; currency?: string | null }): boolean {
+  return record.sourceLabel === ORIGIN_FX_SOURCE_LABEL || (record.sourceLabel == null && !isLegacyKrwOriginRow(record));
+}
+
+export function selectCostBasisOriginObservations<T extends { sourceLabel: string | null; currency?: string | null }>(
+  records: T[],
+): T[] {
   /**
    * 🔴🔴 MI-COST-BASIS-GUARD(CPO 결정 2026-12-13) — **KR_MARKET(한국 표시가)은 소싱 원가가 아니다.**
    *    예전에는 ORIGIN_FX 가 없으면 KR_MARKET 을 원가로 «대체» 했다 ⟹ 원본가 검증 실패
@@ -309,7 +326,9 @@ export function selectCostBasisOriginObservations<T extends { sourceLabel: strin
    *    국내 시장 관측으로 남고 원가 시계열에서만 빠진다(GLOBAL-ORIGIN-PRICE-WIRING-1 의
    *    「원가는 원본 시장 가격 기준」 CEO 확정과 같은 방향).
    */
-  return records.filter((r) => isCostBasisOriginObservation(r) && r.sourceLabel !== KR_MARKET_SOURCE_LABEL);
+  return records.filter(
+    (r) => isCostBasisOriginObservation(r) && r.sourceLabel !== KR_MARKET_SOURCE_LABEL && !isLegacyKrwOriginRow(r),
+  );
 }
 
 /**
@@ -321,13 +340,15 @@ export function selectCostBasisOriginObservations<T extends { sourceLabel: strin
  * 🔴 그때 원가는 **미확정** 이다 — 예전 원본가나 스냅샷 정적 가격으로 «대체» 하지 않는다.
  * 🟢 관측이 아예 없으면 false(기존 정적 경로 그대로 · 검증 실패의 증거가 없다).
  */
-export function isLatestOriginCheckUnverified<T extends { sourceLabel: string | null; checkedAt: string }>(
+export function isLatestOriginCheckUnverified<
+  T extends { sourceLabel: string | null; checkedAt: string; currency?: string | null },
+>(
   records: T[],
 ): boolean {
   if (records.length === 0) return false;
   const latest = records.reduce((m, r) => (r.checkedAt > m ? r.checkedAt : m), records[0].checkedAt);
   const batch = records.filter((r) => r.checkedAt === latest);
-  return !batch.some((r) => r.sourceLabel == null || r.sourceLabel === ORIGIN_FX_SOURCE_LABEL);
+  return !batch.some(isVerifiedOriginCostRow);
 }
 
 /** market_code는 null과 ""(로케일 프리픽스 없는 기본 요청) 두 형태로 "시장
