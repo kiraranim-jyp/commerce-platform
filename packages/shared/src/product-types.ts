@@ -649,6 +649,8 @@ export interface CanonicalProduct {
    * 그룹이 있으면 그쪽이 우선(더 정확함) — 이 필드는 옵션이 없는 단일 색상
    * 상품, 또는 고시정보처럼 "대표 색상 하나만" 필요한 곳에 쓴다. */
   color: ProvenanceField<string>;
+  /** 🔵 MI-ORIGIN-OPTION-COLOR — 색상 출처. TEXT=설명문·제목 추출 · SOURCE_OPTION=원본 사이트의 단일 색상 옵션(옵션 이름·원문 보존). 구버전 스냅샷엔 없다. */
+  colorEvidence?: { kind: "TEXT" } | { kind: "SOURCE_OPTION"; optionName: string; raw: string };
   /** "2-3 years", "6-12 months" 같은 권장 사용연령 — 원문에 실제로 적혀 있을
    * 때만 채운다(REQUIRED 기본값 그대로 두는 게 기본, 지어내지 않는다). */
   recommendedAge: ProvenanceField<string>;

@@ -1,3 +1,4 @@
+import { resolveColorFromOptions } from "@commerce/crawler";
 import { resolveVendorLineBrandAlias, VENDOR_LINE_ALIAS_RULE } from "./vendor-line-brand-alias";
 import {
   extractAge,
@@ -256,7 +257,10 @@ function buildCanonicalProductRaw(
   // 제목에 "- Anthracite (Dark Gum Sole)"처럼 색상이 그대로 들어있는 경우가
   // 흔하다. 설명문에서 못 찾았을 때만 제목에서 찾는다(설명문 라벨이 더
   // 명시적이라 우선순위가 높다).
-  const resolvedColor = extractColor(productData.description) ?? extractColorFromTitle(productData.title);
+  const textColor = extractColor(productData.description) ?? extractColorFromTitle(productData.title);
+  /** 🔵 MI-ORIGIN-OPTION-COLOR — 설명문·제목에서 못 찾았을 때만 «명시된 단일 색상 옵션» 을 쓴다(기존 우선순위 불변). */
+  const optionColor = textColor ? null : (productData.sourceOptionColor ?? resolveColorFromOptions(productData.optionGroups));
+  const resolvedColor = textColor ?? optionColor?.value ?? null;
   const resolvedAge = extractAge(productData.description);
   /* REWORK-13A(CEO 지시, 2026-09-15) — 제조사 자동 추정 5단계의 ①과 ②를 여기서
      가른다. 예전에는 ②(설명문 문구)만 있었다.
@@ -398,6 +402,12 @@ function buildCanonicalProductRaw(
     color: resolvedColor
       ? { value: resolvedColor, source: "ORIGINAL", confidence: 0.7 }
       : { value: "", source: "REQUIRED", confidence: 0 },
+    /** 🔵 MI-ORIGIN-OPTION-COLOR — 색상의 출처(제목·설명문 ↔ 원본 옵션)를 구분해 남긴다. */
+    colorEvidence: textColor
+      ? { kind: "TEXT" as const }
+      : optionColor
+        ? { kind: "SOURCE_OPTION" as const, optionName: optionColor.optionName, raw: optionColor.value }
+        : undefined,
     recommendedAge: resolvedAge
       ? { value: resolvedAge, source: "ORIGINAL", confidence: 0.7 }
       : { value: "", source: "REQUIRED", confidence: 0 },
