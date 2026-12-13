@@ -729,6 +729,8 @@ export interface PriceHistoryResponse {
     /** N-4.18-Q3 P0-2 — "KR_MARKET"(실제 한국 표시가 우선) / "ORIGIN_FX"(원문
      * 통화×환율 폴백) / null(이 필드 도입 이전 관측). */
     costBasis: "KR_MARKET" | "ORIGIN_FX" | null;
+    /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유. 구버전 응답에는 없다(undefined). */
+    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -2051,6 +2053,8 @@ export interface MarketComparisonInput {
    * 🔴 `null` 은 **「아직 없다」** 이고 **실패가 아니다**(그 구분이 §5-⑤ 의 전부다).
    */
   costPriceKrw: number | null;
+  /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵 CORE-NEXT STEP 4 ① — **B(시장가격) 두 칸.** 🔴 A 와 합치지 않는다
@@ -2729,6 +2733,7 @@ export function DomesticPriceIntelligencePanel({
        *    🔴 지어내지 않는다 — 응답에 없으면 `null`(= 「아직 없다」)이다.
        */
       costPriceKrw: data?.currentPrice?.costPriceKrw ?? null,
+      costUnresolvedReason: data?.currentPrice?.costUnresolvedReason ?? null,
       /**
        * 🔵 CORE-NEXT STEP 4 ① — **B 를 그대로 올려보낸다**(가공 0 · 계산 0).
        *    🔴 「A 가 없을 때 B 로 대신 채운다」를 하지 않는다 — 그것이 두 값을

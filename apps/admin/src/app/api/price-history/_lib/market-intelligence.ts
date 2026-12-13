@@ -73,7 +73,7 @@ import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { getSearchInterestRatio } from "./market-signals-cache";
 import { getDefaultSellerProfile } from "@/app/api/coupang/_lib/seller-profile";
 import { getSnapshot } from "../../snapshots/_lib/snapshot";
-import { getPriceHistory, selectCostBasisOriginObservations } from "./price-observations";
+import { getPriceHistory, isLatestOriginCheckUnverified, selectCostBasisOriginObservations } from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { listDomesticPriceSources } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -349,7 +349,9 @@ export async function computeMarketIntelligence(
   // 시장 가격 기준이어야 하므로(₩168,000은 판매처가 한국 방문자에게 보여주는
   // 자체 환산가다) 선택 규칙을 헬퍼 한 곳에 모았다 — 아래 costPriceKrw/costBasis/
   // 원가추세는 전부 이 배열만 읽으므로 판정 로직 자체는 그대로다.
-  const originHistory = selectCostBasisOriginObservations(originRecords);
+  /** 🔴 MI-COST-BASIS-GUARD — 마지막 원본 확인이 원본가를 검증하지 못했으면 원가는 미확정이다. */
+  const originCostUnverified = isLatestOriginCheckUnverified(originRecords);
+  const originHistory = originCostUnverified ? [] : selectCostBasisOriginObservations(originRecords);
 
   // P-19-B Sprint 7(CPO 지시, 2026-09-02) — "🟢 동일상품 확인" 가격과 "🟡 비교상품"
   // 시장 참고가격을 완전히 분리된 두 버킷으로 집계한다. domestic_product_links의
@@ -944,9 +946,9 @@ export async function computeMarketIntelligence(
   // observation은 최신이어도 원가 기준으로 승격하지 않는다(CPO 명시).
   // originalPriceKrw(정가)는 이 우선순위 어디에도 없다 — 원가 계산에 사용 금지,
   // 표시 전용(CPO 명시).
-  type CostSource = "LATEST_SALE" | "LATEST_PRICE" | "STATIC_SNAPSHOT";
+  type CostSource = "LATEST_SALE" | "LATEST_PRICE" | "STATIC_SNAPSHOT" | "UNVERIFIED_SOURCE_PRICE";
   const latestOrigin = originHistory[0] ?? null;
-  let costSource: CostSource = "STATIC_SNAPSHOT";
+  let costSource: CostSource = originCostUnverified ? "UNVERIFIED_SOURCE_PRICE" : "STATIC_SNAPSHOT";
   let resolvedOriginalAmount = product.price.value.amount;
   let resolvedOriginalCurrency = product.price.value.currency;
   if (latestOrigin && latestOrigin.soldOut !== true) {
@@ -973,8 +975,13 @@ export async function computeMarketIntelligence(
   // STATIC_SNAPSHOT일 때만 기존 priceValidity 게이트를 그대로 유지한다(회귀
   // 방지). LATEST_SALE/LATEST_PRICE는 이미 실측된 값이라 이 게이트와 무관하다.
   const hasResolvedPrice = resolvedOriginalAmount > 0 && Boolean(resolvedOriginalCurrency);
+  /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증이면 정적 가격으로도 원가를 만들지 않는다(미확정). */
   const canComputeCost =
-    costSource !== "STATIC_SNAPSHOT" ? hasResolvedPrice : product.priceValidity === "VALID" && hasResolvedPrice;
+    costSource === "UNVERIFIED_SOURCE_PRICE"
+      ? false
+      : costSource !== "STATIC_SNAPSHOT"
+        ? hasResolvedPrice
+        : product.priceValidity === "VALID" && hasResolvedPrice;
   /**
    * 🔴 MI-P0-COST-02(CEO 확정, 2026-09-21) — **UI 기본값과 MI Evidence 를 가른다.**
    *
@@ -1467,7 +1474,8 @@ export async function computeMarketIntelligence(
           )
         : null,
     // 착지원가가 실측 판매가 기준인지 저장된 스냅샷 가격 기준인지.
-    costSource: cost != null ? costSource : null,
+    /* 🟢 cost 가 있으면 원가 미확정(UNVERIFIED_SOURCE_PRICE)일 수 없다 — canComputeCost 가 false 다. */
+    costSource: cost != null ? (costSource as Exclude<CostSource, "UNVERIFIED_SOURCE_PRICE">) : null,
   };
   const sellingGuidance = buildSellingGuidance(
     recommendation?.marketCase ?? null,
@@ -1563,7 +1571,13 @@ export async function computeMarketIntelligence(
   return {
     snapshotId,
     product: { title: product.title.value, brand: product.brand.value, sourceUrl: product.sourceUrl },
-    currentPrice: { sellingPriceKrw: currentSellingPriceKrw, costPriceKrw, costBasis },
+    currentPrice: {
+      sellingPriceKrw: currentSellingPriceKrw,
+      costPriceKrw,
+      costBasis,
+      /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(API·UI 전달). null 이면 해당 없음. */
+      costUnresolvedReason: originCostUnverified ? ("SOURCE_PRICE_NOT_VERIFIED" as const) : null,
+    },
     /**
      * UX 2.4(CEO 지시, 2026-09-11) — "원래 얼마고, 이 판매자는 한국/미국/유럽에서
      * 각각 얼마에 팔고 있지?"에 답할 값. GLOBAL-MARKET ②③이 en-kr/en-us/en-fr/

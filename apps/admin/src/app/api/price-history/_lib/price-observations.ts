@@ -301,9 +301,33 @@ export function isCostBasisOriginObservation(record: { sourceLabel: string | nul
  * 남는다. 과거 행을 지우거나 다시 계산하지 않는다(읽는 쪽만 달라진다).
  */
 export function selectCostBasisOriginObservations<T extends { sourceLabel: string | null }>(records: T[]): T[] {
-  const candidates = records.filter(isCostBasisOriginObservation);
-  if (!candidates.some((r) => r.sourceLabel === ORIGIN_FX_SOURCE_LABEL)) return candidates;
-  return candidates.filter((r) => r.sourceLabel !== KR_MARKET_SOURCE_LABEL);
+  /**
+   * 🔴🔴 MI-COST-BASIS-GUARD(CPO 결정 2026-12-13) — **KR_MARKET(한국 표시가)은 소싱 원가가 아니다.**
+   *    예전에는 ORIGIN_FX 가 없으면 KR_MARKET 을 원가로 «대체» 했다 ⟹ 원본가 검증 실패
+   *    (`skipOriginFxObservation`)로 ORIGIN_FX 를 막아도 원가가 UNKNOWN 이 되지 않고
+   *    한국 표시가(Jasmina ₩333,000)가 원가가 됐다. 🟢 KR_MARKET 행은 지우지 않는다 —
+   *    국내 시장 관측으로 남고 원가 시계열에서만 빠진다(GLOBAL-ORIGIN-PRICE-WIRING-1 의
+   *    「원가는 원본 시장 가격 기준」 CEO 확정과 같은 방향).
+   */
+  return records.filter((r) => isCostBasisOriginObservation(r) && r.sourceLabel !== KR_MARKET_SOURCE_LABEL);
+}
+
+/**
+ * 🔴🔴 MI-COST-BASIS-GUARD — **가장 최근 원본 확인에서 원본가(ORIGIN_FX)가 만들어지지 않았는가.**
+ *
+ * 한 번의 확인은 같은 `checkedAt` 으로 여러 행(ORIGIN_FX · KR_MARKET · MARKET_PROBE)을 남긴다.
+ * 그 «마지막 묶음» 에 ORIGIN_FX(과거 행은 라벨 null)가 없으면 그 확인은 원본가를 검증하지
+ * 못한 것이다(`skipOriginFxObservation` · 또는 원본가 저장 이전 시절의 KR 단독 관측).
+ * 🔴 그때 원가는 **미확정** 이다 — 예전 원본가나 스냅샷 정적 가격으로 «대체» 하지 않는다.
+ * 🟢 관측이 아예 없으면 false(기존 정적 경로 그대로 · 검증 실패의 증거가 없다).
+ */
+export function isLatestOriginCheckUnverified<T extends { sourceLabel: string | null; checkedAt: string }>(
+  records: T[],
+): boolean {
+  if (records.length === 0) return false;
+  const latest = records.reduce((m, r) => (r.checkedAt > m ? r.checkedAt : m), records[0].checkedAt);
+  const batch = records.filter((r) => r.checkedAt === latest);
+  return !batch.some((r) => r.sourceLabel == null || r.sourceLabel === ORIGIN_FX_SOURCE_LABEL);
 }
 
 /** market_code는 null과 ""(로케일 프리픽스 없는 기본 요청) 두 형태로 "시장

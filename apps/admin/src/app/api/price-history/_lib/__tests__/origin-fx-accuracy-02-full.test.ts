@@ -197,7 +197,12 @@ describe("MI-ORIGIN-FX-ACCURACY-02 — 원본가격 정확도(운영 전수)", (
       if (cs.size === 1 && cs.has("KRW")) krwOnly += 1;
       else if ([...cs].some((c) => c !== "KRW")) foreignAvailable += 1;
     }
-    expect(krwOnly, "🔴 원가가 한국 표시가가 되는 스냅샷").toBe(103);
+    /**
+     * 🟢 MI-COST-BASIS-GUARD(CPO 2026-12-13) — KR_MARKET 라벨 행은 원가에서 빠져 103 → 20.
+     * 🔴 남은 20 은 **라벨 이전(08-23~26) junioredition `/en-kr/` 크롤** 의 행이다 — 원본가 자체가
+     *    한국 표시가(KRW)로 저장된 별개 결함이라 이 수정 범위 밖이다(보고 · CPO 판단).
+     */
+    expect(krwOnly, "🔴 원가가 KRW 로 남는 스냅샷(라벨 이전 en-kr 원본가)").toBe(20);
     expect(foreignAvailable, "🟢 외화 원가 행이 남아 있는 스냅샷").toBe(37);
 
     const hostCnt: Record<string, number> = {};
