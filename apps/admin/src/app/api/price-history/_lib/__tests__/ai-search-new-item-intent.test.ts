@@ -141,7 +141,9 @@ describe("STEP A — 실제 질의 owner 확인(코드 근거)", () => {
     expect(planner).toContain("export function buildCompositeDiscoveryQuery");
     expect(planner).toContain('const SELLER_SIGNAL = "국내해외 동일상품 판매처"');
     const pool = readFileSync(POOL, "utf8");
-    expect(pool).toContain("buildDiscoverySearchQuery(input.identity)");
+    /** 🔵 2026-12-07 — 운영 질의 owner 가 `buildRequiredInfoQuery` 로 교체됐다(필수 파라미터 정책).
+     *    🔴 성질은 그대로다 — **호출부가 문자열을 조립하지 않는다**. */
+    expect(pool).toContain("buildRequiredInfoQuery(input.identity)");
     expect(pool).toContain("buildCompositeDiscoveryQuery(input.identity");
     /** 🔴 호출부가 접미사를 **직접 적지 않는다**(사본 0). */
     const bare = pool.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\/\/[^\n]*/g, " ");

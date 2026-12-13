@@ -58,7 +58,9 @@ describe("STEP A — 기존 Apify 연동 구조(코드 근거 · HTTP 0)", () =>
 
   it("P-3 🔴🔴 질의 owner 는 **planner 하나** 다(호출부가 조립하지 않는다)", () => {
     const pool = bare(LIB("web-search-pool.ts"));
-    expect(pool).toContain("buildDiscoverySearchQuery(input.identity)");
+    /** 🔵 2026-12-07 — 운영 질의 owner 가 `buildRequiredInfoQuery` 로 교체됐다(필수 파라미터 정책).
+     *    🔴 성질은 그대로다 — **호출부가 문자열을 조립하지 않는다**. */
+    expect(pool).toContain("buildRequiredInfoQuery(input.identity)");
     expect(pool).toContain("buildCompositeDiscoveryQuery(input.identity");
     expect(pool, "🔴 호출부에 신호 문자열이 생기면 owner 가 둘이 된다").not.toContain("동일상품 판매처");
     expect(bare(PLANNER)).toContain('const SELLER_SIGNAL = "국내해외 동일상품 판매처"');
@@ -116,7 +118,9 @@ describe("STEP B — A/B 실행 가능성(🔴 실행하지 않았다)", () => {
     /** 🔴 운영 호출부는 그 인자를 **넘기지 않는다**(계약 Q12 의 성질). */
     const pool = bare(LIB("web-search-pool.ts"));
     expect(pool).toContain("input.signal");
-    expect(pool).toContain("buildDiscoverySearchQuery(input.identity)");
+    /** 🔵 2026-12-07 — 운영 질의 owner 가 `buildRequiredInfoQuery` 로 교체됐다(필수 파라미터 정책).
+     *    🔴 성질은 그대로다 — **호출부가 문자열을 조립하지 않는다**. */
+    expect(pool).toContain("buildRequiredInfoQuery(input.identity)");
   });
 
   it("P-8 🔴 운영 `SELLER_SIGNAL` 을 **바꾸지 않았다**", () => {
