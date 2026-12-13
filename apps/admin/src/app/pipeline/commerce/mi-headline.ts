@@ -44,10 +44,25 @@ export interface HeadlineNumbersInput {
   /** 관측된 시장이 여러 개인데 판단 시장을 확정하지 못한 경우. */
   targetMarketUnresolved: boolean;
   landedCostKrw: number | null;
-  /** 추천가 기준 마진(CASE A/B에서만 값이 있다). */
+  /**
+   * 추천가 기준 마진(CASE A/B에서만 값이 있다).
+   * 🔴🔴 **D6 — 이 값은 «Gross» 다**(수수료 차감 «전»). 아래 `recommendedNetMarginPercent`
+   *    와 **다른 수** 이고, 화면은 둘을 **구분해서** 말한다.
+   */
   recommendedMarginPercent: number | null;
   /** 현재 판매가 기준 마진(판매가를 이미 정한 경우에만 있다). */
   currentMarginPercent: number | null;
+  /**
+   * 🔵🔵 **D6 — 추천가 기준 «순» 마진(%)**(수수료 차감 후).
+   * 🟢 `computePriceRecommendation` 이 이미 낸 값이다 — 여기서 계산하지 않는다.
+   * 🔴 없으면 null 이고 **그 괄호를 만들지 않는다**(gross 만 적는다).
+   */
+  recommendedNetMarginPercent?: number | null;
+  /**
+   * 🔵 **D6 — 적용된 «예상» 수수료율(%)**. 🟢 「수수료 N% 차감 후」의 근거다.
+   * 🔴 특정 채널의 실제 요율이 아니다.
+   */
+  appliedFeePercent?: number | null;
 }
 
 export function formatKrwAmount(krw: number): string {
@@ -95,6 +110,32 @@ export function buildHeadlineNumbers(
 ): HeadlineNumber[] {
   const marketPrice = input.targetMarketBasis === "NONE" ? null : pickTargetMarketPrice(input);
   const marginPercent = input.recommendedMarginPercent ?? input.currentMarginPercent;
+  /**
+   * ════════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 **D6 — gross 와 net 을 한 칸 안에서 «구분해» 말한다**(CPO 확정 2026-12-08)
+   * ════════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 **기준을 섞지 않는다**(CPO 필수 확인 항목) — `netMarginPercent` 는 **추천가**
+   *    기준 값이다. `marginPercent` 가 `currentMarginPercent` 로 폴백한 경우에는
+   *    **붙이지 않는다** — 붙이면 「현재 판매가 기준 gross」와 「추천가 기준 net」을
+   *    나란히 적어 **다른 두 가격의 마진** 을 한 줄로 만든다.
+   * 🔴 라벨(「예상 마진」)은 **바꾸지 않는다** — 기존 계약과 셀러가 익힌 자리를 지킨다.
+   *    바뀌는 것은 **값과 근거 문구** 다.
+   */
+  const usingRecommended = input.recommendedMarginPercent != null;
+  const netMarginPercent = usingRecommended ? (input.recommendedNetMarginPercent ?? null) : null;
+  const feePercent = input.appliedFeePercent ?? null;
+  const marginValue =
+    marginPercent == null
+      ? null
+      : netMarginPercent != null
+        ? `${marginPercent.toFixed(1)}% → 순 ${netMarginPercent.toFixed(1)}%`
+        : `${marginPercent.toFixed(1)}%`;
+  const marginBasis = usingRecommended ? "추천 판매가 기준" : "현재 판매가 기준";
+  const marginBasisLine =
+    netMarginPercent != null && feePercent != null && feePercent > 0
+      ? `${marginBasis} · 수수료 ${feePercent.toFixed(1)}% 차감 전 → 차감 후`
+      : marginBasis;
 
   return [
     {
@@ -129,7 +170,15 @@ export function buildHeadlineNumbers(
     {
       key: "landedCost",
       label: "착지원가",
-      basis: "배송·수수료 포함 매입 원가",
+      /**
+       * 🔴🔴 **D6 정정 — 「수수료 포함」은 거짓이었다.**
+       *    `landedCostKrw = costKrw + shippingKrw` 이고 **수수료는 들어가지 않는다**
+       *    (breakdown.ts). 수수료는 판매가에 비례하므로 원가에 더할 수 없고,
+       *    판매가 기준으로 빠진다(그래서 위 「예상 마진」이 전/후를 같이 적는다).
+       * 🔴 이 문구를 되돌리지 않는다 — 셀러가 「원가에 수수료가 이미 있다」고 읽으면
+       *    수수료를 **두 번 세거나** 순마진을 과대평가한다.
+       */
+      basis: "배송비 포함 매입 원가(수수료 제외)",
       value: input.landedCostKrw != null ? formatKrwAmount(input.landedCostKrw) : null,
       empty:
         input.landedCostKrw != null
@@ -139,8 +188,8 @@ export function buildHeadlineNumbers(
     {
       key: "estimatedMargin",
       label: "예상 마진",
-      basis: input.recommendedMarginPercent != null ? "추천 판매가 기준" : "현재 판매가 기준",
-      value: marginPercent != null ? `${marginPercent.toFixed(1)}%` : null,
+      basis: marginBasisLine,
+      value: marginValue,
       empty:
         marginPercent != null
           ? null

@@ -96,14 +96,44 @@ describe("SPRINT2-① 환율 미확인 원가 차단", () => {
     expect(r.estimatedMarginPercent ?? 0).toBeGreaterThan(99);
   });
 
-  it("B-2 🟢 **정상 원가는 그대로 계산된다**(대조군 불변)", () => {
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵 **D5 갱신(CPO 확정 2026-12-08)** — 이 테스트의 «취지» 는 그대로다.
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🟢 묻는 것은 **「정상 원가가 차단되지 않고 계산되는가」**(B-1 가드와의 대조)이고,
+   *    그것은 `recommendedPrice != null` 로 성립한다. 🔴 CASE 가 무엇인지는 그 취지가
+   *    아니었는데 **CASE 를 A 로 못 박아** 역산식 변경에 묶여 있었다.
+   *
+   * 🔴🔴 **그리고 이 케이스가 D5 의 정당성을 그대로 보여준다** —
+   *    원가 200,000 · 수수료 10% · 목표 마진 30% · 시장가 300,000 에서
+   * ```
+   * BEFORE  targetPrice 285,714(수수료 미포함)  ⟹ CASE **A** = 「목표 30% 달성」
+   *         그런데 추천가 297,000 의 **순마진은 22.7%** 다(gross 32.7 − 수수료 10)
+   *         🔴 목표 30% 에 **7.3p 미달인데 「달성」** 이라고 말했다
+   * AFTER   targetPrice 333,333(수수료 포함)    ⟹ CASE **B** = 「목표 미달 · 손실 아님」
+   *         추천가 300,000(시장가 그대로) · 순마진 23.3% — 🟢 정직하다
+   * ```
+   * 🟢 그래서 **CASE A → B 는 약화가 아니라 수정이다.**
+   */
+  it("B-2 🟢 **정상 원가는 차단되지 않고 계산된다**(대조군 — 가드가 삼키지 않는다)", () => {
     const r = computePriceRecommendation({
       ...(input(200000) as object),
       domesticLowestPriceKrw: 300000,
       domesticAveragePriceKrw: 300000,
     } as never);
-    expect(r.marketCase).toBe("A");
-    expect(r.recommendedPrice).toBe(297000);
-    expect(r.estimatedMarginPercent).toBe(32.7);
+    /** 🔴 이것이 이 테스트의 취지다 — 환율 가드가 **정상 원가를 삼키지 않는다**. */
+    expect(r.recommendedPrice, "🔴 정상 원가인데 추천이 사라졌다").not.toBeNull();
+    expect(r.recommendedPrice).toBe(300000);
+    expect(r.estimatedMarginPercent).toBe(33.3); // gross(수수료 차감 «전»)
+    expect(r.netMarginPercent).toBe(23.3); // 🟢 net(수수료 차감 «후») — 목표 30% 미달
+    /**
+     * 🔴🔴 **CASE 를 값으로 되묶는다** — 수수료 포함 목표가(333,333)보다 시장가가
+     *    낮으므로 B 다. 🔴 역산이 수수료를 다시 빼면 targetPrice 가 285,714 로
+     *    내려가 **A 로 돌아가고 이 단언이 FAIL 한다**.
+     */
+    expect(r.targetPrice).toBe(333333); // 200,000 / (1 − 0.10 − 0.30)
+    expect(r.marketCase).toBe("B");
+    expect(r.netMarginPercent!).toBeLessThan(30); // 🔴 목표를 「달성」이라 말하지 않는다
   });
 });

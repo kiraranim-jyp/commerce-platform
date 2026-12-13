@@ -14,7 +14,11 @@ import {
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { resolveNaverContext } from "../../naver/_lib/resolve-context";
 import { getRegisteredPlatforms } from "./registration-status";
-import { getPriceHistory, selectCostBasisOriginObservations } from "../../price-history/_lib/price-observations";
+import {
+  getPriceHistory,
+  selectCostBasisOriginObservations,
+  selectCostEligibleOriginObservation,
+} from "../../price-history/_lib/price-observations";
 import { computeChecklistReadiness, computeNaverPayloadReadiness } from "../../../pipeline/commerce/readiness";
 import {
   buildPriorityItems,
@@ -139,7 +143,19 @@ async function computePriceSummaryForSnapshot(
   // 같은 이유로 같은 헬퍼를 쓴다. readiness의 원가가 화면 원가와 다른 행을
   // 읽으면 "판매 가능"과 "마진"이 서로 다른 근거 위에 서게 된다.
   const originHistory = selectCostBasisOriginObservations(originRecords);
-  const costPriceKrw = originHistory[0]?.priceKrw ?? null;
+  /**
+   * 🔴🔴 **대시보드도 「판매 불가 관측은 원가가 아니다」를 지킨다**(CPO 확정 2026-12-08).
+   *
+   * 이 줄은 `originHistory[0].priceKrw` 를 **품절 여부와 무관하게** 읽고 있었다.
+   * 그런데 상품 상세(`market-intelligence.ts`)의 `costSource` 는 `soldOut !== true`
+   * 를 보므로, **같은 상품에서 대시보드와 상세가 서로 다른 원가를 말할 수 있었다**
+   * — 이 파일 머리의 주석이 바로 그것을 막으려고 같은 헬퍼를 쓰게 한 자리다.
+   * 🔴 그런데 그 헬퍼는 「어느 «라벨» 을 원가로 보는가」만 통일했고 「품절을 원가로
+   *    쓰는가」는 통일하지 않았다. 이제 그 술어도 공유한다.
+   * 🟢 `costPriceKrw == null` 이면 이 함수는 이미 정직하게 답한다 —
+   *    sellability 는 UNKNOWN「원가 확인 필요」, decision 은 산출하지 않는다(:206).
+   */
+  const costPriceKrw = selectCostEligibleOriginObservation(originHistory)?.priceKrw ?? null;
   const domesticRecords = [...domesticShopHistory, ...naverShoppingHistory];
   /**
    * 🔴 P0-D.3 STEP 1(CEO 지시, 2026-09-20) — **대시보드도 EXACT 와 COMPARISON 을

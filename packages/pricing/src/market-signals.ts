@@ -161,11 +161,48 @@ export interface SellingGuidanceFacts {
   recommendedPriceKrw: number | null;
   /** 목표 마진율 기준 판매가(참고치). */
   targetPriceKrw: number | null;
-  /** recommendedPrice 기준 실제 마진율(%). */
+  /**
+   * recommendedPrice 기준 실제 마진율(%).
+   * 🔴🔴 **D6 — 이 값은 «Gross» 다**(수수료 차감 «전» · 매출총이익률).
+   *    `targetMarginPercent` 는 D5 로 **순마진** 기준이 됐으므로 **이 둘을 직접
+   *    비교하지 않는다** — 비교는 아래 `netMarginPercent` 와 한다.
+   */
   estimatedMarginPercent: number | null;
-  /** 목표 마진율(%). */
+  /**
+   * 목표 마진율(%).
+   * 🔴 **D5 이후 「순마진(수수료 차감 후)」 기준** 이다(`marginBasis: "NET_AFTER_FEE"`).
+   */
   targetMarginPercent: number | null;
-  /** 착지원가(구매가 + 배송/수수료 포함). */
+  /**
+   * 🔵🔵🔵 **D6 — recommendedPrice 기준 «순» 마진율(%)**(수수료 차감 후).
+   *
+   * 🔴🔴 **이 칸이 없어서 화면이 거짓말했다** — CASE B 문구가
+   *    `gap = targetMarginPercent(net) − estimatedMarginPercent(gross)` 를 계산했고,
+   *    D5 로 목표가 순마진이 된 뒤에는 그 값이 **음수** 가 되어 「목표 미달」 줄이
+   *    **아예 사라졌다**(목표를 못 채웠는데 아무 말도 하지 않는다).
+   * 🟢 `computePriceRecommendation` 이 **이미 내는 값** 이다 — 여기서 계산하지 않는다.
+   *
+   * 🔴🔴 **왜 optional 인가** — 이 타입을 쓰는 기존 fixture 가 **31곳** 이고 전부
+   *    인라인 객체다. required 로 두면 그 31곳을 고쳐야 하는데, 그것은 D6 와
+   *    무관한 파일을 대량으로 바꾸는 일이다(CPO 금지).
+   * 🔴 그래서 **「빠뜨림」은 타입이 아니라 운영 배선 계약으로 막는다**
+   *    (`d6-net-margin-display.test.ts` — `market-intelligence` 가 이 칸을 실제로
+   *     채우는지 소스와 행동으로 단언한다). 🟢 없으면 문구가 **서지 않을 뿐** 이고
+   *    없는 숫자를 지어내지 않는다.
+   */
+  netMarginPercent?: number | null;
+  /**
+   * 🔵 **D6 — 적용된 «예상» 수수료율(%)**. 🟢 화면이 「수수료 N% 차감 후」를 말하는 근거다.
+   * 🔴 특정 채널의 실제 요율이 아니다. 🔴 없으면 null 이고 **그 문구를 만들지 않는다**.
+   */
+  appliedFeePercent?: number | null;
+  /**
+   * 착지원가(구매가 + 배송비).
+   * 🔴🔴 **D6 정정 — 「수수료 포함」은 거짓이었다.** `landedCostKrw = costKrw + shippingKrw`
+   *    이고 수수료는 **들어가지 않는다**(breakdown.ts). 수수료는 판매가에 비례하므로
+   *    원가에 더할 수 없고, `netProfitAt` 이 **판매가 기준으로** 뺀다.
+   * 🔴 이 주석을 되돌리지 않는다 — 셀러가 보는 「착지원가」의 뜻이 바뀐다.
+   */
   landedCostKrw: number | null;
   /** 국내 동일상품 최저가 — 화면 라벨은 LOWEST_PRICE_LABEL로 통일한다. */
   domesticLowestPriceKrw: number | null;
@@ -331,10 +368,28 @@ function numericGuidance(marketCase: "A" | "B" | "C" | "D" | null, f: SellingGui
     const numbers: string[] = [];
     if (f.recommendedPriceKrw != null) numbers.push(`추천 판매가 ${won(f.recommendedPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
-    if (f.estimatedMarginPercent != null) numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}`);
+    /**
+     * 🔵🔵 **D6 — CASE A 도 gross 와 net 을 «갈라서» 적는다**(CPO 지시 · 2026-12-08).
+     * 🔴 전에는 「예상 마진 39.4%」 하나였고 그것이 **gross** 였다 ⟹ 셀러는 수수료를
+     *    뺀 뒤 얼마가 남는지 이 줄에서 **알 수 없었다**(CASE A 가 「확보」라고 말하는데
+     *    그 「확보」의 기준은 **순마진** 이다 — 그 수를 보여주지 않으면 말이 공중에 뜬다).
+     * 🟢 라벨(「예상 마진」)은 그대로 두고 수식어만 붙인다. 🔴 net 이 없으면 침묵한다.
+     */
+    if (f.estimatedMarginPercent != null)
+      numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}(수수료 전)`);
+    if (f.netMarginPercent != null)
+      numbers.push(
+        f.appliedFeePercent != null && f.appliedFeePercent > 0
+          ? `순마진 ${pct(f.netMarginPercent)}(수수료 ${pct(f.appliedFeePercent)} 차감 후)`
+          : `순마진 ${pct(f.netMarginPercent)}`,
+      );
     if (numbers.length === 0) return [];
     lines.push(numbers.join(" · "));
-    lines.push("목표 마진을 확보하면서 국내 시장가보다 낮게 팔 수 있는 구간입니다.");
+    /**
+     * 🔴 「목표 마진을 확보」의 기준은 **순마진** 이다(D5 로 통일됐다). 🟢 위 줄이
+     *    그 순마진 값을 **실제로 보여주므로** 이 문장이 검증 가능해졌다.
+     */
+    lines.push("목표 마진(수수료 차감 후)을 확보하면서 국내 시장가보다 낮게 팔 수 있는 구간입니다.");
     lines.push("→ 추천가로 시작하고, 국내 가격 변동을 주기적으로 확인하세요.");
     // CASE A는 이미 목표 마진을 확보하는 구간이라 프리미엄 격차가 없다.
     // 공급 제한은 "경쟁 압력이 낮다"는 맥락으로만 덧붙인다.
@@ -344,15 +399,36 @@ function numericGuidance(marketCase: "A" | "B" | "C" | "D" | null, f: SellingGui
   if (marketCase === "B") {
     const supplyLimitedForGuidance = supply === "SCARCE" || supply === "LIMITED";
     const numbers: string[] = [];
-    if (f.estimatedMarginPercent != null) numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}`);
-    if (f.targetMarginPercent != null) numbers.push(`목표 마진 ${pct(f.targetMarginPercent)}`);
+    /**
+     * 🔵🔵 **D6 — gross 와 net 을 «갈라서» 적는다**(CPO 확정 2026-12-08).
+     * 🔴 전에는 「예상 마진」 하나만 적었고 그것이 **gross** 였다 ⟹ 셀러는 수수료를
+     *    뺀 뒤에 얼마가 남는지 이 줄에서 **알 수 없었다**.
+     * 🟢 기존 라벨 문자열(「예상 마진」·「목표 마진」)은 **그대로 두고** 수식어만 붙인다.
+     */
+    if (f.estimatedMarginPercent != null)
+      numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}(수수료 전)`);
+    if (f.netMarginPercent != null)
+      numbers.push(
+        f.appliedFeePercent != null && f.appliedFeePercent > 0
+          ? `순마진 ${pct(f.netMarginPercent)}(수수료 ${pct(f.appliedFeePercent)} 차감 후)`
+          : `순마진 ${pct(f.netMarginPercent)}`,
+      );
+    if (f.targetMarginPercent != null) numbers.push(`목표 마진(순) ${pct(f.targetMarginPercent)}`);
     if (f.targetPriceKrw != null) numbers.push(`목표마진 판매가 ${won(f.targetPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
     if (numbers.length === 0) return [];
     lines.push(numbers.join(" · "));
 
-    if (f.estimatedMarginPercent != null && f.targetMarginPercent != null) {
-      const gap = f.targetMarginPercent - f.estimatedMarginPercent;
+    /**
+     * 🔴🔴🔴 **D6 — 여기가 「축 혼합」이었다.** 전 식은
+     *    `targetMarginPercent(net) − estimatedMarginPercent(gross)` 였고, D5 로 목표가
+     *    순마진 기준이 된 뒤에는 그 값이 **음수** 가 되어 이 줄이 **사라졌다** —
+     *    목표를 못 채웠는데 화면이 **아무 말도 하지 않는다**.
+     * 🟢 같은 축끼리 뺀다(순마진 ↔ 목표 순마진). 🔴 CASE B 는 `netMarginPercent` 가
+     *    항상 있으므로 이 줄이 사라지지 않는다.
+     */
+    if (f.netMarginPercent != null && f.targetMarginPercent != null) {
+      const gap = f.targetMarginPercent - f.netMarginPercent;
       if (gap > 0) lines.push(`현재 시장가로 팔면 목표 마진보다 ${pct(gap)}p 부족합니다(손실은 아닙니다).`);
     }
     // MI-VALIDATION-1 — 아래 공급 문구가 같은 격차 금액을 다시 말하므로,

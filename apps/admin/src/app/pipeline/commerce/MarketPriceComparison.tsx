@@ -229,10 +229,11 @@ import {
 } from "./use-candidate-review";
 import {
   /**
-   * 🔵 CORE-NEXT STEP 4 — **A(권장 판매가격)의 말 owner.** 🔴 이 영역은 A 를
-   *    **계산하지 않는다** — 문구조차 자기가 들지 않는다(그 파일 머리가 이유를 든다).
+   * 🔴 **D6 — `marketPriceBasisLine` import 를 제거했다**(CPO 결정 ③).
+   *    그 산출을 담던 `marketBasis` 선언이 **소비처 0** 이라 사라졌으므로 이 import 도
+   *    죽는다. 🟢 함수 자체는 `recommended-price-copy.ts` 에 남아 있고 기존 계약
+   *    (`core-next-step4-recommended-price`)이 그 문구를 잠근다.
    */
-  marketPriceBasisLine,
   APPLY_RECOMMENDED_PRICE_LABEL,
   /** 🔵 MI-INVESTIGATION-STATE-UX-2 ③ — CTA 를 내린 «이유» 를 말하는 문구. */
   APPLY_SUPPRESSED_BY_VERDICT_NOTE,
@@ -462,7 +463,18 @@ export interface MarketPriceComparisonProps {
    *    이 둘은 **근거 한 줄**(상세)로만 쓰인다(CPO FAIL 조건).
    */
   marketPriceKrw?: number | null;
-  /** 🔴 B 를 따랐을 때의 예상 마진율. 🟢 **서버가 이미 낸 값** 이다(여기서 계산 0). */
+  /**
+   * 🔴 B 를 따랐을 때의 예상 마진율. 🟢 **서버가 이미 낸 값** 이다(여기서 계산 0).
+   * 🔴🔴 **D6 관측 — 이 값은 «Gross» 이고 기준은 «추천 판매가» 다**
+   *    (`recommendation.estimatedMarginPercent`). 그리고 `marketPriceKrw` 에도
+   *    `recommendation.recommendedPrice` 가 들어온다 ⟹ 이름이 「market」 인데
+   *    **시장가 축이 아니다.** 🔴 이 불일치는 CPO 가 고정한 세 의미(추천가 A ·
+   *    시장가격 B · 판단)와 어긋나므로 **보고 사항** 이고 여기서 재해석하지 않는다.
+   * 🔴 **D6 — 짝으로 넣었던 `marketPriceNetMarginPercent`·`appliedFeePercent` 는
+   *    되돌렸다.** 그 둘의 유일한 소비처가 `marketBasis` 였고 그 선언이 제거됐다
+   *    (CPO 결정 ③) ⟹ 남겨 두면 **전달되지만 쓰이지 않는 죽은 배선** 이 되고,
+   *    다음 사람이 「전달되는데 왜 안 보이나」로 같은 혼동을 한다.
+   */
   marketPriceMarginPercent?: number | null;
   /**
    * 🟢 「ⓘ 가격 계산 기준 보기」 — **화면 이동 하나뿐** 이다(계산·조회 0).
@@ -694,11 +706,24 @@ export function MarketPriceComparison({
      */
     hasCandidatePrice: (rows ?? []).some((r) => r.priceAmount != null),
   });
-  const marketBasis = marketPriceBasisLine({
-    marketPriceKrw,
-    marketPriceMarginPercent,
-    recommendedPriceKrw,
-  });
+  /**
+   * ════════════════════════════════════════════════════════════════════════════
+   * 🔴🔴🔴 **D6 — `marketBasis` 선언을 제거했다**(CPO 결정 ③ · 2026-12-08)
+   * ════════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴 여기 있던 `const marketBasis = marketPriceBasisLine({...})` 는 **선언만 있고
+   *    소비처가 0** 이었다(이 파일 전체에서 그 변수 등장 **1회** = 선언뿐).
+   *    ⟹ 계산 결과가 **화면에 뜨지 않았다.**
+   * 🔴🔴 **그 상태를 남겨 두면 다음 세션이 「구현 완료」로 읽는다**(CPO 사유).
+   *    실제로 D6 1차에서 내가 그 줄에 순마진을 붙이고 「화면까지 연결」로 보고하려 했다.
+   * 🟢 **되살리려면 «렌더» 를 같이 만들어야 한다** — 그것은 새 화면 요소이고
+   *    CPO 가 고정한 「새 영역 금지」와 만난다 ⟹ **CPO 판정 사안** 이다.
+   * 🟢 `marketPriceBasisLine` 함수 자체는 **지우지 않았다** — 기존 계약
+   *    (`core-next-step4-recommended-price`)이 그 산출을 단언하고, D6 의 **기준 교정**
+   *    (「국내 시장가격에 맞추면」 → 「추천가 기준」)이 그 안에 산다.
+   * 🔴 `pending`(`pendingNote` 산출)도 **같은 모양** 이지만 **D6 범위 밖** 이라
+   *    건드리지 않았다(CPO 명시).
+   */
   /**
    * 🔴 WU-133 — **시장과 무관하게** 센다. 「국내/해외로 갈려서 안 보인다」가 아니라
    *    「판정이 보류돼서 안 보인다」가 사실이고, 그 사실은 시장별로 나누면 흐려진다.

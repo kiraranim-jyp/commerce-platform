@@ -52,9 +52,31 @@ const GT_FIXTURE_INPUT: RecommendationInput = {
 describe("MI-CASE-06 — 추천 입력의 순수 진입점", () => {
   it("A-1 🟢 fixture 입력으로 **실제 계산 결과** 를 낸다(DB 0 · HTTP 0)", () => {
     const r = buildRecommendationFromInput(GT_FIXTURE_INPUT);
-    /** 🔴 `priceForMargin = round(cost / (1 − m/100))` — 그 산술을 그대로 고정한다. */
-    expect(r.minimumPrice).toBe(99809); // 89,828 / 0.90
-    expect(r.targetPrice).toBe(102077); // 89,828 / 0.88
+    /**
+     * ════════════════════════════════════════════════════════════════════════
+     * 🔵🔵 **D5 갱신(CPO 확정 2026-12-08) — 의도된 변경이다. 약화가 아니다.**
+     * ════════════════════════════════════════════════════════════════════════
+     *
+     * 🔴 전 식 `round(cost / (1 − m/100))` 은 **수수료를 빼지 않았다** ⟹ 99,809 · 102,077.
+     * 🟢 새 식 `priceForNetMargin = round(cost / (1 − f/100 − m/100))` ⟹ **112,285 · 115,164**.
+     *    (89,828 / 0.80 = 112,285 · 89,828 / 0.78 = 115,164 — fee 10% · min 10% · target 12%)
+     * 🔴 목표 마진은 **순마진** 기준이므로 이 값이 「수수료를 뺀 뒤에도 그 마진이
+     *    남는 판매가」다. 전 값은 수수료만큼 **부족한 가격** 이었다.
+     */
+    expect(r.minimumPrice).toBe(112285); // 89,828 / (1 − 0.10 − 0.10)
+    expect(r.targetPrice).toBe(115164); // 89,828 / (1 − 0.10 − 0.12)
+    /**
+     * 🔴🔴 **수수료가 실제로 들어갔다는 것을 «대조» 로 잠근다** — 숫자만 바꾸면
+     *    누군가 역산에서 수수료를 다시 빼도 이 테스트를 숫자만 고쳐 통과시킬 수 있다.
+     * 🟢 fee 를 0 으로 주면 **옛 값이 그대로** 나온다 ⟹ ⒜ 하위호환이 살아 있고
+     *    ⒝ 두 값의 차이가 **정확히 수수료 축** 임이 증명된다.
+     */
+    const noFee = buildRecommendationFromInput({ ...GT_FIXTURE_INPUT, expectedFeePercent: 0 });
+    expect(noFee.minimumPrice).toBe(99809); // 🟢 옛 산술 = 89,828 / 0.90
+    expect(noFee.targetPrice).toBe(102077); // 🟢 옛 산술 = 89,828 / 0.88
+    expect(r.targetPrice, "🔴 역산이 수수료를 무시하면 둘이 같아진다").toBeGreaterThan(
+      noFee.targetPrice,
+    );
     expect(r.marketCase).toBe("D"); // domesticBasis !== "EXACT"
     /** 🔴 CASE D 는 **억지 추천가를 만들지 않는다**. */
     expect(r.recommendedPrice).toBeNull();
@@ -78,8 +100,17 @@ describe("MI-CASE-06 — 추천 입력의 순수 진입점", () => {
   it("A-3 🔴 최소 마진은 **운영에 있던 10%** 그대로다(옮기면서 바꾸지 않았다)", () => {
     expect(MI_MINIMUM_MARGIN_PERCENT).toBe(10);
     const r = buildRecommendationFromInput(GT_FIXTURE_INPUT);
-    /** 🟢 10% 가 아니면 99,809 가 나오지 않는다 — 값으로 되묶는다(동어반복 금지). */
-    expect(r.minimumPrice).toBe(Math.round(GT_FIXTURE_INPUT.landedCostKrw / 0.9));
+    /**
+     * 🟢 10% 가 아니면 이 값이 나오지 않는다 — 값으로 되묶는다(동어반복 금지).
+     * 🔵 D5 — 분모가 `1 − fee − minMargin` 이 됐다(수수료 10% · 최소 마진 10%).
+     *    🔴 **두 10% 를 한 상수로 합치지 않는다** — 우연히 같은 값이고 의미가 다르다.
+     */
+    expect(r.minimumPrice).toBe(
+      Math.round(
+        GT_FIXTURE_INPUT.landedCostKrw /
+          (1 - (GT_FIXTURE_INPUT.expectedFeePercent + MI_MINIMUM_MARGIN_PERCENT) / 100),
+      ),
+    );
   });
 
   /**

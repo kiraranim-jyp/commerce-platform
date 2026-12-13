@@ -163,6 +163,12 @@ describe("buildSellingGuidance — UX-3 상품별 실제 숫자 기반 가이드
     targetPriceKrw: null,
     estimatedMarginPercent: null,
     targetMarginPercent: null,
+    /**
+     * 🔵 D6 — **명시적으로 null** 이다. 🔴 optional 로 만들지 않았으므로 각 케이스가
+     *    「순마진을 아는가」를 **스스로 밝혀야** 한다(빠뜨리면 typecheck 가 잡는다).
+     */
+    netMarginPercent: null,
+    appliedFeePercent: null,
     landedCostKrw: null,
     domesticLowestPriceKrw: null,
     brandMedianPriceKrw: null,
@@ -182,18 +188,62 @@ describe("buildSellingGuidance — UX-3 상품별 실제 숫자 기반 가이드
     expect(g).toContain("18.4%");
   });
 
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵 **D6 갱신(CPO 확정 2026-12-08) — 격차는 «같은 축끼리» 뺀다.**
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴🔴 전 식은 `targetMarginPercent − estimatedMarginPercent` = net 목표 − **gross** 였다.
+   *    D5 로 목표가 순마진 기준이 되자 그 뺄셈이 **축을 섞었고**, 실제 운영 기본값
+   *    (수수료 10%)에서는 값이 **음수** 가 되어 「목표 미달」 줄이 **사라졌다** —
+   *    목표를 못 채웠는데 화면이 아무 말도 하지 않는다.
+   * 🟢 이제 `targetMarginPercent − netMarginPercent` 다. gross 7.6% · net −2.4%
+   *    (수수료 10% 차감) ⟹ 목표 20% 와의 격차는 **22.4%p** 다.
+   * 🔴 **12.4%p 로 되돌리지 않는다** — 그 숫자는 gross 를 목표와 비교한 값이다.
+   */
   it("CASE B — 목표 마진과의 격차(%p)와 부족 금액을 계산해 보여준다", () => {
     const g = buildSellingGuidance("B", signals, {
       ...emptyFacts,
       estimatedMarginPercent: 7.6,
+      /** 🔵 D6 — 수수료 10% 를 뺀 실제 순마진. 🔴 gross 와 **다른 수** 다. */
+      netMarginPercent: -2.4,
+      appliedFeePercent: 10,
       targetMarginPercent: 20,
       targetPriceKrw: 270_795,
       domesticLowestPriceKrw: 258_000,
       sellerCount: 1,
     }).join("\n");
-    expect(g).toContain("12.4%p");
+    /** 🔴🔴 축이 같은 뺄셈이어야 이 값이 나온다(net 을 쓰지 않으면 12.4%p 가 된다). */
+    expect(g).toContain("22.4%p");
     expect(g).toContain("₩12,795");
     expect(g).toContain("손실은 아닙니다");
+    /** 🟢 **gross 와 net 이 둘 다 화면에 선다** — 하나만 적으면 셀러가 오해한다. */
+    expect(g).toContain("예상 마진 7.6%(수수료 전)");
+    expect(g).toContain("순마진 -2.4%(수수료 10% 차감 후)");
+    /** 🔴 목표가 **순마진 기준** 임을 화면이 말한다. */
+    expect(g).toContain("목표 마진(순) 20%");
+  });
+
+  /**
+   * 🔴🔴 **D6 — net 이 없으면 격차 줄을 «만들지 않는다».** 전에는 gross 로라도
+   *    적었고 그것이 **틀린 비교** 였다. 🟢 모르면 말하지 않는다.
+   */
+  it("CASE B — 순마진을 모르면 격차를 말하지 않는다(gross 로 대신하지 않는다)", () => {
+    const g = buildSellingGuidance("B", signals, {
+      ...emptyFacts,
+      estimatedMarginPercent: 7.6,
+      netMarginPercent: null,
+      appliedFeePercent: null,
+      targetMarginPercent: 20,
+      targetPriceKrw: 270_795,
+      domesticLowestPriceKrw: 258_000,
+      sellerCount: 1,
+    }).join("\n");
+    expect(g, "🔴 gross 를 목표와 비교한 격차가 되살아났다").not.toContain("12.4%p");
+    expect(g).not.toContain("손실은 아닙니다");
+    expect(g, "🔴 순마진이 없는데 순마진을 적었다").not.toContain("순마진");
+    /** 🟢 금액 격차는 가격 축이라 그대로 선다(마진 축과 분리). */
+    expect(g).toContain("₩12,795");
   });
 
   it("CASE C — 착지원가/시장가/음수 차액을 보여주고 판매를 권하지 않는다", () => {
