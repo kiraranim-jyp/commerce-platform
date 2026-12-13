@@ -14,7 +14,7 @@
  *   ① **host + vendor 원문 «둘 다» 정확 일치** 할 때만 발화한다(부분 일치·접두어 규칙 0)
  *   ② 원본 vendor 문자열은 `brandResolution.raw` 로 **보존** 한다(표준값만 바꾼다)
  *   ③ 매핑 근거(`basis`)를 기록한다
- *   🔴 같은 공식몰의 다른 라인(LM BABY GIRLS · LM WOMEN …)은 **넣지 않았다** — CPO 결정 사안이다
+ *   🔴 아동 라인 넷만 등록했다(2차 승인) · LM WOMEN · LM LIFESTYLE · LM SERVICE 는 **넣지 않는다**(CPO)
  *   🔴 후보 페이지 브랜드 확인(D1 · `brandConfirmedForCodeNormalization`)과 **무관** 하다 —
  *      이 표는 «원상품» 쪽 표준 브랜드만 정한다
  */
@@ -31,6 +31,24 @@ export const VENDOR_LINE_BRAND_ALIASES: readonly VendorLineBrandAlias[] = [
     vendor: "LM KID GIRLS",
     brand: "Louise Misha",
     basis: "CPO 승인 2026-12-13 · 공식몰 Shopify vendor 가 라인명(Jasmina Coat 실측)",
+  },
+  {
+    host: "louisemisha.com",
+    vendor: "LM BABY GIRLS",
+    brand: "Louise Misha",
+    basis: "CPO 승인 2026-12-13(2차) · 공식몰 vendor 표본 250 중 아동 라인 실측",
+  },
+  {
+    host: "louisemisha.com",
+    vendor: "LM KID BOYS",
+    brand: "Louise Misha",
+    basis: "CPO 승인 2026-12-13(2차) · 공식몰 vendor 표본 250 중 아동 라인 실측",
+  },
+  {
+    host: "louisemisha.com",
+    vendor: "LM BABY BOYS",
+    brand: "Louise Misha",
+    basis: "CPO 승인 2026-12-13(2차) · 공식몰 vendor 표본 250 중 아동 라인 실측",
   },
 ];
 

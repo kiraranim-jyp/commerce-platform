@@ -1,5 +1,10 @@
 import type { ShippingPolicyStatus } from "@commerce/pricing";
-import { extractShopifyHandle, fetchShopifyProductJson, stripShopifyLocalePrefix } from "../shopify-product-json";
+import {
+  extractShopifyHandle,
+  extractShopifyLanguagePrefix,
+  fetchShopifyProductJson,
+  stripShopifyLocalePrefix,
+} from "../shopify-product-json";
 import { lookupBrandAlias } from "./brand-alias";
 import { fetchChocoelProductPrice } from "./chocoel";
 /** 🔵 SPRINT 2 — 기록 전용. 🔴 판정 함수를 부르지 않는다(그 파일이 그것을 금지한다). */
@@ -595,10 +600,24 @@ export async function searchDomesticShops(
   );
 }
 
+export interface SourcePriceVerificationAttempt {
+  path: "LANGUAGE_PRESERVED" | "LOCALE_STRIPPED";
+  requestUrl: string;
+  /** 응답이 왔는가(가격 유무와 별개). */
+  responded: boolean;
+  price: { amount: number; currency: string } | null;
+  shopCountry: string | null;
+  shopCurrency: string | null;
+  accepted: boolean;
+  reason: "ACCEPTED" | "NO_RESPONSE" | "NO_PRICE" | "BASE_CURRENCY_UNKNOWN" | "CURRENCY_NOT_BASE_MARKET";
+}
+
 export interface SourcePriceVerification {
   status: "VERIFIED_CURRENT" | "PRICE_UNAVAILABLE" | "NOT_APPLICABLE";
   price: { amount: number; currency: string } | null;
   regularPrice: { amount: number; currency: string } | null;
+  /** 🔵 MI-ORIGIN-VERIFY-LOCALE — 시도한 경로별 기록(요청 URL · 시장 · 통화 · 가격 · 채택 여부). */
+  attempts?: SourcePriceVerificationAttempt[];
 }
 
 /** P-4-DATA-4 STEP 4(CPO 지시, 2026-08-29) — "비교 사이트 검색"과는 완전히 다른
@@ -619,16 +638,66 @@ export interface SourcePriceVerification {
 export async function verifySourcePriceDirect(sourceUrl: string): Promise<SourcePriceVerification> {
   const handle = extractShopifyHandle(sourceUrl);
   if (!handle) return { status: "NOT_APPLICABLE", price: null, regularPrice: null };
+  const attempts: SourcePriceVerificationAttempt[] = [];
+  /**
+   * 🔵 MI-ORIGIN-VERIFY-LOCALE(CPO 승인 2026-12-13) — ① **언어 경로 보존 검증을 먼저** 한다.
+   * 🔴 언어만 있는 경로(`/en/`)일 때만 — 지역 프리픽스(`/en-kr/`)는 시장이 바뀌어 사이트 자체
+   *    환산가가 오므로 이 경로를 타지 않는다(기존 ② 로 간다).
+   * 🔴 채택 조건: 응답 가격의 통화 == 매장 기준 통화(`/meta.json`). 기준 통화를 모르면 채택하지 않는다.
+   */
+  const languagePrefix = extractShopifyLanguagePrefix(sourceUrl);
+  if (languagePrefix) {
+    const requestUrl = sourceUrl;
+    try {
+      const detail = await fetchShopifyProductJson(sourceUrl, { languagePrefix });
+      const price = detail?.productData.price ?? null;
+      const shopCurrency = detail?.shopMeta?.currency ?? null;
+      const reason: SourcePriceVerificationAttempt["reason"] = !detail
+        ? "NO_RESPONSE"
+        : !price
+          ? "NO_PRICE"
+          : !shopCurrency
+            ? "BASE_CURRENCY_UNKNOWN"
+            : price.currency.toUpperCase() !== shopCurrency.toUpperCase()
+              ? "CURRENCY_NOT_BASE_MARKET"
+              : "ACCEPTED";
+      attempts.push({
+        path: "LANGUAGE_PRESERVED",
+        requestUrl,
+        responded: Boolean(detail),
+        price,
+        shopCountry: detail?.shopMeta?.country ?? null,
+        shopCurrency,
+        accepted: reason === "ACCEPTED",
+        reason,
+      });
+      if (reason === "ACCEPTED" && price) {
+        return { status: "VERIFIED_CURRENT", price, regularPrice: detail?.productData.regularPrice ?? null, attempts };
+      }
+    } catch {
+      attempts.push({ path: "LANGUAGE_PRESERVED", requestUrl, responded: false, price: null, shopCountry: null, shopCurrency: null, accepted: false, reason: "NO_RESPONSE" });
+    }
+  }
+  /** ② 기존 경로(로케일을 벗긴 기준 시장 조회) — 🔴 동작 불변(보조 경로). */
+  const strippedUrl = stripShopifyLocalePrefix(sourceUrl);
   try {
-    const detail = await fetchShopifyProductJson(stripShopifyLocalePrefix(sourceUrl));
-    if (!detail?.productData.price) return { status: "PRICE_UNAVAILABLE", price: null, regularPrice: null };
-    return {
-      status: "VERIFIED_CURRENT",
-      price: detail.productData.price,
-      regularPrice: detail.productData.regularPrice ?? null,
-    };
+    const detail = await fetchShopifyProductJson(strippedUrl);
+    const price = detail?.productData.price ?? null;
+    attempts.push({
+      path: "LOCALE_STRIPPED",
+      requestUrl: strippedUrl,
+      responded: Boolean(detail),
+      price,
+      shopCountry: detail?.shopMeta?.country ?? null,
+      shopCurrency: detail?.shopMeta?.currency ?? null,
+      accepted: Boolean(price),
+      reason: !detail ? "NO_RESPONSE" : price ? "ACCEPTED" : "NO_PRICE",
+    });
+    if (!price) return { status: "PRICE_UNAVAILABLE", price: null, regularPrice: null, attempts };
+    return { status: "VERIFIED_CURRENT", price, regularPrice: detail?.productData.regularPrice ?? null, attempts };
   } catch {
-    return { status: "PRICE_UNAVAILABLE", price: null, regularPrice: null };
+    attempts.push({ path: "LOCALE_STRIPPED", requestUrl: strippedUrl, responded: false, price: null, shopCountry: null, shopCurrency: null, accepted: false, reason: "NO_RESPONSE" });
+    return { status: "PRICE_UNAVAILABLE", price: null, regularPrice: null, attempts };
   }
 }
 

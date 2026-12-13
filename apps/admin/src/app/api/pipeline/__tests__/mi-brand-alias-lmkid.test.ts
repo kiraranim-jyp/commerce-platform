@@ -31,14 +31,25 @@ describe("정확 별칭 — LM KID GIRLS(louisemisha.com) → Louise Misha", () 
     expect(p.brandResolution).toBeUndefined();
   });
   it("근거가 표에 기록돼 있다", () => {
-    expect(VENDOR_LINE_BRAND_ALIASES).toHaveLength(1);
+    expect(VENDOR_LINE_BRAND_ALIASES).toHaveLength(4);
     expect(VENDOR_LINE_BRAND_ALIASES[0].basis).toMatch(/CPO 승인/);
+  });
+});
+
+describe("2차 승인 — 아동 라인 셋도 정확 일치로 Louise Misha(원문 보존)", () => {
+  it.each(["LM BABY GIRLS", "LM KID BOYS", "LM BABY BOYS"])("%s", (v) => {
+    const p = build(LM, { brand: v });
+    expect(p.brand.value).toBe("Louise Misha");
+    expect(p.brandResolution).toEqual({ raw: v, ruleApplied: [VENDOR_LINE_ALIAS_RULE], confidence: "HIGH" });
   });
 });
 
 describe("일반화 금지 — 다른 라인·다른 사이트·다른 브랜드는 기존 값 유지", () => {
   it.each([
-    ["같은 공식몰의 다른 라인(LM BABY GIRLS) — CPO 미승인", LM, "LM BABY GIRLS"],
+    ["같은 공식몰의 여성 라인(LM WOMEN) — CPO 미승인", LM, "LM WOMEN"],
+    ["같은 공식몰의 LM LIFESTYLE — CPO 미승인", LM, "LM LIFESTYLE"],
+    ["같은 공식몰의 LM SERVICE — CPO 미승인", LM, "LM SERVICE"],
+    ["LM 접두어만 같은 값(LM KIDS) — 일반화 금지", LM, "LM KIDS"],
     ["같은 vendor 문자열이라도 다른 사이트", "https://www.smallable.com/en/product/x", "LM KID GIRLS"],
     ["부분 일치(접두어)는 발화하지 않는다", LM, "LM KID GIRLS 2"],
     ["다른 브랜드 vendor", LM, "Bobo Choses"],

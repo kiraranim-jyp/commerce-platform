@@ -59,6 +59,20 @@ describe("경계", () => {
   });
 });
 
+describe("MI-ORIGIN-KRW-LEGACY — 라벨 이전(null) KRW 원본가는 원가가 아니다", () => {
+  it("null 라벨 KRW(junioredition /en-kr/ 08월 모양) 단독 → 미확정", () => {
+    const rs = [row(null, "KRW", 72000)];
+    expect(isLatestOriginCheckUnverified(rs)).toBe(true);
+    expect(costRows(rs)).toEqual([]);
+  });
+  it("null 라벨 비-KRW(라벨 이전 원본가) → 원가 유지", () => {
+    expect(costRows([row(null, "GBP", 37)]).map((r) => r.currency)).toEqual(["GBP"]);
+  });
+  it("라벨 ORIGIN_FX 의 KRW(한국 매장의 기준 통화) → 원가 유지", () => {
+    expect(costRows([row("ORIGIN_FX", "KRW", 59000)]).map((r) => r.currency)).toEqual(["KRW"]);
+  });
+});
+
 describe("운영 배선(소스 앵커 · 주석 제외)", () => {
   const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   const mi = strip(readFileSync(path.resolve(__dirname, "../market-intelligence.ts"), "utf8"));
