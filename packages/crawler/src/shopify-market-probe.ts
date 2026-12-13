@@ -1,6 +1,7 @@
 import type { MarketProbeResult } from "./market-probe-result";
 import {
   extractShopifyHandle,
+  extractShopifyLanguagePrefix,
   extractShopifySelectedVariantId,
   fetchShopifyProductJson,
   fetchShopifyShopMeta,
@@ -92,8 +93,10 @@ async function probeMarket(
   handle: string,
   marketCode: string,
   selectedVariantId: string | null,
+  /** 🔵 MI-ORIGIN-MARKET-PERSIST — 언어 전용 경로(`/en`). marketCode 는 «관측 시장» 그대로 두고 요청 경로만 바꾼다. */
+  languagePath = "",
 ): Promise<ShopifyMarketProbeResult | null> {
-  const prefix = marketCode ? `/${marketCode}` : "";
+  const prefix = marketCode ? `/${marketCode}` : languagePath;
   const base = `${origin}${prefix}/products/${handle}`;
   /** 🔴 `${base}.json` 뒤에 붙인다 — 쿼리를 경로 앞에 섞으면 `.json` 이 쿼리 안으로 들어간다. */
   const variantQuery = selectedVariantId ? `?variant=${selectedVariantId}` : "";
@@ -134,7 +137,20 @@ export async function probeOriginAndKrMarkets(
     probeMarket(origin, handle, "", requested.id),
     probeMarket(origin, handle, "en-kr", requested.id),
   ]);
-  return { origin: originResult, kr: krResult };
+  /**
+   * 🔵 MI-ORIGIN-MARKET-PERSIST(CPO 2026-12-13) — 로케일을 벗긴 요청이 매장 통화와 어긋나 가격을 못 주면
+   * (Jasmina 실측: 한국 IP 에서 KRW → 거부 → probe null → ORIGIN_FX 의 market_country 가 비었다)
+   * 원본 URL 의 **언어 전용 경로**(`/en/`)로 한 번 더 묻는다 — PR #16 검증 경로와 같은 규칙.
+   * 🔴 통화가 매장 기준 통화와 같을 때만 채택 · 지역 로케일(`/en-kr/`)은 대상 아님.
+   */
+  let originProbe = originResult;
+  const languagePath = originResult ? "" : extractShopifyLanguagePrefix(sourceUrl);
+  if (languagePath) {
+    const viaLanguage = await probeMarket(origin, handle, "", requested.id, languagePath);
+    const base = viaLanguage?.shopMeta?.currency?.toUpperCase();
+    if (viaLanguage && base && viaLanguage.currency.toUpperCase() === base) originProbe = viaLanguage;
+  }
+  return { origin: originProbe, kr: krResult };
 }
 
 /** 확장 조회 — 흔히 쓰이는 Shopify Markets locale 코드 후보를 실제로 찔러보고
