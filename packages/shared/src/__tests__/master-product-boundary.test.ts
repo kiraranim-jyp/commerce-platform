@@ -93,10 +93,15 @@ describe("① 분류되지 않은 필드는 «없다»", () => {
      🔴 이 가드가 «제 일을 했다». `channelNoticeOverrides` 를 추가하자 여기서
      막혔고, 그래서 「이게 어느 층인가」를 다시 생각했다(COMMERCE_BINDING —
      상품의 사실이 아니라 채널에 무엇을 보낼지에 대한 셀러의 결정이다).
-     숫자를 «지우지» 않고 새 진실로 올린다. */
-  it("두 목록의 개수가 같다 — 현재 53칸", () => {
+     숫자를 «지우지» 않고 새 진실로 올린다.
+     🔴 D12(2026-12-09) — 53 → 54. `rejectedPrice` 한 칸이 늘었다: 통화 정책이
+     «거부한» 금액·통화를 관찰로만 남기는 칸이다. 🟢 **이 가드가 또 제 일을 했다** —
+     막혀서 「이게 어느 층인가」를 다시 생각했고 `price`/`priceValidity` 와 같은
+     MASTER_VARIANTS 가 **아니라** SOURCE 로 갈랐다(「파는 단위의 가격」이 아니라
+     「값의 근거」다 — 그쪽에 두면 쓰지 않기로 한 금액이 판매 가격 층에 들어간다). */
+  it("두 목록의 개수가 같다 — 현재 54칸", () => {
     expect(DECLARED.length).toBe(MAPPED.length);
-    expect(MAPPED.length).toBe(53);
+    expect(MAPPED.length).toBe(54);
   });
 });
 
@@ -120,7 +125,10 @@ describe("② 층별 구성이 CPO 확정 구조와 같다", () => {
     ["SELLING", 4],
     /* NAVER-CHANNEL-NOTICE-OVERRIDES-03 — 6 → 7 (channelNoticeOverrides). */
     ["COMMERCE_BINDING", 7],
-    ["SOURCE", 7],
+    /* 🔴 D12 — 7 → 8 (`rejectedPrice`). 「값」이 아니라 «값의 근거/출처» 를 말하는
+       칸이라 `priceRawText` 와 같은 층이다. 🔴 MASTER_VARIANTS(파는 단위)로 두면
+       거부한 금액이 판매 가격 층에 들어간다. */
+    ["SOURCE", 8],
     ["LEGACY", 2],
   ])("%s = %d칸", (layer, expected) => {
     /* 숫자를 박아 두는 이유: 분류가 «조용히» 움직이는 것을 막는다. 새 필드를

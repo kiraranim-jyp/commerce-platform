@@ -643,6 +643,35 @@ function PriceUnresolvedBanner({ product }: { product: CanonicalProduct }) {
           원본에서 찾은 텍스트: &ldquo;{product.priceRawText}&rdquo; — 숫자로 인식하지 못했습니다.
         </p>
       )}
+      {/**
+        * 🔴🔴 **D12-C(CPO 지시 2026-12-09) — 다섯 번째 상태만 따로 말한다.**
+        *
+        * 위 문구(「확인할 수 없습니다」)와 `priceRawText` 줄(「숫자로 인식하지
+        * 못했습니다」)은 **그대로 둔다** — MISSING/INVALID/UNRESOLVED 를 화면에서
+        * 구분하지 않는 N-3.54 원칙을 깨지 않는다. 🔴 바뀌는 것은 **새 상태 하나뿐**
+        * 이고, 그 상태에서는 「못 읽었다」가 **거짓** 이기 때문이다 — 우리는 읽었고
+        * 통화 정책으로 **채택하지 않았다.**
+        *
+        * 🔴 `price` 에 거부된 금액을 넣지 않는다 — 여기 보이는 숫자는 전부
+        *    `rejectedPrice`(관찰 칸)에서 온다. 가격·원가 계산은 이 칸을 읽지 않는다.
+        * 🔴 `rawText` 는 **있을 때만** 적는다(원본이 숫자면 문자열이 없다 · D12-B).
+        */}
+      {product.priceValidity === "REJECTED_CURRENCY" && (
+        <div className="mt-1 text-xs opacity-80">
+          <p className="font-medium">가격 추출 완료 · 통화 정책으로 가격 채택 제외</p>
+          <p className="mt-0.5">
+            추출 금액과 통화는 확인할 수 있지만, 현재 가격 및 원가 계산에는 사용되지 않습니다.
+          </p>
+          {product.rejectedPrice && (
+            <p className="mt-0.5">
+              추출된 값: {product.rejectedPrice.amount} {product.rejectedPrice.currency}
+              {product.rejectedPrice.rawText && (
+                <> — 원본 표기 &ldquo;{product.rejectedPrice.rawText}&rdquo;</>
+              )}
+            </p>
+          )}
+        </div>
+      )}
       <div className="mt-2 flex flex-wrap gap-1.5">
         <a
           href={product.sourceUrl}
