@@ -414,30 +414,60 @@ export async function recordDomesticSourceCheckAttempt(
 }
 
 /**
- * 🔵🔵 TRUST-01D — **국내 시장가 집계에 들어갈 수 있는 판매처인가**(CPO 결정 A·B · 2026-12-13).
+ * 🔵🔵 TRUST-01D · 01D-R1 — **국내 시장가 자격**(CPO 결정 A·B · 2026-12-13 / fail-closed 통일 2026-12-14).
  *
- * 🔴 국내 시장가 = **국내 판매처의 실제 판매가격** 이다. 다음 중 하나라도 참이면 그 판매처의
- *    가격은 국내 시장가 후보가 될 수 없다(OR):
- *      ⒜ `seller_type = GLOBAL`  ⒝ `source_type = GLOBAL`  ⒞ 등록부 `enabled = false`
- *    ⒜⒝ 를 둘 다 본다 — 지금 데이터에선 두 칸이 같이 움직이지만 등록부는 바뀔 수 있다.
+ * 🔴 국내 시장가 = **등록부에서 확인된 국내 판매처의 실제 판매가격** 이다. 다음 중 하나라도
+ *    참이면 그 가격은 국내 시장가 후보가 될 수 없다(OR):
+ *      ⒜ 등록부에서 판매처를 확인할 수 없다(미등록 · 등록부 조회 실패)
+ *      ⒝ `seller_type = GLOBAL`  ⒞ `source_type = GLOBAL`  ⒟ 등록부 `enabled = false`
+ *    ⒝⒞ 를 둘 다 본다 — 지금 데이터에선 두 칸이 같이 움직이지만 등록부는 바뀔 수 있다.
+ * 🔴🔴 **영속 링크와 일시 후보가 «같은» 판정 함수를 쓴다**(`judgeDomesticMarketEligibility`).
+ *    두 경로가 찾는 «키» 만 다르다 — 링크는 `source_id`, 일시 후보는 도메인.
+ *    01D 1차 구현은 일시 후보에서 미등록 도메인을 통과시켰다(fail-open) — CPO 가 반려했다.
  * 🔴 이것은 **집계 자격** 이지 상품 상태가 아니다. 비활성 판매처 ≠ 상품 삭제·품절.
  *    가격 관측·원가·해외 공식몰 가격·Identity·aggregation_basis 는 **읽지도 고치지도 않는다**.
- * 🔴 등록부에서 행을 찾지 못하면(연결 누락) 국내 판매처로 **승격하지 않는다**(false).
  */
 export function isDomesticMarketEligibleSource(
   row: { seller_type?: string | null; source_type?: string | null; enabled?: boolean | null } | null | undefined,
 ): boolean {
-  if (!row) return false;
-  if (row.seller_type === "GLOBAL" || row.source_type === "GLOBAL") return false;
-  if (row.enabled === false) return false;
-  return true;
+  return row != null && domesticMarketIneligibility(row) === null;
+}
+
+/** 한 등록부 행의 부적격 사유(없으면 null). 🔴 두 GLOBAL 칸은 OR 다. */
+function domesticMarketIneligibility(row: {
+  seller_type?: string | null;
+  source_type?: string | null;
+  enabled?: boolean | null;
+}): "GLOBAL" | "DISABLED" | null {
+  if (row.seller_type === "GLOBAL" || row.source_type === "GLOBAL") return "GLOBAL";
+  if (row.enabled === false) return "DISABLED";
+  return null;
+}
+
+export type DomesticMarketEligibility =
+  | "ELIGIBLE"
+  /** 등록부를 읽지 못했다(클라이언트 없음·조회 오류) — 🔴 국내 판매처로 취급하지 않는다. */
+  | "REGISTRY_UNAVAILABLE"
+  /** 등록부는 읽었는데 그 판매처 행이 없다 — 🔴 국내 판매처로 승격하지 않는다. */
+  | "NOT_REGISTERED"
+  | "GLOBAL"
+  | "DISABLED";
+
+export interface DomesticSourceRegistryRow {
+  id: string;
+  domain: string | null;
+  seller_type?: string | null;
+  source_type?: string | null;
+  enabled?: boolean | null;
 }
 
 export interface DomesticSourceEligibility {
-  /** 등록부 id → 국내 시장가 자격. 영속 링크(`source_id`)가 이 키로 찾는다. */
-  byId: Map<string, boolean>;
-  /** 정규화 도메인 → 그 도메인에 «자격 없는» 등록부 행이 하나라도 있으면 false. */
-  byDomain: Map<string, boolean>;
+  /** 🔴 등록부를 실제로 읽었는가. false 면 **모든** 판매처가 `REGISTRY_UNAVAILABLE` 이다. */
+  available: boolean;
+  /** 등록부 id → 행. 영속 링크(`source_id`)가 이 키로 찾는다. */
+  byId: Map<string, DomesticSourceRegistryRow>;
+  /** 정규화 도메인 → 그 도메인의 등록부 행 전부. 일시 후보가 이 키로 찾는다. */
+  byDomain: Map<string, DomesticSourceRegistryRow[]>;
 }
 
 /** 도메인 비교용 — 소문자 · 앞뒤 공백 · 선행 `www.` 만 뗀다(그 외 변형 0). */
@@ -446,48 +476,63 @@ export function normalizeSourceDomain(domain: string | null | undefined): string
 }
 
 export function buildDomesticSourceEligibility(
-  rows: Array<{ id: string; domain: string | null; seller_type?: string | null; source_type?: string | null; enabled?: boolean | null }>,
+  rows: readonly DomesticSourceRegistryRow[],
+  available = true,
 ): DomesticSourceEligibility {
-  const byId = new Map<string, boolean>();
-  const byDomain = new Map<string, boolean>();
+  const byId = new Map<string, DomesticSourceRegistryRow>();
+  const byDomain = new Map<string, DomesticSourceRegistryRow[]>();
   for (const row of rows) {
-    const ok = isDomesticMarketEligibleSource(row);
-    byId.set(row.id, ok);
+    byId.set(row.id, row);
     const d = normalizeSourceDomain(row.domain);
-    if (d) byDomain.set(d, (byDomain.get(d) ?? true) && ok);
+    if (d) byDomain.set(d, [...(byDomain.get(d) ?? []), row]);
   }
-  return { byId, byDomain };
-}
-
-/** 영속 링크 — 등록부 행이 없거나(연결 누락·조회 실패) 자격이 없으면 false. */
-export function isLinkSourceDomesticMarketEligible(
-  eligibility: DomesticSourceEligibility,
-  sourceId: string | null | undefined,
-): boolean {
-  return sourceId != null && eligibility.byId.get(sourceId) === true;
+  return { available, byId, byDomain };
 }
 
 /**
- * 일시 후보 — 등록부에 «자격 없는» 행으로 있는 도메인만 막는다.
- * 🔴 등록부 밖 도메인은 이 함수가 판정하지 않는다(기존 시장 분류 규칙 그대로).
+ * 🔴🔴 **두 경로의 유일한 판정 함수** — 찾은 등록부 행들로 자격을 정한다.
+ *    한 도메인에 행이 여럿이면 **하나라도** 부적격이면 부적격이다(GLOBAL 이 DISABLED 보다 앞).
  */
-export function isTransientDomainDomesticMarketEligible(
+export function judgeDomesticMarketEligibility(
   eligibility: DomesticSourceEligibility,
-  domain: string | null | undefined,
-): boolean {
-  return eligibility.byDomain.get(normalizeSourceDomain(domain)) !== false;
+  rows: readonly DomesticSourceRegistryRow[],
+): DomesticMarketEligibility {
+  if (!eligibility.available) return "REGISTRY_UNAVAILABLE";
+  if (rows.length === 0) return "NOT_REGISTERED";
+  const reasons = rows.map(domesticMarketIneligibility);
+  if (reasons.includes("GLOBAL")) return "GLOBAL";
+  if (reasons.includes("DISABLED")) return "DISABLED";
+  return "ELIGIBLE";
 }
 
-/** 등록부 전 행의 자격을 한 번 읽는다(읽기 전용). 실패하면 빈 표 — 링크는 집계되지 않는다. */
+/** 영속 링크 — `source_id` 로 등록부 행을 찾는다. */
+export function judgeLinkSourceDomesticMarketEligibility(
+  eligibility: DomesticSourceEligibility,
+  sourceId: string | null | undefined,
+): DomesticMarketEligibility {
+  const row = sourceId != null ? eligibility.byId.get(sourceId) : undefined;
+  return judgeDomesticMarketEligibility(eligibility, row ? [row] : []);
+}
+
+/** 일시 후보 — 도메인으로 등록부 행을 찾는다. 🔴 미등록 도메인은 `NOT_REGISTERED`(제외). */
+export function judgeTransientDomainDomesticMarketEligibility(
+  eligibility: DomesticSourceEligibility,
+  domain: string | null | undefined,
+): DomesticMarketEligibility {
+  const d = normalizeSourceDomain(domain);
+  return judgeDomesticMarketEligibility(eligibility, d ? (eligibility.byDomain.get(d) ?? []) : []);
+}
+
+/** 등록부 전 행을 한 번 읽는다(읽기 전용). 🔴 실패하면 `available=false` — 전부 제외된다. */
 export async function loadDomesticSourceEligibility(): Promise<DomesticSourceEligibility> {
   const supabase = getSupabaseAdmin();
-  if (!supabase) return buildDomesticSourceEligibility([]);
+  if (!supabase) return buildDomesticSourceEligibility([], false);
   const { data, error } = await supabase
     .from("domestic_price_sources")
     .select("id, domain, seller_type, source_type, enabled");
-  if (error) {
-    console.warn("[domestic-price-source] 국내 시장가 자격 조회 실패:", error.message);
-    return buildDomesticSourceEligibility([]);
+  if (error || !data) {
+    console.warn("[domestic-price-source] 국내 시장가 자격 조회 실패:", error?.message ?? "no data");
+    return buildDomesticSourceEligibility([], false);
   }
-  return buildDomesticSourceEligibility(data ?? []);
+  return buildDomesticSourceEligibility(data as DomesticSourceRegistryRow[], true);
 }

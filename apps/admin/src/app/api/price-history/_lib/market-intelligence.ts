@@ -82,8 +82,9 @@ import {
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import {
-  isLinkSourceDomesticMarketEligible,
-  isTransientDomainDomesticMarketEligible,
+  judgeLinkSourceDomesticMarketEligibility,
+  judgeTransientDomainDomesticMarketEligibility,
+  type DomesticMarketEligibility,
   listDomesticPriceSources,
   loadDomesticSourceEligibility,
 } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -424,15 +425,20 @@ export async function computeMarketIntelligence(
     excludedByBasis: {} as Record<DomesticAggregationBasis, number>,
     /** 🔵 TRUST-01D — GLOBAL·비활성 판매처라서 빠진 관측 수(식별 근거 사유와 따로 센다). */
     excludedBySourceEligibility: 0,
+    /** 🔵 01D-R1 — 위 수의 사유별 내역(NOT_REGISTERED · REGISTRY_UNAVAILABLE · GLOBAL · DISABLED). */
+    excludedBySourceEligibilityReason: {} as Partial<Record<DomesticMarketEligibility, number>>,
   };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
     const linkBasis = record.sourceRefId ? linkBasisBySourceId.get(record.sourceRefId) : undefined;
     if (tier === "EXACT" || tier === "COMPARISON") {
-      /** 🔴 TRUST-01D — 국내 판매처가 아니면(GLOBAL·비활성·연결 누락) 국내 시장가 후보가 아니다. */
-      if (!isLinkSourceDomesticMarketEligible(domesticSourceEligibility, record.sourceRefId)) {
+      /** 🔴 TRUST-01D · R1 — 등록부에서 확인된 국내 판매처가 아니면(미등록·조회 실패·GLOBAL·비활성) 국내 시장가 후보가 아니다. */
+      const linkEligibility = judgeLinkSourceDomesticMarketEligibility(domesticSourceEligibility, record.sourceRefId);
+      if (linkEligibility !== "ELIGIBLE") {
         domesticLinkAggregation.excluded += 1;
         domesticLinkAggregation.excludedBySourceEligibility += 1;
+        domesticLinkAggregation.excludedBySourceEligibilityReason[linkEligibility] =
+          (domesticLinkAggregation.excludedBySourceEligibilityReason[linkEligibility] ?? 0) + 1;
         continue;
       }
       if (linkBasis == null || !qualifiesForDomesticPriceAggregation(linkBasis)) {
@@ -520,8 +526,9 @@ export async function computeMarketIntelligence(
     domesticAggregationEligible: 0,
     domesticAggregationExcluded: 0,
     domesticAggregationExcludedByBasis: {} as Record<DomesticAggregationBasis, number>,
-    /** 🔵 TRUST-01D — 등록부의 GLOBAL·비활성 판매처 도메인이라 국내 축에서 빠진 일시 후보 수. */
+    /** 🔵 TRUST-01D · R1 — 등록부에서 확인된 국내 판매처가 아니라(미등록·조회 실패·GLOBAL·비활성) 국내 축에서 빠진 일시 후보 수. */
     domesticAggregationExcludedBySourceEligibility: 0,
+    domesticAggregationExcludedBySourceEligibilityReason: {} as Partial<Record<DomesticMarketEligibility, number>>,
   };
   const overseasEvidence: {
     domain: string;
@@ -801,9 +808,15 @@ export async function computeMarketIntelligence(
       shippingPolicyNote: null,
       checkedAt: new Date().toISOString(),
     };
-    /** 🔴 TRUST-01D — 등록부가 GLOBAL·비활성이라 적은 판매처는 국내 시장가 후보가 아니다. */
-    if (!isTransientDomainDomesticMarketEligible(domesticSourceEligibility, e.domain)) {
+    /**
+     * 🔴 TRUST-01D · R1 — 영속 링크와 **같은 판정 함수** 다. 🔴 등록부에 없는 도메인도 제외한다
+     *    (fail-closed) — 「다시 분석」이 GLOBAL·미등록 판매처를 국내 시장가로 되돌려 넣지 못한다.
+     */
+    const transientEligibility = judgeTransientDomainDomesticMarketEligibility(domesticSourceEligibility, e.domain);
+    if (transientEligibility !== "ELIGIBLE") {
       geminiPricedCount.domesticAggregationExcludedBySourceEligibility += 1;
+      geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] =
+        (geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] ?? 0) + 1;
       continue;
     }
     /**

@@ -13,8 +13,9 @@ import { computePriceRecommendation, computeSellability } from "@commerce/pricin
 import {
   buildDomesticSourceEligibility,
   isDomesticMarketEligibleSource,
-  isLinkSourceDomesticMarketEligible,
-  isTransientDomainDomesticMarketEligible,
+  judgeDomesticMarketEligibility,
+  judgeLinkSourceDomesticMarketEligibility,
+  judgeTransientDomainDomesticMarketEligibility,
 } from "../../../domestic-price-sources/_lib/domestic-price-source";
 
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/^\s*\/\/.*$/gm, " ");
@@ -41,28 +42,38 @@ describe("TRUST-01D A — 판매처 자격 술어(운영 함수)", () => {
   it("⑤ GLOBAL·비활성이 겹쳐도 판매처 하나는 한 번만 제외된다(행 하나 · 자격 하나)", () => {
     const e = buildDomesticSourceEligibility([{ id: "bobo", domain: "bobochoses.com", seller_type: "GLOBAL", source_type: "GLOBAL", enabled: false }]);
     expect(e.byId.size).toBe(1);
-    expect(e.byId.get("bobo")).toBe(false);
+    expect(judgeLinkSourceDomesticMarketEligibility(e, "bobo")).toBe("GLOBAL");
   });
   it("⑥ DOMESTIC + RETAILER + enabled 는 유지 · source_type null 도 유지(donokids 실측)", () => {
     expect(isDomesticMarketEligibleSource(DOMESTIC)).toBe(true);
     expect(isDomesticMarketEligibleSource({ seller_type: "DOMESTIC", source_type: null, enabled: true })).toBe(true);
     expect(isDomesticMarketEligibleSource({ seller_type: "DOMESTIC", source_type: "MARKETPLACE", enabled: true })).toBe(true);
   });
-  it("⑪ 등록부 연결 누락·조회 실패면 국내 판매처로 승격하지 않는다", () => {
+  it("⑪ 등록부 연결 누락·조회 실패면 국내 판매처로 승격하지 않는다 — 두 상태는 구분된다", () => {
     expect(isDomesticMarketEligibleSource(null)).toBe(false);
     const empty = buildDomesticSourceEligibility([]);
-    expect(isLinkSourceDomesticMarketEligible(empty, "any-source-id")).toBe(false);
-    expect(isLinkSourceDomesticMarketEligible(empty, null)).toBe(false);
+    expect(judgeLinkSourceDomesticMarketEligibility(empty, "any-source-id")).toBe("NOT_REGISTERED");
+    expect(judgeLinkSourceDomesticMarketEligibility(empty, null)).toBe("NOT_REGISTERED");
+    const failed = buildDomesticSourceEligibility([{ id: "ff", domain: "foretforet.com", ...DOMESTIC }], false);
+    expect(judgeLinkSourceDomesticMarketEligibility(failed, "ff")).toBe("REGISTRY_UNAVAILABLE");
+    expect(judgeTransientDomainDomesticMarketEligibility(failed, "foretforet.com")).toBe("REGISTRY_UNAVAILABLE");
   });
-  it("일시 후보 — 등록부에 자격 없는 행으로 있는 도메인만 막고, 등록부 밖 도메인은 기존 규칙에 맡긴다", () => {
+  it("일시 후보 — R1: 영속 링크와 같은 판정 · 🔴 등록부 밖 도메인도 제외한다(fail-closed)", () => {
     const e = buildDomesticSourceEligibility([
       { id: "bobo", domain: "bobochoses.com", seller_type: "GLOBAL", source_type: "GLOBAL", enabled: false },
       { id: "ff", domain: "foretforet.com", ...DOMESTIC },
     ]);
-    expect(isTransientDomainDomesticMarketEligible(e, "bobochoses.com")).toBe(false);
-    expect(isTransientDomainDomesticMarketEligible(e, "www.BoboChoses.com ")).toBe(false);
-    expect(isTransientDomainDomesticMarketEligible(e, "foretforet.com")).toBe(true);
-    expect(isTransientDomainDomesticMarketEligible(e, "vividvia.com")).toBe(true);
+    expect(judgeTransientDomainDomesticMarketEligibility(e, "bobochoses.com")).toBe("GLOBAL");
+    expect(judgeTransientDomainDomesticMarketEligibility(e, "www.BoboChoses.com ")).toBe("GLOBAL");
+    expect(judgeTransientDomainDomesticMarketEligibility(e, "foretforet.com")).toBe("ELIGIBLE");
+    expect(judgeTransientDomainDomesticMarketEligibility(e, "vividvia.com")).toBe("NOT_REGISTERED");
+    expect(judgeTransientDomainDomesticMarketEligibility(e, "")).toBe("NOT_REGISTERED");
+    /** 두 경로가 같은 행에 같은 답을 낸다. */
+    for (const id of ["bobo", "ff"]) {
+      const row = e.byId.get(id)!;
+      expect(judgeLinkSourceDomesticMarketEligibility(e, id)).toBe(judgeTransientDomainDomesticMarketEligibility(e, row.domain));
+      expect(judgeLinkSourceDomesticMarketEligibility(e, id)).toBe(judgeDomesticMarketEligibility(e, [row]));
+    }
   });
 });
 
@@ -72,26 +83,32 @@ describe("TRUST-01D B — 운영 집계 배선(주석 제거 소스)", () => {
   });
   it("영속 링크 — 자격 검사가 식별 근거(D1) 검사보다 «앞» 에서 끊는다", () => {
     const loop = INTEL.slice(INTEL.indexOf("for (const record of domesticShopHistory)"));
-    const elig = loop.indexOf("isLinkSourceDomesticMarketEligible(domesticSourceEligibility, record.sourceRefId)");
+    const elig = loop.indexOf("judgeLinkSourceDomesticMarketEligibility(domesticSourceEligibility, record.sourceRefId)");
     const d1 = loop.indexOf("qualifiesForDomesticPriceAggregation(linkBasis)");
     expect(elig).toBeGreaterThan(0);
     expect(d1).toBeGreaterThan(elig);
-    expect(loop.slice(elig, d1)).toMatch(/excludedBySourceEligibility \+= 1;\s*continue;/);
+    expect(loop.slice(elig, d1)).toContain('if (linkEligibility !== "ELIGIBLE")');
+    expect(loop.slice(elig, d1)).toMatch(/\+ 1;\s*continue;/);
   });
   it("일시 후보 — 국내 축(market=KR) 적재 직전에만 검사한다", () => {
     const krGate = INTEL.indexOf('if (e.market !== "KR")');
-    const elig = INTEL.indexOf("isTransientDomainDomesticMarketEligible(domesticSourceEligibility, e.domain)");
+    const elig = INTEL.indexOf("judgeTransientDomainDomesticMarketEligibility(domesticSourceEligibility, e.domain)");
     const d1 = INTEL.indexOf("qualifiesForDomesticPriceAggregation(e.domesticAggregationBasis)");
     expect(krGate).toBeGreaterThan(0);
     expect(elig).toBeGreaterThan(krGate);
     expect(d1).toBeGreaterThan(elig);
   });
   it("⑦ 해외·원가 경로는 자격 필터를 쓰지 않는다 — 술어 등장은 국내 두 자리뿐", () => {
-    expect(INTEL.split("isLinkSourceDomesticMarketEligible(").length - 1).toBe(1);
-    expect(INTEL.split("isTransientDomainDomesticMarketEligible(").length - 1).toBe(1);
+    expect(INTEL.split("judgeLinkSourceDomesticMarketEligibility(").length - 1).toBe(1);
+    expect(INTEL.split("judgeTransientDomainDomesticMarketEligibility(").length - 1).toBe(1);
+    /** 🔴 R1 — 두 경로 모두 «ELIGIBLE 만 통과» 다(한쪽만 fail-open 이면 FAIL). */
+    expect(INTEL).toContain('if (linkEligibility !== "ELIGIBLE")');
+    expect(INTEL).toContain('if (transientEligibility !== "ELIGIBLE")');
+    /** 🔴 R1 — 두 경로의 판정 함수가 «같은» 하나를 부른다. */
+    expect(SOURCE.split("judgeDomesticMarketEligibility(eligibility,").length - 1).toBe(2);
     const origin = INTEL.slice(INTEL.indexOf("const originCostUnverified"), INTEL.indexOf("const domesticLinks = await"));
     expect(origin).not.toMatch(/Eligib/);
-    const overseasBranch = INTEL.slice(INTEL.indexOf('if (e.market !== "KR")'), INTEL.indexOf("isTransientDomainDomesticMarketEligible("));
+    const overseasBranch = INTEL.slice(INTEL.indexOf('if (e.market !== "KR")'), INTEL.indexOf("judgeTransientDomainDomesticMarketEligibility("));
     expect(overseasBranch).toContain("continue;");
   });
   it("⑫ 자격 로더는 읽기만 한다(관측·링크·등록부 쓰기 0)", () => {
