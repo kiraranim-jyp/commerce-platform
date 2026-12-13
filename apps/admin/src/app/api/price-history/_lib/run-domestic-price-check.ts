@@ -1,3 +1,4 @@
+import type { CandidateIdentifierEvidence } from "@commerce/crawler";
 import {
   canonicalizeProductUrl,
   compareModelCode,
@@ -320,6 +321,8 @@ export const MAX_SUPPLIED_CANDIDATE_URLS = 20;
  *    (`judgeDomesticCandidate` → `priceTierFromLink`). 🔴 Gemini 전용 규칙 0.
  */
 export interface GeminiTransientEvidence {
+  /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 판정이 고른 후보의 식별자 원문(출처별). 🔴 판정·가격·집계 입력 아님 · 없으면 null. */
+  identifierEvidence?: CandidateIdentifierEvidence[] | null;
   /**
    * 🔴 출처를 잃지 않는다 — 기존 국내 후보와 섞여도 구분 가능해야 한다(§7).
    *
@@ -2511,6 +2514,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       const bestCeoConfirmedDifferent = ceoConfirmedDifferentForShop;
       transientEvidenceSink.push({
         source: evidenceSource,
+        identifierEvidence: best.identifierEvidence ?? null,
         domain: result.domain,
         /**
          * 🔴🔴 WU-028 — **상품명을 같이 들고 나온다.** 화면이 판매처(domain)만 보여

@@ -30,6 +30,7 @@ import type {
 } from "./types";
 
 export * from "./types";
+export * from "./candidate-identifier-evidence";
 /**
  * 🔵🔵 **SPRINT 2 — 단계별 실행 기록 + 1차 식별 신호**(CPO 확정 2026-11-16).
  * 🔴 `hasPrimaryIdentitySignal` 은 **관측 전용** 이다 — 「SAME」이 아니고,

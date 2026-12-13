@@ -3,6 +3,7 @@ import { fetchWithDomainRateLimit } from "../rate-limit/domain-rate-limiter";
 import { decodeHtmlEntities } from "./html-entities";
 import { productFactsFromListing } from "./seller-facts";
 import type { ComparisonCandidate } from "./types";
+import { extractPageIdentifierEvidence, titleCodeEvidence, type CandidateIdentifierEvidence } from "./candidate-identifier-evidence";
 
 const FETCH_TIMEOUT_MS = 10000;
 const CHROME_UA =
@@ -62,6 +63,8 @@ export interface ForetforetProductPrice {
    * 목적이다). 위 ForetforetShippingPolicy 유니온이 그 모순을 만들 수 없게 한다.
    */
   shippingCostAmount?: number | null;
+  /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 같은 상세 응답에서 읽은 페이지 식별자(추가 요청 0). */
+  identifierEvidence?: CandidateIdentifierEvidence[];
 }
 
 /** N-4.18-Q3 PART S(대표님 지시, 2026-08-26) — domestic_product_links로 이미 연결된
@@ -277,6 +280,7 @@ export async function fetchForetforetProductPrice(url: string): Promise<Foretfor
   // DOMESTIC-SHIPPING-03 — soldOut과 같은 자리에서 같은 원칙으로 읽는다: 가격을
   // 못 찾아도(아래 else 분기) 배송비 정책을 확인한 사실은 그대로 남긴다.
   const shipping = extractForetforetShippingPolicy(html);
+  const identifierEvidence = extractPageIdentifierEvidence(html, url, new Date().toISOString());
   return amount
     ? {
         price: { amount, currency: "KRW" },
@@ -285,6 +289,7 @@ export async function fetchForetforetProductPrice(url: string): Promise<Foretfor
         shippingPolicyStatus: shipping.status,
         shippingPolicyNote: shipping.note,
         shippingCostAmount: shipping.amountKrw,
+        identifierEvidence,
       }
     : {
         price: null,
@@ -293,6 +298,7 @@ export async function fetchForetforetProductPrice(url: string): Promise<Foretfor
         shippingPolicyStatus: shipping.status,
         shippingPolicyNote: shipping.note,
         shippingCostAmount: shipping.amountKrw,
+        identifierEvidence,
       };
 }
 
@@ -363,6 +369,11 @@ export async function searchForetforet(query: string): Promise<ComparisonCandida
       confidence: 0,
       brand,
       sku,
+      /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 위 `sku` 는 «제목 끝 코드» 라 그 출처로만 기록한다. */
+      identifierEvidence: (() => {
+        const e = titleCodeEvidence(title, url, new Date().toISOString());
+        return e ? [e] : undefined;
+      })(),
       // MI-MATCHING-3.0 — 위에서 이미 읽은 값을 판정기가 보는 칸에도 담는다.
       // sku(BB26KSSSTC045041)는 국내 유통사 코드라 brandModelCode가 아니라
       // sellerSku 칸으로만 들어간다(productFactsFromListing 주석 참고).

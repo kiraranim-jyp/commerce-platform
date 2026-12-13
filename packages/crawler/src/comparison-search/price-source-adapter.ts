@@ -1,3 +1,4 @@
+import { mergeIdentifierEvidence, type CandidateIdentifierEvidence } from "./candidate-identifier-evidence";
 import { extractShopifyHandle, fetchShopifyProductJson } from "../shopify-product-json";
 import { searchBoboChosesKorea } from "./bobochoses-kr";
 import { searchChildrensalon } from "./childrensalon";
@@ -318,7 +319,7 @@ export async function enrichCandidatePrices(
  * 🔴 index.ts 에서 그대로 옮겨 왔다(enrichCandidatePrices 와 같은 이유·같은 방식). */
 async function enrichSoldOutViaDetail(
   candidates: ComparisonCandidate[],
-  fetchDetail: (url: string) => Promise<{ soldOut: boolean | null }>,
+  fetchDetail: (url: string) => Promise<{ soldOut: boolean | null; identifierEvidence?: CandidateIdentifierEvidence[] }>,
 ): Promise<ComparisonCandidate[]> {
   const eligible = selectCandidatesForDetailConfirmation(candidates);
   if (eligible.length === 0) return candidates;
@@ -327,7 +328,12 @@ async function enrichSoldOutViaDetail(
     eligible.map(async (i) => {
       try {
         const detail = await fetchDetail(candidates[i].url);
-        result[i] = { ...candidates[i], soldOut: detail.soldOut };
+        result[i] = {
+          ...candidates[i],
+          soldOut: detail.soldOut,
+          /** 🔵 MI-CANDIDATE-IDENTIFIER-EVIDENCE — 같은 상세 응답의 페이지 식별자를 출처별로 덧붙인다(판정 입력 아님). */
+          identifierEvidence: mergeIdentifierEvidence(candidates[i].identifierEvidence, detail.identifierEvidence),
+        };
       } catch {
         // soldOut 미채움 유지 — 검색 매칭 결과 자체는 그대로 둔다
       }
