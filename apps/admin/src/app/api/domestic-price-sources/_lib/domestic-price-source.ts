@@ -412,3 +412,82 @@ export async function recordDomesticSourceCheckAttempt(
   const { error } = await supabase.from("domestic_price_sources").update(patch).eq("id", sourceId);
   if (error) console.warn("[domestic-price-source] 확인 시각 갱신 실패:", error.message);
 }
+
+/**
+ * 🔵🔵 TRUST-01D — **국내 시장가 집계에 들어갈 수 있는 판매처인가**(CPO 결정 A·B · 2026-12-13).
+ *
+ * 🔴 국내 시장가 = **국내 판매처의 실제 판매가격** 이다. 다음 중 하나라도 참이면 그 판매처의
+ *    가격은 국내 시장가 후보가 될 수 없다(OR):
+ *      ⒜ `seller_type = GLOBAL`  ⒝ `source_type = GLOBAL`  ⒞ 등록부 `enabled = false`
+ *    ⒜⒝ 를 둘 다 본다 — 지금 데이터에선 두 칸이 같이 움직이지만 등록부는 바뀔 수 있다.
+ * 🔴 이것은 **집계 자격** 이지 상품 상태가 아니다. 비활성 판매처 ≠ 상품 삭제·품절.
+ *    가격 관측·원가·해외 공식몰 가격·Identity·aggregation_basis 는 **읽지도 고치지도 않는다**.
+ * 🔴 등록부에서 행을 찾지 못하면(연결 누락) 국내 판매처로 **승격하지 않는다**(false).
+ */
+export function isDomesticMarketEligibleSource(
+  row: { seller_type?: string | null; source_type?: string | null; enabled?: boolean | null } | null | undefined,
+): boolean {
+  if (!row) return false;
+  if (row.seller_type === "GLOBAL" || row.source_type === "GLOBAL") return false;
+  if (row.enabled === false) return false;
+  return true;
+}
+
+export interface DomesticSourceEligibility {
+  /** 등록부 id → 국내 시장가 자격. 영속 링크(`source_id`)가 이 키로 찾는다. */
+  byId: Map<string, boolean>;
+  /** 정규화 도메인 → 그 도메인에 «자격 없는» 등록부 행이 하나라도 있으면 false. */
+  byDomain: Map<string, boolean>;
+}
+
+/** 도메인 비교용 — 소문자 · 앞뒤 공백 · 선행 `www.` 만 뗀다(그 외 변형 0). */
+export function normalizeSourceDomain(domain: string | null | undefined): string {
+  return (domain ?? "").trim().toLowerCase().replace(/^www\./, "");
+}
+
+export function buildDomesticSourceEligibility(
+  rows: Array<{ id: string; domain: string | null; seller_type?: string | null; source_type?: string | null; enabled?: boolean | null }>,
+): DomesticSourceEligibility {
+  const byId = new Map<string, boolean>();
+  const byDomain = new Map<string, boolean>();
+  for (const row of rows) {
+    const ok = isDomesticMarketEligibleSource(row);
+    byId.set(row.id, ok);
+    const d = normalizeSourceDomain(row.domain);
+    if (d) byDomain.set(d, (byDomain.get(d) ?? true) && ok);
+  }
+  return { byId, byDomain };
+}
+
+/** 영속 링크 — 등록부 행이 없거나(연결 누락·조회 실패) 자격이 없으면 false. */
+export function isLinkSourceDomesticMarketEligible(
+  eligibility: DomesticSourceEligibility,
+  sourceId: string | null | undefined,
+): boolean {
+  return sourceId != null && eligibility.byId.get(sourceId) === true;
+}
+
+/**
+ * 일시 후보 — 등록부에 «자격 없는» 행으로 있는 도메인만 막는다.
+ * 🔴 등록부 밖 도메인은 이 함수가 판정하지 않는다(기존 시장 분류 규칙 그대로).
+ */
+export function isTransientDomainDomesticMarketEligible(
+  eligibility: DomesticSourceEligibility,
+  domain: string | null | undefined,
+): boolean {
+  return eligibility.byDomain.get(normalizeSourceDomain(domain)) !== false;
+}
+
+/** 등록부 전 행의 자격을 한 번 읽는다(읽기 전용). 실패하면 빈 표 — 링크는 집계되지 않는다. */
+export async function loadDomesticSourceEligibility(): Promise<DomesticSourceEligibility> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return buildDomesticSourceEligibility([]);
+  const { data, error } = await supabase
+    .from("domestic_price_sources")
+    .select("id, domain, seller_type, source_type, enabled");
+  if (error) {
+    console.warn("[domestic-price-source] 국내 시장가 자격 조회 실패:", error.message);
+    return buildDomesticSourceEligibility([]);
+  }
+  return buildDomesticSourceEligibility(data ?? []);
+}

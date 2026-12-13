@@ -81,7 +81,12 @@ import {
 } from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
-import { listDomesticPriceSources } from "../../domestic-price-sources/_lib/domestic-price-source";
+import {
+  isLinkSourceDomesticMarketEligible,
+  isTransientDomainDomesticMarketEligible,
+  listDomesticPriceSources,
+  loadDomesticSourceEligibility,
+} from "../../domestic-price-sources/_lib/domestic-price-source";
 /**
  * 🔵 CANDIDATE-UX-REFINE-04 B-3 — **재진입 복원.** 🔴 리더는 `snapshot_id` 범위만
  *    보는 전용 함수이고(`listCandidateReviews` 아니다 · 그 이유는 그 파일에 있다),
@@ -368,6 +373,8 @@ export async function computeMarketIntelligence(
   // 재사용하는 분류다. NAVER_SHOPPING(동일상품 검증 없는 검색 후보)은 기존과
   // 동일하게 비교상품 버킷에 포함한다(과거 tier="SECONDARY"와 같은 신뢰도 취급).
   const domesticLinks = await listDomesticProductLinks(snapshotId);
+  /** 🔵 TRUST-01D — 판매처 자격(GLOBAL · 비활성)은 등록부 한 곳에서 읽는다. 관측·링크는 안 고친다. */
+  const domesticSourceEligibility = await loadDomesticSourceEligibility();
   const tierBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, priceTierFromLink(l)]));
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -415,11 +422,19 @@ export async function computeMarketIntelligence(
     eligible: 0,
     excluded: 0,
     excludedByBasis: {} as Record<DomesticAggregationBasis, number>,
+    /** 🔵 TRUST-01D — GLOBAL·비활성 판매처라서 빠진 관측 수(식별 근거 사유와 따로 센다). */
+    excludedBySourceEligibility: 0,
   };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
     const linkBasis = record.sourceRefId ? linkBasisBySourceId.get(record.sourceRefId) : undefined;
     if (tier === "EXACT" || tier === "COMPARISON") {
+      /** 🔴 TRUST-01D — 국내 판매처가 아니면(GLOBAL·비활성·연결 누락) 국내 시장가 후보가 아니다. */
+      if (!isLinkSourceDomesticMarketEligible(domesticSourceEligibility, record.sourceRefId)) {
+        domesticLinkAggregation.excluded += 1;
+        domesticLinkAggregation.excludedBySourceEligibility += 1;
+        continue;
+      }
       if (linkBasis == null || !qualifiesForDomesticPriceAggregation(linkBasis)) {
         domesticLinkAggregation.excluded += 1;
         if (linkBasis != null) {
@@ -505,6 +520,8 @@ export async function computeMarketIntelligence(
     domesticAggregationEligible: 0,
     domesticAggregationExcluded: 0,
     domesticAggregationExcludedByBasis: {} as Record<DomesticAggregationBasis, number>,
+    /** 🔵 TRUST-01D — 등록부의 GLOBAL·비활성 판매처 도메인이라 국내 축에서 빠진 일시 후보 수. */
+    domesticAggregationExcludedBySourceEligibility: 0,
   };
   const overseasEvidence: {
     domain: string;
@@ -784,6 +801,11 @@ export async function computeMarketIntelligence(
       shippingPolicyNote: null,
       checkedAt: new Date().toISOString(),
     };
+    /** 🔴 TRUST-01D — 등록부가 GLOBAL·비활성이라 적은 판매처는 국내 시장가 후보가 아니다. */
+    if (!isTransientDomainDomesticMarketEligible(domesticSourceEligibility, e.domain)) {
+      geminiPricedCount.domesticAggregationExcludedBySourceEligibility += 1;
+      continue;
+    }
     /**
      * ════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 S2-1 — **국내 금액 집계의 식별 근거 게이트**(CPO v5 PART 3 ②)
