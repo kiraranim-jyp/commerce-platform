@@ -3876,6 +3876,7 @@ export function CommerceWorkspace({
              */
             costPriceKrw={marketComparison?.costPriceKrw ?? null}
             costUnresolvedReason={marketComparison?.costUnresolvedReason ?? null}
+            originGateNotice={marketComparison?.originGateNotice ?? null}
             /**
              * ══════════════════════════════════════════════════════════════
              * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 는 여기서 «이미» 만들어져 있다**

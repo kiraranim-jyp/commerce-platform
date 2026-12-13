@@ -182,6 +182,8 @@ export const MASTER_FIELD_GROUP = {
       아니라 값의 «포장» 이라 이 지도에 줄이 없다 — interpretField() 참고.) */
   manufacturerOrigin: "SOURCE",
   brandResolution: "SOURCE",
+  /** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 원본 사이트 태그에서 읽은 상품 단위 코드(출처 기록). */
+  productLevelCode: "SOURCE",
   priceRawText: "SOURCE",
   breadcrumbPath: "SOURCE",
   jsonLdCategory: "SOURCE",

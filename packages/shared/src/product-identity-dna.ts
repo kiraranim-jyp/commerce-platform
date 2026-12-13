@@ -8,7 +8,7 @@ import {
   parseMaterialComposition,
   type ProductFacts,
 } from "./product-facts";
-import type { CanonicalProduct } from "./product-types";
+import type { CanonicalProduct, ProductLevelCode } from "./product-types";
 import { getSelectedImageUrl } from "./product-types";
 
 /**
@@ -89,6 +89,9 @@ export interface ProductIdentityDna {
    * 나눠 담는 칸이 없어서, sku가 브랜드 품번 모양일 때만(영문+숫자 혼합) 여기
    * 채운다 — 확신이 없으면 null이다. */
   brandModelCode: string | null;
+  /** 🔵 MI-ORIGIN-PRODUCT-LEVEL-CODE — 브랜드별 규칙의 상품 단위 코드(규칙 없는 브랜드는 null).
+   *  🔴 판정(brandModelCode·identifier)에 넣지 않는다 — 원본 필수정보 게이트와 상세 수집 순서에만 쓴다. */
+  productLevelCode?: ProductLevelCode | null;
   /** material.value 그대로. 비어 있으면 null. */
   material: string | null;
   /** 설명문에서 실제로 관측된 핏 표현만(없으면 null). */
@@ -231,6 +234,7 @@ export function buildProductIdentityDna(product: CanonicalProduct): ProductIdent
     category: resolveCategory(product),
     representativeImageUrl: representative ? getSelectedImageUrl(representative) : null,
     brandModelCode: resolveBrandModelCode(product),
+    productLevelCode: product.productLevelCode ?? null,
     // 소재는 전용 필드가 비어 있으면 설명문을 그대로 넘긴다 — 성분 목록을
     // 읽어내는 일(parseMaterialComposition)은 비교 시점에 하므로, 여기서는
     // "원문에 뭐가 있었는지"만 옮긴다(이 구조체의 기존 원칙 그대로).

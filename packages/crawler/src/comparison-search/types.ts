@@ -23,6 +23,8 @@ export interface ComparisonCandidate {
    *  원문·URL·시점·추출방법과 함께 보존한다. 🔴 판정·가격·집계 입력이 아니다(증거 기록 전용).
    *  🔴 위 `sku` 와 섞지 않는다 — 포레포레의 `sku` 는 «제목 끝 코드» 다(기존 동작 그대로 둔다). */
   identifierEvidence?: CandidateIdentifierEvidence[];
+  /** 🔵 MI-CANDIDATE-FIRST-PASS — 상세 페이지 요청 결과. 없으면 요청하지 않았다 · FAILED 는 «원천 부재» 와 다르다. */
+  detailFetchStatus?: "FETCHED" | "FAILED";
   /** GOLF-01.5 축 C(CEO 지시, 2026-09-16) — **마켓플레이스 안의 실제 판매 점포**.
    * CEO 가 MI 가 받아야 한다고 말한 7칸 중 «판매처»는 지금까지 판매처=사이트
    * 하나였다(ComparisonSearchResult.shopName). 마켓플레이스는 그 안에 판매자가
@@ -214,6 +216,10 @@ export interface ComparisonQuery {
   sourceUrl?: string;
   /** 원본 상품에서 확인된 SKU/article code(있으면). */
   sku?: string;
+  /** 🔵 MI-CANDIDATE-FIRST-PASS — 브랜드별 규칙의 원본 «상품 단위 코드»(있을 때만). 있으면 상세 수집 대상을 1차 비교로 고른다. 🔴 판정 입력 아님. */
+  originProductLevelCode?: string;
+  /** 🔵 MI-CANDIDATE-FIRST-PASS — 그 코드가 가리키는 라인(브랜드 규칙이 알 때만). 후보 제목이 라인을 «명시» 할 때만 비교한다. */
+  originProductLine?: "KID" | "BABY";
   /** P-11 STEP 4(대표님/CPO 지시, 2026-08-30) — product-identity.ts가 sku가 비어있을
    * 때 "Article code: XXX" 텍스트를 직접 뽑아내는 폴백 소스로 쓴다(STEP 1 실측:
    * product.sku.value가 비어있어도 설명문에는 Article code가 그대로 있는 경우가
