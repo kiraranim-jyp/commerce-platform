@@ -136,9 +136,12 @@ describe("P2-2: 권장 판매가격과 최종 판매가격은 다른 층위로 �
   });
 
   it("추천은 여전히 자동으로 최종 판매가격이 되지 않는다", () => {
-    // 실제 등록가(priceOverrideKrw)를 바꾸는 통로는 둘뿐이다:
+    // 실제 등록가(priceOverrideKrw)를 바꾸는 통로는 «두 종류» 뿐이다:
     // 최종 판매가격 입력칸의 커밋과 [최종 판매가격에 적용] 버튼.
-    expect(editor.match(/onUpdateSalePriceKrw\(/g) ?? []).toHaveLength(2);
+    // TRUST-01E — 원가 검증 전 분기에도 «입력칸 커밋» 이 하나 더 있다(셀러가 직접 정하는 값).
+    //   🔴 적용 버튼(= 권장가를 최종가로 쓰는 통로)은 여전히 «하나» 다 — 그 분기에는 없다.
+    expect(editor.match(/onUpdateSalePriceKrw\(/g) ?? []).toHaveLength(3);
+    expect(editor.match(/onClick=\{\(\) => onUpdateSalePriceKrw\(recommendedPriceKrw\)\}/g) ?? []).toHaveLength(1);
     expect(editor).toContain("최종 판매가격에 적용");
     // 권장가가 바뀔 때 최종가를 따라 쓰는 effect가 없다(자동 적용 금지).
     expect(editor).not.toContain("useEffect(() => {\n    onUpdateSalePriceKrw");

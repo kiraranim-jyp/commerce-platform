@@ -6,6 +6,7 @@ import { formatKrw } from "@commerce/pricing";
 import { EditableText } from "./EditableField";
 import { PRICE_SECTION_TITLE } from "./price-hierarchy";
 import { ValueBadge } from "@/components/ui/ValueBadge";
+import { RECOMMENDED_PRICE_WITHHELD_COPY, type RecommendedPriceGate } from "./price-axis-status";
 
 /**
  * MI/PRICE-1(CEO 지시, 2026-09-12) — 이 카드는 **확정만 한다**.
@@ -57,6 +58,7 @@ import { ValueBadge } from "@/components/ui/ValueBadge";
 export function PriceEditor({
   product,
   recommendedPriceKrw,
+  recommendedPriceGate = "SHOW",
   onUpdateSalePriceKrw,
   onOpenPriceCalculation,
   priceCalculationDetail,
@@ -68,6 +70,12 @@ export function PriceEditor({
    * 것 자체가 없다.
    */
   recommendedPriceKrw: number | null;
+  /**
+   * TRUST-01E — 권장가 표시 게이트(fail-closed). SHOW 가 아니면 권장가·적용 버튼을 그리지 않고,
+   * 셀러가 직접 정하는 최종 판매가격 입력칸만 남긴다(빈칸을 0 이나 A 로 채우지 않는다).
+   * 안 넘기면 "SHOW" — 기존 호출부 동작 그대로.
+   */
+  recommendedPriceGate?: RecommendedPriceGate;
   onUpdateSalePriceKrw: (amountKrw: number) => void;
   /** MI ③ 💰 수익성의 [ⓘ 가격 계산 기준]을 펼치고 그 자리로 데려간다.
    * 여기서 계산하지도, 조회하지도 않는다 — 화면 이동 하나뿐이다. */
@@ -116,6 +124,39 @@ export function PriceEditor({
       : `저장된 최종 판매가격이 ${formatKrw(Math.abs(finalMinusRecommendedKrw))} ${
           finalMinusRecommendedKrw > 0 ? "높습니다" : "낮습니다"
         }.`;
+
+  /**
+   * TRUST-01E — 원본 가격은 VALID 인데 원가 검증이 끝나지 않았다. 「원본 가격을 확인할 수 없다」
+   * 분기로 보내면 사실과 다르고 셀러 입력칸까지 사라진다 ⟹ 별도 분기로 둔다.
+   */
+  if (recommendedPriceGate !== "SHOW" && product.priceValidity === "VALID") {
+    const override = product.priceOverrideKrw?.value ?? null;
+    return (
+      <section data-testid="price-editor-recommendation-withheld" className="rounded-lg border border-border px-4 py-3 text-sm">
+        <p data-testid="price-editor-withheld-note" data-gate={recommendedPriceGate} className="text-xs text-text-secondary">
+          {RECOMMENDED_PRICE_WITHHELD_COPY[recommendedPriceGate]}
+        </p>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <span className="flex items-center gap-1.5 text-sm font-medium text-text-primary">
+            최종 판매가격
+            {product.priceOverrideKrw && <ValueBadge kind="userConfirmed" />}
+          </span>
+          <div className="flex items-center gap-2">
+            <span className="text-text-secondary">₩</span>
+            <EditableText
+              value={override != null ? String(override) : ""}
+              onCommit={(v) => {
+                if (v.trim() === "") return;
+                const n = Number(v);
+                if (Number.isFinite(n) && n > 0) onUpdateSalePriceKrw(n);
+              }}
+              className="w-32 rounded border border-border px-2 py-1 text-base font-semibold focus:border-primary focus:outline-none"
+            />
+          </div>
+        </div>
+      </section>
+    );
+  }
 
   if (priceUnresolved) {
     return (

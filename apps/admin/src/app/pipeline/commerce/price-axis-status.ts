@@ -21,6 +21,8 @@
  * - 이 파일은 금액을 문구에 넣지 않는다(숫자 0). 금액의 owner 는 기존 가격 블록이다.
  */
 
+import { COST_SOURCE_UNVERIFIED_NOTE } from "./mi-same-candidates";
+
 export type CostAxisStatus = "CONFIRMED" | "SOURCE_PRICE_NOT_VERIFIED" | "UNCONFIRMED";
 
 export type DomesticMarketAxisStatus =
@@ -164,3 +166,57 @@ export function recommendedPriceNoteKind(axes: PriceAxisStatus): "cost" | "marke
       return "both";
   }
 }
+
+/* ── 권장 판매가격(A) 표시 게이트 — fail-closed ───────────────────────────────── */
+
+/**
+ * TRUST-01E 추가(CPO 2026-12-14) — A 는 등록 어댑터의 기본 판매가와 같은 값이다.
+ * 원가 검증이 «명시적으로» 끝난 상품에서만 화면에 A 를 보여준다.
+ *
+ * 긍정 증거 = 이 상품(snapshotId 일치)의 MI 응답이
+ *   - `currentPrice.costUnresolvedReason === null` (undefined = 구버전 응답 → 증거 아님)
+ *   - `cost != null` (MI 가 원가 계산을 실제로 허용했다 — canComputeCost)
+ * 둘 다일 때뿐이다. 로딩·오류·응답 없음·다른 상품의 응답은 전부 «보이지 않음» 이다.
+ */
+export interface CostVerification {
+  snapshotId: string | null;
+  verified: boolean;
+  reason: "SOURCE_PRICE_NOT_VERIFIED" | "COST_UNRESOLVED" | null;
+}
+
+export function deriveCostVerification(
+  data:
+    | {
+        snapshotId?: string | null;
+        currentPrice?: { costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null } | null;
+        cost?: unknown;
+      }
+    | null
+    | undefined,
+): CostVerification | null {
+  if (!data) return null;
+  const snapshotId = typeof data.snapshotId === "string" && data.snapshotId ? data.snapshotId : null;
+  const reason = data.currentPrice?.costUnresolvedReason;
+  if (reason === "SOURCE_PRICE_NOT_VERIFIED") return { snapshotId, verified: false, reason };
+  const verified = snapshotId != null && reason === null && data.cost != null;
+  return { snapshotId, verified, reason: verified ? null : "COST_UNRESOLVED" };
+}
+
+export type RecommendedPriceGate = "SHOW" | "PENDING" | "SOURCE_PRICE_NOT_VERIFIED" | "COST_UNRESOLVED";
+
+export function recommendedPriceGate(
+  v: CostVerification | null | undefined,
+  currentSnapshotId: string | null | undefined,
+): RecommendedPriceGate {
+  if (!v || !currentSnapshotId || v.snapshotId !== currentSnapshotId) return "PENDING";
+  if (v.verified) return "SHOW";
+  return v.reason === "SOURCE_PRICE_NOT_VERIFIED" ? "SOURCE_PRICE_NOT_VERIFIED" : "COST_UNRESOLVED";
+}
+
+/** A 를 숨긴 자리(판매가격 편집기)에 쓰는 문장. 금액·숫자 0. */
+export const RECOMMENDED_PRICE_WITHHELD_COPY: Record<Exclude<RecommendedPriceGate, "SHOW">, string> = {
+  PENDING: "원가 확인이 끝나지 않아 권장 판매가격을 표시하지 않습니다.",
+  /** 승인된 기존 문장 — owner(mi-same-candidates)의 상수를 그대로 쓴다(사본 0). */
+  SOURCE_PRICE_NOT_VERIFIED: COST_SOURCE_UNVERIFIED_NOTE,
+  COST_UNRESOLVED: "소싱 원가가 확정되지 않아 권장 판매가격을 표시하지 않습니다.",
+};

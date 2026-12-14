@@ -160,7 +160,12 @@ import type { ProfitabilityNumbers } from "./profitability";
 import type { MarketSignal as WorkflowMarketSignal } from "./workflow";
 // UX 2.2 — 이 패널을 어느 무게로 그릴지는 화면이 아니라 단계가 정한다.
 import type { MiPresentation } from "./stage-focus";
-import { derivePriceAxes, type PriceAxisStatus } from "./price-axis-status";
+import {
+  derivePriceAxes,
+  deriveCostVerification,
+  type CostVerification,
+  type PriceAxisStatus,
+} from "./price-axis-status";
 
 interface SampleListing {
   mallName: string | null;
@@ -723,6 +728,8 @@ const BRAND_MARKET_CONFIDENCE_LABEL: Record<"HIGH" | "MEDIUM" | "LOW", string> =
 
 export interface PriceHistoryResponse {
   ok: boolean;
+  /** TRUST-01E — 이 응답이 «어느 상품» 의 것인지(MI 반환 그대로). 구버전엔 없다. */
+  snapshotId?: string;
   product: { title: string; brand: string; sourceUrl: string };
   currentPrice: {
     sellingPriceKrw: number | null;
@@ -2064,6 +2071,8 @@ export interface MarketComparisonInput {
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
   /** TRUST-01E — 해외 원가 · 국내 시장가 · 해외 판매처 가격 · 수익성 판단 가능 여부(고르기만 함). */
   priceAxes?: PriceAxisStatus | null;
+  /** TRUST-01E — 원가 검증의 긍정 증거(상품 id 포함). 응답 전·오류면 null. A 표시 게이트의 입력. */
+  costVerification?: CostVerification | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵 CORE-NEXT STEP 4 ① — **B(시장가격) 두 칸.** 🔴 A 와 합치지 않는다
@@ -2762,6 +2771,8 @@ export function DomesticPriceIntelligencePanel({
             overseasReference: anyEvidence ? overseasReference : (data.candidateOverseasPrice ?? null),
           })
         : null,
+      /** TRUST-01E — A 게이트 입력. 응답 그대로에서 고른다(새 판정 0) · 응답 없으면 null. */
+      costVerification: deriveCostVerification(data ?? null),
       /**
        * 🔵 CORE-NEXT STEP 4 ① — **B 를 그대로 올려보낸다**(가공 0 · 계산 0).
        *    🔴 「A 가 없을 때 B 로 대신 채운다」를 하지 않는다 — 그것이 두 값을
@@ -2878,6 +2889,8 @@ export function DomesticPriceIntelligencePanel({
     data?.domesticLinkAggregation?.excludedBySourceEligibility,
     data?.geminiPricedCount?.domesticAggregationExcludedBySourceEligibility,
     data?.sellerGlobalMarkets,
+    data?.snapshotId,
+    data?.cost,
     data === null,
   ]);
   const onMarketComparisonChangeRef = useRef(onMarketComparisonChange);
