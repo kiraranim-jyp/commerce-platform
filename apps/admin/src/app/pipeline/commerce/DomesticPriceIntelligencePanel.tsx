@@ -160,6 +160,7 @@ import type { ProfitabilityNumbers } from "./profitability";
 import type { MarketSignal as WorkflowMarketSignal } from "./workflow";
 // UX 2.2 — 이 패널을 어느 무게로 그릴지는 화면이 아니라 단계가 정한다.
 import type { MiPresentation } from "./stage-focus";
+import { derivePriceAxes, type PriceAxisStatus } from "./price-axis-status";
 
 interface SampleListing {
   mallName: string | null;
@@ -739,6 +740,12 @@ export interface PriceHistoryResponse {
    * 없을 수 있어 optional로 둔다(화면이 죽지 않게).
    */
   sellerGlobalMarkets?: MarketObservationInput[];
+  /**
+   * TRUST-01E — TRUST-01D 가 국내 시장가에서 제외한 건수. 서버가 이미 내는 칸이다.
+   * 구버전 응답에는 없다(undefined → 0 으로 읽는다).
+   */
+  domesticLinkAggregation?: { excludedBySourceEligibility?: number } | null;
+  geminiPricedCount?: { domesticAggregationExcludedBySourceEligibility?: number } | null;
   domesticCompetition: DomesticCompetition;
   priceHistory: {
     /** N-4.18-J STEP J-6 — "🌎 해외" 블록에 원가 변화(▼/▲%)를 보여주기 위해
@@ -2055,6 +2062,8 @@ export interface MarketComparisonInput {
   costPriceKrw: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  /** TRUST-01E — 해외 원가 · 국내 시장가 · 해외 판매처 가격 · 수익성 판단 가능 여부(고르기만 함). */
+  priceAxes?: PriceAxisStatus | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵 CORE-NEXT STEP 4 ① — **B(시장가격) 두 칸.** 🔴 A 와 합치지 않는다
@@ -2735,6 +2744,25 @@ export function DomesticPriceIntelligencePanel({
       costPriceKrw: data?.currentPrice?.costPriceKrw ?? null,
       costUnresolvedReason: data?.currentPrice?.costUnresolvedReason ?? null,
       /**
+       * TRUST-01E — 세 축 상태. 위에서 쓰는 «그 값» 들만 고른다(새 계산 0).
+       * 참고가격은 바로 위 `domesticReference`/`overseasReference` 와 같은 규칙(anyEvidence)을 쓴다.
+       * 응답이 아직 없으면 null — 화면은 블록을 세우지 않는다.
+       */
+      priceAxes: data
+        ? derivePriceAxes({
+            costPriceKrw: data.currentPrice?.costPriceKrw ?? null,
+            costUnresolvedReason: data.currentPrice?.costUnresolvedReason ?? null,
+            domesticBasis: data.domesticMarketSplit?.basis ?? null,
+            domesticReference: anyEvidence ? domesticReference : (data.candidateDomesticPrice ?? null),
+            referenceMarginAvailable: referenceProfitability?.marginPercent != null,
+            sourceIneligibleExcludedCount:
+              (data.domesticLinkAggregation?.excludedBySourceEligibility ?? 0) +
+              (data.geminiPricedCount?.domesticAggregationExcludedBySourceEligibility ?? 0),
+            sellerGlobalMarkets: data.sellerGlobalMarkets ?? null,
+            overseasReference: anyEvidence ? overseasReference : (data.candidateOverseasPrice ?? null),
+          })
+        : null,
+      /**
        * 🔵 CORE-NEXT STEP 4 ① — **B 를 그대로 올려보낸다**(가공 0 · 계산 0).
        *    🔴 「A 가 없을 때 B 로 대신 채운다」를 하지 않는다 — 그것이 두 값을
        *       합치는 것이고 CPO 가 금지한 승격이다.
@@ -2844,6 +2872,12 @@ export function DomesticPriceIntelligencePanel({
     /* 🔵 S5-WIRE-3 — 🔴 같은 함정(다섯 번 밟았다). deps 에 없으면 영원히 안 선다. */
     data?.sellerAction?.reasons,
     data?.brandMarketProfile,
+    /* TRUST-01E — 세 축 입력. 빠지면 응답이 와도 축이 갱신되지 않는다(같은 함정). */
+    data?.currentPrice?.costUnresolvedReason,
+    data?.domesticMarketSplit?.basis,
+    data?.domesticLinkAggregation?.excludedBySourceEligibility,
+    data?.geminiPricedCount?.domesticAggregationExcludedBySourceEligibility,
+    data?.sellerGlobalMarkets,
     data === null,
   ]);
   const onMarketComparisonChangeRef = useRef(onMarketComparisonChange);

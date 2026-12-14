@@ -290,6 +290,21 @@ import {
   /** 🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **타입만**(계산은 서버 owner 하나). */
   type ReferenceProfitabilityResult,
 } from "@commerce/pricing";
+import {
+  COST_AXIS_COPY,
+  COST_AXIS_LABEL,
+  DOMESTIC_MARKET_AXIS_COPY,
+  DOMESTIC_MARKET_AXIS_LABEL,
+  OVERSEAS_SELLER_AXIS_COPY,
+  OVERSEAS_SELLER_AXIS_LABEL,
+  PRICE_AXES_HEADING,
+  PROFITABILITY_AXIS_COPY,
+  PROFITABILITY_AXIS_LABEL,
+  RECOMMENDED_PRICE_BOTH_UNCONFIRMED_NOTE,
+  RECOMMENDED_PRICE_COST_UNCONFIRMED_NOTE,
+  recommendedPriceNoteKind,
+  type PriceAxisStatus,
+} from "./price-axis-status";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -448,6 +463,11 @@ export interface MarketPriceComparisonProps {
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
   /**
+   * TRUST-01E — 해외 원가 · 국내 시장가 · 해외 판매처 가격 · 수익성 판단 가능 여부.
+   * 없으면(구 호출부·응답 전) 블록을 세우지 않고, 권장가 옆 문장도 기존 조건을 그대로 쓴다.
+   */
+  priceAxes?: PriceAxisStatus | null;
+  /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 권장 판매가격**(CPO 확정 2026-10-26)
    * ══════════════════════════════════════════════════════════════════════════
@@ -570,6 +590,7 @@ export function MarketPriceComparison({
   brandMarketProfile,
   costPriceKrw,
   costUnresolvedReason,
+  priceAxes = null,
   recommendedPriceKrw,
   marketPriceKrw,
   marketPriceMarginPercent,
@@ -809,6 +830,39 @@ export function MarketPriceComparison({
        * 🔴 내부 토큰(tier · blocker · PRESUMED_SAME)을 **새로 노출하지 않는다** — 서버가
        *    이미 셀러 말로 만들어 보낸 문장을 **읽기만** 한다.
        */}
+      {/* TRUST-01E — 가격 근거 세 축 + 수익성 판단 가능 여부. 금액은 쓰지 않는다(상태만). */}
+      {priceAxes ? (
+        <dl data-testid="market-price-axes" aria-label={PRICE_AXES_HEADING} className="mb-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+          {(
+            [
+              ["cost", COST_AXIS_LABEL, priceAxes.cost, COST_AXIS_COPY[priceAxes.cost]],
+              [
+                "domestic",
+                DOMESTIC_MARKET_AXIS_LABEL,
+                priceAxes.domesticMarket,
+                DOMESTIC_MARKET_AXIS_COPY[priceAxes.domesticMarket],
+              ],
+              [
+                "overseas",
+                OVERSEAS_SELLER_AXIS_LABEL,
+                priceAxes.overseasSeller,
+                OVERSEAS_SELLER_AXIS_COPY[priceAxes.overseasSeller],
+              ],
+              [
+                "profitability",
+                PROFITABILITY_AXIS_LABEL,
+                priceAxes.profitability,
+                PROFITABILITY_AXIS_COPY[priceAxes.profitability],
+              ],
+            ] as const
+          ).map(([key, label, status, copy]) => (
+            <div key={key} data-testid={`market-price-axis-${key}`} data-status={status} className="contents">
+              <dt className="text-[11px] text-text-secondary">{label}</dt>
+              <dd className="text-[11px] text-text-primary">{copy}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {hasJudgmentBasis ? (
         <details data-testid="judgment-basis" className="mb-2">
           <summary className="cursor-pointer text-[11px] text-text-tertiary">
@@ -1427,14 +1481,32 @@ export function MarketPriceComparison({
                * 🔴 A `resolveListingPrice` · B · MI 판단 · 가격 계산 기준 · 가격 수정
                *    **변경 0**. 바뀌는 것은 표시 조건과 문구뿐이다.
                */}
-              {referenceProfitability?.marginPercent == null && (
-                <p
-                  data-testid="market-recommended-price-unverified"
-                  className="mt-0.5 text-[11px] text-text-tertiary"
-                >
-                  {RECOMMENDED_PRICE_UNVERIFIED_NOTE}
-                </p>
-              )}
+              {/**
+               * TRUST-01E — 세 축이 있으면 «어느 쪽이 비었는지» 로 문장을 고른다.
+               * 원가만 비었는데 「시장 가격 근거가 없어」라고 말하던 것을 가른다.
+               * 축이 없으면(구 호출부) 기존 조건 그대로다.
+               */}
+              {(() => {
+                const kind = priceAxes
+                  ? recommendedPriceNoteKind(priceAxes)
+                  : referenceProfitability?.marginPercent == null
+                    ? "market"
+                    : null;
+                if (kind == null) return null;
+                return (
+                  <p
+                    data-testid="market-recommended-price-unverified"
+                    data-reason={kind}
+                    className="mt-0.5 text-[11px] text-text-tertiary"
+                  >
+                    {kind === "cost"
+                      ? RECOMMENDED_PRICE_COST_UNCONFIRMED_NOTE
+                      : kind === "both"
+                        ? RECOMMENDED_PRICE_BOTH_UNCONFIRMED_NOTE
+                        : RECOMMENDED_PRICE_UNVERIFIED_NOTE}
+                  </p>
+                );
+              })()}
               {/**
                * 🔵🔵 CORE-UX-SELLER-01 ② — **「그 가격으로 하겠다」를 그 자리에서 끝낸다.**
                *

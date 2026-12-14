@@ -3876,6 +3876,8 @@ export function CommerceWorkspace({
              */
             costPriceKrw={marketComparison?.costPriceKrw ?? null}
             costUnresolvedReason={marketComparison?.costUnresolvedReason ?? null}
+            /** TRUST-01E — 세 축 상태(패널이 이미 고른 값 그대로). */
+            priceAxes={marketComparison?.priceAxes ?? null}
             /**
              * ══════════════════════════════════════════════════════════════
              * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 는 여기서 «이미» 만들어져 있다**
