@@ -14,7 +14,7 @@ import {
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { resolveNaverContext } from "../../naver/_lib/resolve-context";
 import { getRegisteredPlatforms } from "./registration-status";
-import { getPriceHistory, isLatestOriginCheckUnverified, selectCostBasisOriginObservations } from "../../price-history/_lib/price-observations";
+import { getPriceHistoryResult, resolveOriginCostStatus } from "../../price-history/_lib/price-observations";
 import { computeChecklistReadiness, computeNaverPayloadReadiness } from "../../../pipeline/commerce/readiness";
 import {
   buildPriorityItems,
@@ -121,10 +121,11 @@ async function computePriceSummaryForSnapshot(
   product: CanonicalProduct,
 ): Promise<SnapshotPriceSummary> {
   const currentSellingPriceKrw = product.priceOverrideKrw?.value ?? null;
-  const [originRecords, domesticShopHistory, naverShoppingHistory, domesticLinks] = await Promise.all([
-    getPriceHistory(snapshotId, "SELLER_ORIGIN"),
-    getPriceHistory(snapshotId, "DOMESTIC_SHOP"),
-    getPriceHistory(snapshotId, "NAVER_SHOPPING"),
+  /* 🔴 TRUST-01F — 세 조회 모두 «조회 실패» 와 «0건» 을 가른다(MI 와 같은 함수). */
+  const [originResult, domesticShopResult, naverShoppingResult, domesticLinks] = await Promise.all([
+    getPriceHistoryResult(snapshotId, "SELLER_ORIGIN"),
+    getPriceHistoryResult(snapshotId, "DOMESTIC_SHOP"),
+    getPriceHistoryResult(snapshotId, "NAVER_SHOPPING"),
     // 🔴 P0-D.3(CEO 지시, 2026-09-20) — 네 번째 조회가 늘었다. 이미 세 개가
     //    병렬로 도는 자리라 한 개 추가의 비용은 무시할 만하고, 이것 없이는
     //    EXACT/COMPARISON 을 가를 방법이 없다(아래 참고).
@@ -138,9 +139,24 @@ async function computePriceSummaryForSnapshot(
   // GLOBAL-ORIGIN-PRICE-WIRING-1(CEO 지시, 2026-09-13) — market-intelligence.ts와
   // 같은 이유로 같은 헬퍼를 쓴다. readiness의 원가가 화면 원가와 다른 행을
   // 읽으면 "판매 가능"과 "마진"이 서로 다른 근거 위에 서게 된다.
-  /** 🔴 MI-COST-BASIS-GUARD — MI 와 같은 규칙(원본가 미검증이면 원가 미확정). */
-  const originHistory = isLatestOriginCheckUnverified(originRecords) ? [] : selectCostBasisOriginObservations(originRecords);
-  const costPriceKrw = originHistory[0]?.priceKrw ?? null;
+  /**
+   * 🔴🔴 TRUST-01F(CPO 확정 2026-12-15) — 원가 판정은 MI 와 «같은 owner» 다(resolveOriginCostStatus).
+   *    예전에는 최신 원가 행이 품절이어도 그 품절가를 원가로 썼다(MI 와 근거가 달랐다).
+   */
+  const domesticShopHistory = domesticShopResult.records;
+  const naverShoppingHistory = naverShoppingResult.records;
+  const originCost = resolveOriginCostStatus({ records: originResult.records, lookupFailed: !originResult.ok });
+  const originHistory = originCost.costBasisHistory;
+  const costPriceKrw = originCost.costRecord?.priceKrw ?? null;
+  /* 🔴 TRUST-01F — 국내 관측 조회가 실패했으면 「국내에 없다」로 판정하지 않는다(판정 보류). */
+  if (!domesticShopResult.ok || !naverShoppingResult.ok) {
+    return {
+      ...EMPTY_PRICE_SUMMARY,
+      currentSellingPriceKrw,
+      reason: "가격 관측을 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.",
+      sellability: UNKNOWN_SELLABILITY,
+    };
+  }
   const domesticRecords = [...domesticShopHistory, ...naverShoppingHistory];
   /**
    * 🔴 P0-D.3 STEP 1(CEO 지시, 2026-09-20) — **대시보드도 EXACT 와 COMPARISON 을

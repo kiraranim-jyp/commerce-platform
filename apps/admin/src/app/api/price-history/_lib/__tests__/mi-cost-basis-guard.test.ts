@@ -93,16 +93,24 @@ describe("운영 배선(소스 앵커 · 주석 제외)", () => {
   const mi = strip(readFileSync(path.resolve(__dirname, "../market-intelligence.ts"), "utf8"));
   const rd = strip(readFileSync(path.resolve(__dirname, "../../../snapshots/_lib/compute-readiness.ts"), "utf8"));
   const ui = strip(readFileSync(path.resolve(__dirname, "../../../../pipeline/commerce/MarketPriceComparison.tsx"), "utf8"));
+  /*
+   * 🔴 TRUST-01F(CPO 확정 2026-12-15) — 이 규칙(원본가 미검증 ⟹ 원가 시계열 비움 · 원가 계산 금지)은
+   *    단일 owner `resolveOriginCostStatus` 로 옮겨졌다(그 함수의 성질은 trust-01f-origin-cost-owner A-5 가
+   *    잠근다). 여기서는 MI · readiness 가 «그 owner 를» 쓰는지와 원가 계산 가드를 잠근다.
+   */
   it("MI 가 미검증이면 원가 시계열을 비우고 원가 계산을 막는다", () => {
-    expect(mi).toMatch(/originCostUnverified \? \[\] : selectCostBasisOriginObservations\(originRecords\)/);
+    expect(mi).toMatch(/const originCost = resolveOriginCostStatus\(/);
+    expect(mi).toMatch(/const originHistory = originCost\.costBasisHistory;/);
     expect(mi).toMatch(/costSource === "UNVERIFIED_SOURCE_PRICE"\s*\?\s*false/);
-    expect(mi).toMatch(/costUnresolvedReason: originCostUnverified \? \("SOURCE_PRICE_NOT_VERIFIED" as const\) : null/);
+    expect(mi).toMatch(/costUnresolvedReason: originCost\.reason/);
   });
   it("준비도(readiness)도 같은 규칙", () => {
-    expect(rd).toMatch(/isLatestOriginCheckUnverified\(originRecords\) \? \[\] : selectCostBasisOriginObservations/);
+    expect(rd).toMatch(/const originCost = resolveOriginCostStatus\(/);
+    expect(rd).toMatch(/const costPriceKrw = originCost\.costRecord\?\.priceKrw \?\? null;/);
   });
   it("화면은 미확정 사유가 있을 때만 한 줄을 세운다", () => {
-    expect(ui).toMatch(/costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" && \(/);
+    expect(ui).toMatch(/costUnresolvedReason != null && \(/);
+    expect(ui).toMatch(/costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" \? COST_SOURCE_UNVERIFIED_NOTE : COST_NOT_OBSERVED_NOTE/);
     expect(ui).toMatch(/data-testid="market-cost-unresolved"/);
   });
 });

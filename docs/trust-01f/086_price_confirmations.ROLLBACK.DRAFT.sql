@@ -4,3 +4,4 @@ drop function if exists confirm_price(uuid,uuid,uuid,uuid,boolean,text,text,inte
 drop function if exists invalidate_price_confirmation(uuid,text);
 drop table if exists price_confirmations;
 drop function if exists price_confirmations_guard();
+drop function if exists price_confirmations_no_truncate();

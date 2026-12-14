@@ -1,6 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { PriceObservationRecord, PriceObservationSource, ShippingPolicyStatus } from "@commerce/pricing";
 import { isShippingPolicyStatus, resolveShippingPolicy } from "@commerce/pricing";
+import type { OriginCostUnresolvedReason, OriginCostVerificationStatus } from "./origin-cost-reason";
 
 /**
  * N-4.01 Part E/I(대표님 지시) — price_observations(마이그레이션
@@ -444,6 +445,94 @@ export async function getPriceHistory(
     return [];
   }
   return (data as PriceObservationRow[]).map(toRecord);
+}
+
+/**
+ * 🔴🔴 TRUST-01F(CPO 확정 2026-12-15) — **조회 실패와 「관측 0건」을 가른다.**
+ * `getPriceHistory` 는 Supabase 미설정·조회 오류를 둘 다 `[]` 로 돌려준다 ⟹ 원가 판정에서
+ * 「조회 오류 → 관측 없음 → 정적 가격 → 확인됨」(fail-open)이 됐다.
+ * 🟢 판정·집계 호출부(MI · compute-readiness)는 이 함수를 쓴다. 기존 시그니처는 유지한다.
+ */
+export type PriceHistoryResult = { ok: true; records: PriceObservationRecord[] } | { ok: false; records: [] };
+
+export async function getPriceHistoryResult(
+  snapshotId: string,
+  source?: PriceObservationSource,
+  limit = 60,
+): Promise<PriceHistoryResult> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return { ok: false, records: [] };
+  let query = supabase
+    .from("price_observations")
+    .select("*")
+    .eq("snapshot_id", snapshotId)
+    .order("checked_at", { ascending: false })
+    .limit(limit);
+  if (source) query = query.eq("source", source);
+  const { data, error } = await query;
+  if (error || !Array.isArray(data)) {
+    console.warn("[price-observations] 이력 조회 실패:", error?.message ?? "응답 없음");
+    return { ok: false, records: [] };
+  }
+  return { ok: true, records: (data as PriceObservationRow[]).map(toRecord) };
+}
+
+/**
+ * 🔴🔴 TRUST-01F — **원가 판정 단일 owner.** MI · compute-readiness · 가격 확정 API ·
+ * 등록 게이트가 이 함수 하나를 부른다(복제식 금지).
+ *
+ * 🔴 이 함수는 원가의 «검증 가능 여부» 만 정한다. A(권장 판매가격) 계산은 하지 않는다.
+ * 🔴 VERIFIED 는 «최신 원가 행이 판매중이고 가격이 있을 때만» 이다. 정적 스냅샷 가격으로
+ *    VERIFIED 를 만드는 경로가 없다 — 관측 0건 · 최신 품절 · 조회 실패는 전부 UNRESOLVED.
+ * `records` 는 SELLER_ORIGIN 관측, checked_at 내림차순(`getPriceHistory` 정렬 그대로).
+ */
+export interface OriginCostStatus<T> {
+  status: OriginCostVerificationStatus;
+  reason: OriginCostUnresolvedReason | null;
+  /** VERIFIED 일 때만 — 원가로 쓰는 최신 행 */
+  costRecord: T | null;
+  /** 원가 근거 행(추세 표시용). 원본가 검증 실패·조회 실패면 비어 있다 */
+  costBasisHistory: T[];
+  /** VERIFIED 의 근거가 된 최신 확인 묶음의 관측 id */
+  evidenceObservationIds: string[];
+}
+
+export function resolveOriginCostStatus<
+  T extends {
+    id?: string;
+    sourceLabel: string | null;
+    checkedAt: string;
+    currency?: string | null;
+    soldOut?: boolean | null;
+    priceKrw?: number | null;
+    salePriceKrw?: number | null;
+  },
+>(input: { records: T[]; lookupFailed: boolean }): OriginCostStatus<T> {
+  const unresolved = (reason: OriginCostUnresolvedReason, history: T[] = []): OriginCostStatus<T> => ({
+    status: "UNRESOLVED",
+    reason,
+    costRecord: null,
+    costBasisHistory: history,
+    evidenceObservationIds: [],
+  });
+  if (input.lookupFailed) return unresolved("LOOKUP_FAILED");
+  const records = input.records;
+  if (records.length === 0) return unresolved("NO_OBSERVATION");
+  if (isLatestOriginCheckUnverified(records)) return unresolved("SOURCE_PRICE_NOT_VERIFIED");
+  const history = selectCostBasisOriginObservations(records);
+  const latest = history[0];
+  if (!latest) return unresolved("NO_COST_BASIS_ROW");
+  if (latest.soldOut === true) return unresolved("LATEST_SOLD_OUT", history);
+  if (latest.salePriceKrw == null && latest.priceKrw == null) return unresolved("LATEST_NO_PRICE", history);
+  return {
+    status: "VERIFIED",
+    reason: null,
+    costRecord: latest,
+    costBasisHistory: history,
+    evidenceObservationIds: history
+      .filter((r) => r.checkedAt === latest.checkedAt && typeof r.id === "string")
+      .map((r) => r.id as string),
+  };
 }
 
 /**

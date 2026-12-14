@@ -189,7 +189,9 @@ describe("§4 참고가격 ↔ 판매판정 경계 (코드 위치로 고정)", (
   it("🟢 알림 변화량은 DB 관측에서만 온다", () => {
     const src = read("market-intelligence.ts");
     expect(src).toContain('const domesticShopTrend7d = computePriceTrend(domesticShopHistory, 7)');
-    expect(src).toContain('getPriceHistory(snapshotId, "DOMESTIC_SHOP")');
+    /* TRUST-01F — 조회 실패와 0건을 가르는 Result 형으로 바뀌었다. 출처(DB 관측)는 그대로다. */
+    expect(src).toContain('getPriceHistoryResult(snapshotId, "DOMESTIC_SHOP")');
+    expect(src).toContain("const domesticShopHistory = domesticShopResult.records;");
   });
 });
 

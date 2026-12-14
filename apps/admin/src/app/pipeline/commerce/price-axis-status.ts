@@ -22,6 +22,7 @@
  */
 
 import { COST_SOURCE_UNVERIFIED_NOTE } from "./mi-same-candidates";
+import type { OriginCostUnresolvedReason } from "@/app/api/price-history/_lib/origin-cost-reason";
 
 export type CostAxisStatus = "CONFIRMED" | "SOURCE_PRICE_NOT_VERIFIED" | "UNCONFIRMED";
 
@@ -41,7 +42,7 @@ export type ProfitabilityAxisStatus = "JUDGEABLE" | "HOLD_COST" | "HOLD_MARKET" 
 
 export interface PriceAxisInput {
   costPriceKrw: number | null | undefined;
-  costUnresolvedReason: "SOURCE_PRICE_NOT_VERIFIED" | null | undefined;
+  costUnresolvedReason: OriginCostUnresolvedReason | null | undefined;
   /** `domesticMarketSplit.basis` 그대로. 응답에 없으면 null. */
   domesticBasis: "EXACT" | "COMPARISON" | "NONE" | null | undefined;
   /** 일시 국내 참고가격 집계(`candidateDomesticPrice`) — 통화별 건수만 본다. */
@@ -188,7 +189,7 @@ export function deriveCostVerification(
   data:
     | {
         snapshotId?: string | null;
-        currentPrice?: { costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null } | null;
+        currentPrice?: { costUnresolvedReason?: OriginCostUnresolvedReason | null } | null;
         cost?: unknown;
       }
     | null

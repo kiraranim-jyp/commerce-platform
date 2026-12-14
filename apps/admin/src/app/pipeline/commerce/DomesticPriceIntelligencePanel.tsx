@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { OriginCostUnresolvedReason } from "@/app/api/price-history/_lib/origin-cost-reason";
 import {
   priceLevelFromVerdict,
   type PriceLevel,
@@ -738,7 +739,7 @@ export interface PriceHistoryResponse {
      * 통화×환율 폴백) / null(이 필드 도입 이전 관측). */
     costBasis: "KR_MARKET" | "ORIGIN_FX" | null;
     /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유. 구버전 응답에는 없다(undefined). */
-    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+    costUnresolvedReason?: OriginCostUnresolvedReason | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -2068,7 +2069,7 @@ export interface MarketComparisonInput {
    */
   costPriceKrw: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  costUnresolvedReason?: OriginCostUnresolvedReason | null;
   /** TRUST-01E — 해외 원가 · 국내 시장가 · 해외 판매처 가격 · 수익성 판단 가능 여부(고르기만 함). */
   priceAxes?: PriceAxisStatus | null;
   /** TRUST-01E — 원가 검증의 긍정 증거(상품 id 포함). 응답 전·오류면 null. A 표시 게이트의 입력. */

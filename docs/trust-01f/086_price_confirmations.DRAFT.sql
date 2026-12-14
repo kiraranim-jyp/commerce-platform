@@ -55,6 +55,14 @@ end $$;
 create trigger price_confirmations_append_only before update or delete on price_confirmations
   for each row execute function price_confirmations_guard();
 
+-- TRUNCATE 는 행 트리거를 타지 않는다 ⟹ 문장 트리거로 따로 막는다(운영 기본 권한이 TRUNCATE 까지 준다).
+create or replace function price_confirmations_no_truncate() returns trigger language plpgsql as $$
+begin
+  raise exception 'PC_APPEND_ONLY: truncate forbidden';
+end $$;
+create trigger price_confirmations_no_truncate before truncate on price_confirmations
+  for each statement execute function price_confirmations_no_truncate();
+
 -- 확정은 이 함수 하나로만: 잠금 → 기존 ACTIVE 종료 → 새 행. 같은 트랜잭션.
 create or replace function confirm_price(
   p_snapshot_id uuid, p_workspace_id uuid, p_user_id uuid, p_actor_user_id uuid, p_impersonated boolean,
@@ -64,6 +72,13 @@ create or replace function confirm_price(
 ) returns uuid language plpgsql security definer set search_path = public as $$
 declare v_id uuid;
 begin
+  -- 인자 검증 + 소유권: snapshot 이 그 workspace 의 것이어야 한다(서버 라우트 검사와 별개의 두 번째 방어선).
+  if p_snapshot_id is null or p_workspace_id is null or p_user_id is null or p_actor_user_id is null then
+    raise exception 'PC_ARGUMENT_REQUIRED';
+  end if;
+  if not exists (select 1 from product_snapshots where id = p_snapshot_id and workspace_id = p_workspace_id) then
+    raise exception 'PC_SNAPSHOT_NOT_OWNED';
+  end if;
   perform pg_advisory_xact_lock(hashtextextended(p_snapshot_id::text || '|' || p_scope || '|' || coalesce(p_channel,''), 0));
   if p_cost_status = 'UNRESOLVED' and p_server_a is not null and p_price = p_server_a then
     raise exception 'PC_PRICE_EQUALS_RECOMMENDED';

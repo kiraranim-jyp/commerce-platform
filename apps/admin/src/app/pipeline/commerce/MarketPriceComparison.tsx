@@ -2,6 +2,7 @@
 
 import type { JSX } from "react";
 import { OverseasReferencePrice } from "./OverseasReferencePrice";
+import type { OriginCostUnresolvedReason } from "@/app/api/price-history/_lib/origin-cost-reason";
 /**
  * 🔵🔵 MI-IDENTITY-REVIEW-COMPLETION-02 — **상세설명 근거는 «표시 전용 어댑터» 로만 온다.**
  * 🔴 추출기를 이 파일이 직접 부르지 않는다 — 경계가 파일 이름에 있어야 다음 사람이
@@ -37,6 +38,7 @@ import {
   /** 🟢 CORE-2AO-R2 — 1차에서 내려온 비용 축 줄들(상세에서 선다). */
   costHoldLines,
   COST_SOURCE_UNVERIFIED_NOTE,
+  COST_NOT_OBSERVED_NOTE,
   PRICE_DETAIL_FOLD_LABEL,
   priceBasisLines,
   type MarketReferencePrices,
@@ -461,7 +463,7 @@ export interface MarketPriceComparisonProps {
    */
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  costUnresolvedReason?: OriginCostUnresolvedReason | null;
   /**
    * TRUST-01E — 해외 원가 · 국내 시장가 · 해외 판매처 가격 · 수익성 판단 가능 여부.
    * 없으면(구 호출부·응답 전) 블록을 세우지 않고, 권장가 옆 문장도 기존 조건을 그대로 쓴다.
@@ -1434,9 +1436,14 @@ export function MarketPriceComparison({
        * 🔴 ⓘ 는 이 블록에 **없다** — ③ 근거 **뒤** 로 내려갔다(④ · CPO 고정 순서).
        */}
       {/** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사실을 말한다(수익성을 확정값처럼 두지 않는다). */}
-      {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" && (
-        <p data-testid="market-cost-unresolved" className="mt-3 text-[11px] font-medium text-text-secondary">
-          {COST_SOURCE_UNVERIFIED_NOTE}
+      {/** 🔴 TRUST-01F — 사유가 무엇이든 원가 미확인이면 말한다. 원본가 미검증은 승인 문구 그대로. */}
+      {costUnresolvedReason != null && (
+        <p
+          data-testid="market-cost-unresolved"
+          data-reason={costUnresolvedReason}
+          className="mt-3 text-[11px] font-medium text-text-secondary"
+        >
+          {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" ? COST_SOURCE_UNVERIFIED_NOTE : COST_NOT_OBSERVED_NOTE}
         </p>
       )}
       {(nextSteps.length > 0 || recommendedPriceKrw != null) && (

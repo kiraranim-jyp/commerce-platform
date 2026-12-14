@@ -96,3 +96,45 @@
 ## 6. 별도 P0 (이번 범위 아님)
 
 원가가 확인돼도 A 는 MI 원가(최신 관측)가 아니라 정적 `product.price` 로 계산된다(`resolveListingPrice`).
+
+## 7. 운영 Supabase 권한 실측 (읽기 전용 · 2026-12-15 · `prod-permission-readonly-check.cjs`)
+
+| 항목 | 값 | 설계에 주는 의미 |
+|---|---|---|
+| 서버 버전 | PostgreSQL 17.6 | PGlite 검증과 버전이 다르다. 문법·권한 의미는 같은 계열 |
+| migration 실행 역할 | `postgres` (superuser 아님 · BYPASSRLS · service_role/anon/authenticated 의 멤버) | 테이블·함수 소유자가 된다. 🔴 소유자는 `ALTER TABLE … DISABLE TRIGGER` 로 트리거를 끌 수 있다(DB 관리자 잔여 위험 · 앱 역할은 불가) |
+| `service_role` | BYPASSRLS = true | RLS 정책이 아니라 **테이블 권한(GRANT)** 이 실제 경계다 ⟹ 초안은 직접 쓰기 권한을 회수하고 함수만 열어 둔다 |
+| 기본 권한(public · 테이블) | anon · authenticated · service_role 에 `arwdDxtm`(INSERT·UPDATE·DELETE·**TRUNCATE** 포함) 자동 부여 | 🔴 `revoke all … from public, anon, authenticated, service_role` 이 **필수** 다(M10 이 검출) |
+| 기본 권한(public · 함수) | anon · authenticated · service_role 에 EXECUTE 자동 부여 | 🔴 `revoke all on function … from public, anon, authenticated` 가 필수다(M5). 안 하면 PostgREST RPC 로 노출된다 |
+| TRUNCATE | 행 트리거를 거치지 않는다 | 🔴 문장 트리거 `price_confirmations_no_truncate` 를 추가했다(M8) |
+| 기존 SECURITY DEFINER 함수 | public 스키마 0개 | 086 이 첫 사례다. `set search_path = public` 고정 |
+| `price_confirmations` | 없음 | 이름 충돌 없음 |
+| `gen_random_uuid` | 사용 가능(pgcrypto 1.3 · PG13+ 내장) | — |
+
+PGlite 하니스(`pg-verify.mjs`)는 위의 기본 권한을 **그대로 재현한 뒤** 초안을 적용한다.
+- 검증 32/32 통과
+- 보호장치 변이 10종 결과는 §8 에 적는다
+
+## 8. 다음 세션 착수점 (STEP 4~7)
+
+**완료된 것**
+- STEP 1: 등록 호출부는 세 채널 모두 `snapshotId ?? undefined` 로 보낸다(스마트스토어·쿠팡은 executor 경유) ⟹ 저장 전 상품은 필수화 이후 막힌다.
+- STEP 2: 원가 판정 owner 구현·배선(MI · compute-readiness · 화면 타입) + 계약 `trust-01f-origin-cost-owner.test.ts`.
+- STEP 3: 운영 권한 실측(§7) + 초안 보강(TRUNCATE 차단 · 소유권 검사 · 기본 권한 회수).
+
+**남은 순서**
+1. `packages/database/prisma/migrations_manual/086_price_confirmations.sql` 로 초안을 옮긴다. 🔴 **운영 적용 금지**(CPO 승인 대기).
+2. 확정 API `POST /api/snapshots/[id]/price-confirmation`.
+   - `requireUser` → 스냅샷 로드(`id + workspace_id`) → `getPriceHistoryResult` + `resolveOriginCostStatus`
+   - 서버 A 계산: `resolveListingPrice(override 없음, DB 스냅샷, fetchLiveExchangeRates, 셀러 프로필 반올림)`
+   - 옵션가는 `computeVariantFinalPriceKrw` 로 서버가 계산한다.
+   - 마지막에 `rpc("confirm_price")`.
+3. 등록 게이트 공통 모듈(예: `lib/registration/price-gate.ts`) → 세 route 에 적용.
+   - `snapshotId` 필수.
+   - UNRESOLVED 면 ACTIVE 확정의 범위·기본가·옵션가가 payload 와 정확히 같아야 한다.
+   - 스마트스토어 PUT 포함.
+4. 롯데ON `register` + `payload-preview` 둘 다 `body.liveRates` / `body.roundingUnit` 를 버리고 서버 환율과 셀러 프로필 반올림 단위를 쓴다.
+5. 화면.
+   - 확정 절차: 경고 확인, 옵션가 목록, A 와 같은 금액 거부 안내.
+   - 「적용」 버튼은 `RECOMMENDED_APPLIED` 출처(감사용).
+6. 테스트·변이(CPO 목록) → 전체 회귀(`node scripts/regression-safe.mjs`) → typecheck → build → Preview → CPO 에 Merge·migration 적용 순서를 보고한다.
