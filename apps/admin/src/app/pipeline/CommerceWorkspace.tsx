@@ -192,6 +192,7 @@ import {
   type WorkflowNavTarget,
 } from "./commerce/workflow";
 import { SourceDataView } from "./commerce/SourceDataView";
+import { PriceConfirmationPanel } from "./commerce/PriceConfirmationPanel";
 import type { WorkspaceItem } from "./types";
 
 /**
@@ -1506,6 +1507,8 @@ export function CommerceWorkspace({
    * 사라져서 다시 보여줄 수 없게 된다. 어댑터는 이 값이 있으면 환율 추정 대신
    * 이 값을 우선 쓴다(packages/marketplace의 각 adapter 참고). */
   function updateSalePriceKrw(amountKrw: number) {
+    /* 🔴 TRUST-01F STEP 7 — 이 값(USER_EDITED · 「적용」 버튼 포함)은 등록 가격 게이트가 «확정» 으로 인정하지 않는다.
+       원가 미확정 상품은 price_confirmations 의 ACTIVE 기록과 실제 전송 payload 가 같아야 한다. */
     setProduct((prev) => ({
       ...prev,
       priceOverrideKrw: { value: amountKrw, source: "USER_EDITED" as FieldSource, confidence: 1 },
@@ -4351,6 +4354,27 @@ export function CommerceWorkspace({
                             폴백이 아니라 「위로 점프」가 다시 이긴다. */
                       priceCalculationDetail={priceCalculationDetail}
                     />
+                    {/* 🔴🔴 TRUST-01F STEP 7 — 가격 확정 절차. 확정 API 가 성공한 가격만 판매가격/채널 가격에 반영한다
+                        (반영된 product 는 기존 2초 디바운스 저장으로 스냅샷에 실린다). */}
+                    <PriceConfirmationPanel
+                      snapshotId={snapshotId}
+                      scope="PRODUCT"
+                      currentPriceKrw={product.priceOverrideKrw?.value ?? null}
+                      onConfirmed={(price) => updateSalePriceKrw(price)}
+                    />
+                    {(["smartstore", "coupang"] as const)
+                      .filter((ch) => product.channelPriceOverrides?.[ch]?.value != null)
+                      .map((ch) => (
+                        <PriceConfirmationPanel
+                          key={ch}
+                          snapshotId={snapshotId}
+                          scope="CHANNEL"
+                          channel={ch}
+                          channelLabel={ch === "smartstore" ? "스마트스토어" : "쿠팡"}
+                          currentPriceKrw={product.channelPriceOverrides?.[ch]?.value ?? null}
+                          onConfirmed={(price) => updateChannelPriceKrw(ch, price)}
+                        />
+                      ))}
                   </div>
                 ),
                 required: (

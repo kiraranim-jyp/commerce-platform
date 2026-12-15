@@ -5,7 +5,8 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getPriceHistoryResult, resolveOriginCostStatus } from "@/app/api/price-history/_lib/price-observations";
 import { getSnapshotRaw } from "@/app/api/snapshots/_lib/snapshot";
-import type { CanonicalProduct } from "@commerce/shared";
+import { backfillCanonicalProduct, type CanonicalProduct } from "@commerce/shared";
+import type { OutgoingPrices } from "./outgoing-prices";
 import {
   evaluateRegistrationPrice,
   requiredConfirmationScope,
@@ -31,6 +32,7 @@ type ConfirmationRow = {
   channel: ConfirmationChannel | null;
   confirmed_price: number;
   option_prices: ConfirmedOptionPrice[] | null;
+  confirmed_at?: string | null;
 };
 
 /** 그 범위의 ACTIVE 확정 1건. 🔴 조회 실패(테이블 없음 포함)는 `ok:false` — 「확정 없음」과 다르다. */
@@ -43,7 +45,7 @@ export async function loadActiveConfirmation(
   if (!supabase) return { ok: false };
   let query = supabase
     .from("price_confirmations")
-    .select("id, scope, channel, confirmed_price, option_prices")
+    .select("id, scope, channel, confirmed_price, option_prices, confirmed_at")
     .eq("snapshot_id", snapshotId)
     .eq("scope", scope)
     .eq("validity_status", "ACTIVE")
@@ -62,22 +64,22 @@ export async function loadActiveConfirmation(
           channel: row.channel,
           confirmedPrice: row.confirmed_price,
           optionPrices: Array.isArray(row.option_prices) ? row.option_prices : [],
+          confirmedAt: row.confirmed_at ?? null,
         }
       : null,
   };
 }
 
 /**
- * 등록·수정 route 공통 게이트. 실제 전송값(기본가 · 옵션별 가격)을 받아 판정한다.
- * 🔴 snapshotId 필수 · 소유권은 `id + workspace_id` 쿼리로 확인 · 원가는 서버 재판정.
+ * 등록·수정 route 공통 게이트. 🔴 입력은 «실제 전송 payload» 에서 꺼낸 가격(outgoing-prices.ts)이다.
+ * 🔴 snapshotId 필수 · 소유권은 `id + workspace_id` 쿼리로 확인 · 원가는 서버 재판정 ·
+ *    확정 범위(PRODUCT/CHANNEL)는 클라이언트 product 가 아니라 «DB 스냅샷» 의 채널 가격으로 정한다.
  */
 export async function checkRegistrationPriceGate(input: {
   snapshotId: string | null | undefined;
   workspaceId: string;
   channel: ConfirmationChannel;
-  product: CanonicalProduct;
-  outgoingBasePriceKrw: number | null;
-  outgoingOptions: { variantId: string; optionValues: Record<string, string>; priceKrw: number | null }[];
+  outgoing: OutgoingPrices;
 }): Promise<RegistrationPriceVerdict> {
   const fail = (code: keyof typeof REGISTRATION_PRICE_MESSAGES): RegistrationPriceVerdict => ({
     ok: false,
@@ -90,7 +92,9 @@ export async function checkRegistrationPriceGate(input: {
   const cost = await loadServerCostStatus(input.snapshotId);
   if (cost.status === "VERIFIED") return { ok: true, basis: "COST_VERIFIED" };
   if (cost.reason === "LOOKUP_FAILED") return fail("COST_LOOKUP_FAILED");
-  const scope = requiredConfirmationScope(input.product, input.channel);
+  if (!input.outgoing.ok) return fail("OUTGOING_PRICE_UNREADABLE");
+  const dbProduct = backfillCanonicalProduct(snapshot.workspace?.canonicalProduct as CanonicalProduct);
+  const scope = requiredConfirmationScope(dbProduct, input.channel);
   const loaded = await loadActiveConfirmation(input.snapshotId, scope, scope === "CHANNEL" ? input.channel : null);
   if (!loaded.ok) return fail("CONFIRMATION_LOOKUP_FAILED");
   return evaluateRegistrationPrice({
@@ -98,7 +102,8 @@ export async function checkRegistrationPriceGate(input: {
     requiredScope: scope,
     channel: input.channel,
     confirmation: loaded.confirmation,
-    outgoingBasePriceKrw: input.outgoingBasePriceKrw,
-    outgoingOptions: input.outgoingOptions,
+    outgoingBasePriceKrw: input.outgoing.basePriceKrw,
+    basePriceInPayload: input.outgoing.basePriceInPayload,
+    outgoingOptions: input.outgoing.options,
   });
 }

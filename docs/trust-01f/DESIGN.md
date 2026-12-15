@@ -182,3 +182,33 @@ PGlite 하니스(`pg-verify.mjs`)는 위의 기본 권한을 **그대로 재현�
      - 경고 확인 → 확정 API 호출 → 성공한 가격만 `priceOverrideKrw`/채널 가격에 반영 → 스냅샷 저장.
      - 「적용」 버튼은 `RECOMMENDED_APPLIED` 출처(감사용).
   4. 변이, 전체 회귀, typecheck, build, Preview.
+
+## 11. STEP 5~7 구현 결과 (2026-12-15 · 🔴 086 운영 미적용 · Merge/배포 없음)
+
+**STEP 5 — 등록 가격 게이트(실제 전송 payload 기준)**
+- `lib/registration/outgoing-prices.ts`(신규 · 순수) — payload 에서 직접 꺼낸다.
+  - 스마트스토어: `originProduct.salePrice` + `optionCombinations[].price`(차액) ⟹ 옵션 절대가 = 기본가 + 차액. 옵션 tuple 은 `optionCombinationGroupNames` 로 복원.
+  - 쿠팡: `items[].salePrice`. item ↔ variant 는 빌더 순서(`variantSlots`) **와** itemName 옵션 접미사가 모두 맞을 때만 대응. `priceUnresolvedReason` 이 있으면 가격 null.
+  - 롯데ON: `spdLst[0].itmLst[].slPrc` + `itmOptLst`.
+- `evaluateRegistrationPrice` 개정 — 옵션은 정규화(trim + NFC) tuple 이 **정확히 하나** 일치할 때만 대응(0개·2개 이상·정규화 충돌·중복 대응·빈 tuple 차단). variantId 가 있으면 id 와 tuple 둘 다 같아야 한다.
+  🔴 정책 개정(CPO 지시 2-3): 확정 기록에만 있고 payload 에서 빠진 옵션은 **허용**(이전 계약 C-8 은 차단이었다 → 테스트 기대값을 정책대로 바꿨다).
+- `checkRegistrationPriceGate` — 입력이 `OutgoingPrices` 로 바뀌었고, 확정 범위(PRODUCT/CHANNEL)를 클라이언트 product 가 아니라 **DB 스냅샷** 으로 정한다.
+- 배선: 스마트스토어 PUT(되돌리기·확인 «뒤», `updateRegisteredProduct` «앞») · 스마트스토어 POST · 쿠팡 POST · 롯데ON POST. 모두 외부 호출 직전.
+  - 쿠팡 UPDATE(`editedFields`) 경로는 상품명만 보내고 가격 축이 열려 있지 않아(`CoupangProductEdits` 에 가격 칸 없음) 게이트를 걸지 않았다 — 🟡 CPO 확인 사항(아래).
+- 차단 결과에는 `priceGateCode`(ListingResult 신규 선택 칸)를 싣는다. 표준 ErrorCode 는 늘리지 않았다.
+
+**STEP 6 — 서버 가격 입력 단일 owner**
+- `lib/registration/server-pricing-context.ts` — `fetchLiveExchangeRates` 결과가 frankfurter/last_known 일 때만 허용(비상 고정표 `fallback`·예외는 차단) · 판매자 프로필 없음/반올림 단위가 양의 정수가 아니면 차단.
+- 롯데ON `buildLotteOnContext` 가 이 owner 를 직접 부른다 ⟹ `payload-preview` 와 `register` 가 같은 계산. 두 route 모두 `body.liveRates/body.roundingUnit` 을 읽지 않는다. 실패 시 `pricingError` 로 payload 를 만들지 않는다(미리보기 503).
+- 확정 API(POST)와 신규 조회 API(GET)도 같은 owner 를 쓴다.
+
+**STEP 7 — 가격 확정 화면**
+- `GET /api/snapshots/[id]/price-confirmation` — 원가 상태 · A(원가 VERIFIED 일 때만) · 입력가 기준 옵션별 가격 · 환율/반올림 기준 · ACTIVE 확정.
+- `PriceConfirmationPanel` + 순수 판정 `price-confirmation-view.ts` — 상품 범위 1개 + 채널 가격이 있는 스마트스토어/쿠팡 채널 범위. 안내 확인 → POST → 서버가 같은 금액으로 ok 를 돌려줄 때만 `updateSalePriceKrw`/`updateChannelPriceKrw` 반영(기존 2초 디바운스 저장으로 스냅샷에 실림).
+- 🔴 「적용」 버튼의 `RECOMMENDED_APPLIED` 출처는 **구현하지 않았다** — 기존 계약 둘이 막는다(`description-autowrite-ux05` 「FieldSource 를 확장하지 않았다」 · `price-hierarchy-ui`/`trust-01e-a-gate` 의 적용 버튼 호출 모양 고정). 가드를 풀지 않고 되돌렸다. 정책상 핵심(「적용」이 확정을 우회하지 않는다)은 게이트가 `priceOverrideKrw` 출처를 읽지 않는 것으로 충족되며 계약 C-2 가 잠근다. 감사 출처 저장 위치는 CPO 결정 사항.
+
+**CPO 확인 요청**
+1. `RECOMMENDED_APPLIED` 감사 출처의 저장 위치(FieldSource 확장 금지 계약과 충돌).
+2. 쿠팡 UPDATE 는 GET baseline 의 기존 가격을 그대로 되보낸다 — 「가격이 실리면 확정 필요」를 쿠팡 UPDATE 에도 적용할지.
+3. 스마트스토어·쿠팡 등록 route 는 여전히 `fetchLiveExchangeRates` 의 비상 고정표를 허용한다(기존 정책). 확정 API 는 그 상태에서 확정을 거부하므로 그때 원가 미확인 상품 등록은 막힌다.
+4. 옵션별 확정가는 확정 시점 환율로 계산된다 ⟹ 환율이 바뀌면 옵션 가격이 달라져 재확정이 필요하다(설계대로 fail-closed).

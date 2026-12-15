@@ -277,8 +277,7 @@ export async function POST(request: Request) {
   const body = (await request.json().catch(() => null)) as {
     product?: CanonicalProduct;
     channel?: LotteOnChannelFormInput;
-    liveRates?: Record<string, number>;
-    roundingUnit?: number;
+    /* 🔴 TRUST-01F STEP 6 — liveRates · roundingUnit 는 읽지 않는다. 등록과 같은 서버 owner 가 정한다. */
     snapshotId?: string | null;
   } | null;
 
@@ -291,11 +290,14 @@ export async function POST(request: Request) {
 
   /* PRODUCT-INFO-UX-06 — 미리보기가 실등록과 «같은» 상세 HTML 을 보여야 한다. */
   const detailOverride = await loadProductDetailOverride(body.snapshotId ?? null, access.user.workspaceId);
-  const context = await buildLotteOnContext(body.product, body.channel ?? {}, {
-    liveRates: body.liveRates,
-    roundingUnit: body.roundingUnit,
-    detailOverride,
-  });
+  const context = await buildLotteOnContext(body.product, body.channel ?? {}, { detailOverride });
+  /* 🔴 TRUST-01F STEP 6 — 등록과 같은 판정. 환율·반올림 단위를 확인하지 못하면 가격이 든 미리보기를 만들지 않는다. */
+  if (context.pricingError) {
+    return NextResponse.json(
+      { ok: false, reason: context.pricingError.code, message: context.pricingError.message, pricingError: context.pricingError },
+      { status: 503 },
+    );
+  }
 
   const validation = validateLotteOnPayload(context.input);
   const payload = buildLotteOnPayload(context.input);
@@ -316,5 +318,7 @@ export async function POST(request: Request) {
     /* 🔴 고시 13항목의 상태. 화면이 다시 판정하지 않는다 — payload 를 만든
        그 계산 결과를 그대로 내려보낸다(같은 출처). */
     notice: context.notice,
+    /** 🔴 TRUST-01F STEP 6 — 이 미리보기 가격에 «실제로 쓴» 서버 환율·반올림 기준. */
+    pricingBasis: context.pricingBasis,
   });
 }

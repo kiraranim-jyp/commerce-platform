@@ -2,11 +2,10 @@ import { NextResponse } from "next/server";
 import { backfillCanonicalProduct } from "@commerce/shared";
 import { requireUser } from "@/lib/auth/require-user";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
-import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
-import { getDefaultSellerProfile } from "@/app/api/coupang/_lib/seller-profile";
+import { loadServerPricingContext } from "@/lib/registration/server-pricing-context";
 import { getSnapshotRaw } from "../../_lib/snapshot";
 import { computeServerPricing, type ConfirmationChannel, type ConfirmationScope } from "@/lib/registration/price-confirmation";
-import { loadServerCostStatus } from "@/lib/registration/price-confirmation-server";
+import { loadActiveConfirmation, loadServerCostStatus } from "@/lib/registration/price-confirmation-server";
 
 /**
  * 🔴🔴 TRUST-01F(CPO 승인 2026-12-15) — 셀러의 «가격 확정» 을 서버가 기록한다(086 `confirm_price`).
@@ -63,9 +62,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     );
   }
 
-  const rateSnapshot = await fetchLiveExchangeRates();
-  const profile = await getDefaultSellerProfile();
-  const pricing = computeServerPricing(product, price, rateSnapshot.rates, profile?.priceRoundingUnit);
+  /* 🔴 TRUST-01F STEP 6 — 롯데ON 미리보기·등록과 «같은» 서버 가격 입력 owner. 비상 고정 환율·프로필 부재는 fail-closed. */
+  const serverPricing = await loadServerPricingContext();
+  if (!serverPricing.ok) {
+    return NextResponse.json({ ok: false, code: serverPricing.code, message: serverPricing.message }, { status: 503 });
+  }
+  const pricing = computeServerPricing(product, price, serverPricing.rates, serverPricing.roundingUnit);
   if (pricing.unresolvedOptionIds.length > 0) {
     return NextResponse.json(
       { ok: false, code: "OPTION_PRICE_UNRESOLVED", message: "환율을 확인하지 못해 옵션별 가격을 계산할 수 없습니다. 잠시 후 다시 시도해 주세요." },
@@ -99,7 +101,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     p_cost_reason: cost.reason,
     p_server_a: pricing.recommendedKrw,
     p_a_computed_at: new Date().toISOString(),
-    p_fx: { source: rateSnapshot.source ?? null, fetchedAt: rateSnapshot.fetchedAt ?? null },
+    p_fx: { source: serverPricing.rateSource, fetchedAt: serverPricing.rateFetchedAt, rateDate: serverPricing.rateDate, roundingUnit: serverPricing.roundingUnit },
     p_evidence: cost.evidenceObservationIds,
   });
   if (error) {
@@ -121,5 +123,73 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     optionPrices: pricing.optionPrices,
     costStatus: cost.status,
     costUnresolvedReason: cost.reason,
+    serverRecommendedPrice: pricing.recommendedKrw,
+    pricingBasis: { rateSource: serverPricing.rateSource, rateDate: serverPricing.rateDate, roundingUnit: serverPricing.roundingUnit },
+  });
+}
+
+/**
+ * 🔴 TRUST-01F STEP 7 — 가격 확정 화면이 읽는 «서버 판정 상태».
+ *
+ * 화면은 원가 상태·권장가(A)·옵션별 가격·환율/반올림 기준·현재 ACTIVE 확정을 «여기서만» 받는다.
+ * 🔴 A 는 원가가 VERIFIED 일 때만 내려준다(원가 미확정이면 A 를 화면에 내놓지 않는다 — TRUST-01E 게이트와 같은 축).
+ * 🔴 이 응답은 확정이 아니다. 확정은 POST(서버 재검증 → confirm_price RPC)만 만든다.
+ * 쿼리: scope=PRODUCT|CHANNEL · channel=smartstore|coupang · price=확정하려는 금액(옵션별 가격 미리 계산용, 선택)
+ */
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireUser();
+  if (!auth.ok) return auth.response;
+  const { id } = await params;
+  const url = new URL(request.url);
+  const scopeParam = url.searchParams.get("scope");
+  const scope: ConfirmationScope = scopeParam === "CHANNEL" ? "CHANNEL" : "PRODUCT";
+  const channelParam = url.searchParams.get("channel") as ConfirmationChannel | null;
+  const channel = scope === "CHANNEL" && channelParam && CHANNELS.includes(channelParam) && channelParam !== "lotteon" ? channelParam : null;
+  if (scope === "CHANNEL" && !channel) {
+    return NextResponse.json({ ok: false, code: "INVALID_REQUEST", message: "확인할 채널을 지정해 주세요." }, { status: 400 });
+  }
+  const priceRaw = Number(url.searchParams.get("price"));
+  const price = Number.isInteger(priceRaw) && priceRaw > 0 ? priceRaw : null;
+
+  const snapshot = await getSnapshotRaw(id, auth.user.workspaceId);
+  if (!snapshot) return NextResponse.json({ ok: false, code: "SNAPSHOT_NOT_FOUND", message: "저장된 상품을 찾지 못했습니다." }, { status: 404 });
+  const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
+
+  const cost = await loadServerCostStatus(id);
+  if (cost.reason === "LOOKUP_FAILED") {
+    return NextResponse.json(
+      { ok: false, code: "COST_LOOKUP_FAILED", message: "원가 확인 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." },
+      { status: 503 },
+    );
+  }
+  const serverPricing = await loadServerPricingContext();
+  if (!serverPricing.ok) {
+    return NextResponse.json({ ok: false, code: serverPricing.code, message: serverPricing.message }, { status: 503 });
+  }
+  const pricing = price != null ? computeServerPricing(product, price, serverPricing.rates, serverPricing.roundingUnit) : null;
+  const recommended = computeServerPricing(product, 1, serverPricing.rates, serverPricing.roundingUnit).recommendedKrw;
+  const active = await loadActiveConfirmation(id, scope, channel);
+  if (!active.ok) {
+    return NextResponse.json(
+      { ok: false, code: "CONFIRMATION_LOOKUP_FAILED", message: "가격 확정 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." },
+      { status: 503 },
+    );
+  }
+  return NextResponse.json({
+    ok: true,
+    snapshotId: id,
+    scope,
+    channel,
+    originalPrice: { amount: product.price.value.amount, currency: product.price.value.currency, validity: product.priceValidity },
+    costStatus: cost.status,
+    costUnresolvedReason: cost.reason,
+    /** 🔴 원가가 확인된 경우에만 A 를 내려준다. */
+    serverRecommendedPrice: cost.status === "VERIFIED" ? recommended : null,
+    /** 원가 미확정일 때 「입력한 금액이 A 와 같아 확정할 수 없다」만 알려 준다(A 자체는 숨긴다). */
+    priceEqualsRecommended: cost.status === "UNRESOLVED" && price != null && recommended != null && recommended === price,
+    optionPrices: pricing?.optionPrices ?? null,
+    unresolvedOptionIds: pricing?.unresolvedOptionIds ?? null,
+    pricingBasis: { rateSource: serverPricing.rateSource, rateDate: serverPricing.rateDate, roundingUnit: serverPricing.roundingUnit },
+    activeConfirmation: active.confirmation,
   });
 }

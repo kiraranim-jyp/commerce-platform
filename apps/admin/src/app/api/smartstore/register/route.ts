@@ -23,6 +23,8 @@ import {
 } from "@commerce/listing";
 import { buildChannelPriceAuditRecord } from "@/lib/channel-price-audit";
 import { requireRegistrationAccess } from "@/lib/auth/require-registration-access";
+import { checkRegistrationPriceGate } from "@/lib/registration/price-confirmation-server";
+import { extractNaverOutgoingPrices } from "@/lib/registration/outgoing-prices";
 import { loadProductDetailOverride } from "@/lib/product-detail-override";
 import { createGateMessage, resolveCreateGate, resolveLifecycle } from "@/app/pipeline/commerce/channel-lifecycle";
 import { buildExistingRegistrationNotice } from "@/app/api/_lib/existing-registration";
@@ -288,6 +290,41 @@ export async function POST(request: Request) {
     payload,
     channelPriceRecord,
   });
+
+  /* ══ 🔴🔴 TRUST-01F STEP 5 — 등록 가격 게이트(신규 등록 POST · 수정 PUT 공통) ══════════
+     «외부로 나가는 그 payload» 의 salePrice + optionCombinations(차액 → 절대가)를 검증한다.
+     원가 미확인 상품은 ACTIVE 가격 확정과 범위·기본가·옵션 tuple·옵션별 가격이 정확히 같아야 한다.
+     🔴 PUT 은 전체 교체라 가격이 «늘» 실린다 ⟹ 가격이 기존과 같아도 확정 기록이 필요하다.
+     🔴 네이버 호출 «전» 에 끊는다(외부 호출 0회). */
+  const blockByPriceGate = async (operation: "CREATE" | "UPDATE"): Promise<NextResponse | null> => {
+    const verdict = await checkRegistrationPriceGate({
+      snapshotId,
+      workspaceId: access.user.workspaceId,
+      channel: "smartstore",
+      outgoing: extractNaverOutgoingPrices(payload),
+    });
+    if (verdict.ok) {
+      logStep("가격 확정 확인", "success", verdict.basis === "COST_VERIFIED" ? "원가가 확인된 상품입니다." : "셀러가 확정한 가격과 일치합니다.");
+      return null;
+    }
+    logStep("가격 확정 확인", "failed", verdict.message);
+    const result = withMeta({
+      status: "FAILED",
+      platform: "smartstore",
+      mode: "LIVE",
+      retryable: false,
+      payload,
+      priceGateCode: verdict.code,
+      error: {
+        step: "VALIDATION",
+        message: verdict.message,
+        retryable: false,
+        resolution: operation === "UPDATE" ? "가격 확정 후 다시 수정해 주세요." : "가격 확정 후 다시 등록해 주세요.",
+      },
+    });
+    await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
+    return NextResponse.json(result);
+  };
 
   const credentials = await getNaverCredentials();
   if (!credentials) {
@@ -928,6 +965,10 @@ export async function POST(request: Request) {
         return NextResponse.json(result);
       }
 
+      /* 🔴 TRUST-01F STEP 5 — PUT 직전 가격 게이트(되돌리기·확인을 «마친» 최종 payload 기준). */
+      const updateGate = await blockByPriceGate("UPDATE");
+      if (updateGate) return updateGate;
+
       /* 🔴 ①에서 읽은 스냅샷을 그대로 넘긴다. 다시 읽으면 그 사이에 값이 바뀔
          수 있고, 그러면 «판단한 상태» 와 «preflight 가 검사한 상태» 가 달라진다.
          같은 것을 보고 정하고 보낸다. */
@@ -1137,6 +1178,10 @@ export async function POST(request: Request) {
     await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
     return NextResponse.json(result);
   }
+
+  /* 🔴 TRUST-01F STEP 5 — 신규 등록(POST) 직전 가격 게이트. */
+  const createGate = await blockByPriceGate("CREATE");
+  if (createGate) return createGate;
 
   try {
     const response = await callNaverApi(accessToken, {

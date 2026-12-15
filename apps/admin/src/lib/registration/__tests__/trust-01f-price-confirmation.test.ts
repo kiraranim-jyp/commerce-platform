@@ -93,8 +93,10 @@ describe("C. 등록 판정 — 원가 미확인", () => {
     expect(evalP({ outgoingOptions: [...outgoing(), { variantId: "v3", optionValues: { size: "8Y" }, priceKrw: 220000 }] })).toMatchObject({
       code: "OPTION_SET_MISMATCH",
     }));
-  it("C-8 옵션 삭제 → 차단", () =>
-    expect(evalP({ outgoingOptions: outgoing([{ variantId: "v1", priceKrw: 200000 }]) })).toMatchObject({ code: "OPTION_SET_MISMATCH" }));
+  /* 🔴 STEP 5 정책 개정(CPO 2-3): 확정 기록에만 있고 payload 에서 빠진 옵션(재고 미확인 제외 등)은 «허용» 한다.
+     빠진 옵션은 팔지 않는 옵션이고, 실제 전송되는 옵션은 전부 확정 기록과 일치해야 한다. */
+  it("C-8 payload 에서 빠진 옵션(확정 기록에만 있음)은 허용", () =>
+    expect(evalP({ outgoingOptions: outgoing([{ variantId: "v1", priceKrw: 200000 }]) })).toEqual({ ok: true, basis: "SELLER_CONFIRMED" }));
   it("C-9 같은 id 인데 옵션 값이 바뀜 → 차단", () =>
     expect(
       evalP({ outgoingOptions: outgoing([{ variantId: "v1", priceKrw: 200000, optionValues: { size: "5Y", color: "red" } }, { variantId: "v2", priceKrw: 215000 }]) }),
@@ -141,9 +143,16 @@ vi.mock("@/app/api/price-history/_lib/price-observations", async (orig) => ({
   ...(await orig<typeof import("@/app/api/price-history/_lib/price-observations")>()),
   getPriceHistoryResult: async () => h.history,
 }));
-vi.mock("@/lib/exchange-rates", () => ({ fetchLiveExchangeRates: async () => ({ rates: RATES, fetchedAt: "t", source: "test" }) }));
+vi.mock("@/lib/exchange-rates", () => ({ fetchLiveExchangeRates: async () => ({ rates: RATES, fetchedAt: "t", rateDate: "2026-12-14", source: "frankfurter" }) }));
 vi.mock("@/app/api/coupang/_lib/seller-profile", () => ({ getDefaultSellerProfile: async () => ({ priceRoundingUnit: 10 }) }));
-vi.mock("@/lib/supabase-admin", () => ({ getSupabaseAdmin: () => ({ rpc: h.rpc }) }));
+vi.mock("@/lib/supabase-admin", () => ({
+  getSupabaseAdmin: () => {
+    const chain: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "is", "limit"]) chain[m] = () => chain;
+    chain.then = (res: (v: unknown) => unknown) => Promise.resolve({ data: [], error: null }).then(res);
+    return { rpc: h.rpc, from: () => chain };
+  },
+}));
 
 const post = async (body: Record<string, unknown>, id = "s1") => {
   const { POST } = await import("@/app/api/snapshots/[id]/price-confirmation/route");
@@ -212,5 +221,35 @@ describe("E. 확정 API", () => {
     const r = await post({ ...ok, acknowledgeCostUnresolved: undefined });
     expect(r.status).toBe(200);
     expect(h.rpc.mock.calls[0][1]).toMatchObject({ p_cost_status: "VERIFIED", p_evidence: ["o1"] });
+  });
+});
+
+/* ════════ F. 확정 화면 조회(GET) — STEP 7 ════════ */
+const get = async (qs: string, id = "s1") => {
+  const { GET } = await import("@/app/api/snapshots/[id]/price-confirmation/route");
+  const res = await GET(new Request(`http://x?${qs}`), { params: Promise.resolve({ id }) });
+  return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+};
+describe("F. 확정 화면 조회 API", () => {
+  beforeEach(() => {
+    h.snapshot = { workspace: { canonicalProduct: product() } };
+    h.history = { ok: true, records: [] };
+  });
+  it("F-1 원가 미확정이면 A 를 내려주지 않는다 · 입력가가 A 와 같으면 그 사실만 알린다", async () => {
+    const a = computeServerPricing(product(), 1, RATES, 10).recommendedKrw as number;
+    const r = await get(`scope=PRODUCT&price=${a}`);
+    expect(r.json).toMatchObject({ ok: true, costStatus: "UNRESOLVED", serverRecommendedPrice: null, priceEqualsRecommended: true, activeConfirmation: null });
+    expect((r.json.optionPrices as unknown[]).length).toBe(2);
+  });
+  it("F-2 원가 확인이면 A 를 내려준다", async () => {
+    h.history = { ok: true, records: [{ id: "o1", sourceLabel: "ORIGIN_FX", checkedAt: "2026-12-10T00:00:00Z", currency: "EUR", soldOut: false, priceKrw: 150000, salePriceKrw: null }] };
+    const r = await get("scope=PRODUCT");
+    expect(r.json.serverRecommendedPrice).toBe(computeServerPricing(product(), 1, RATES, 10).recommendedKrw);
+  });
+  it("F-3 남의 스냅샷 404 · 원가 조회 실패 503 · 롯데ON 채널 범위 400", async () => {
+    expect((await get("scope=PRODUCT", "other")).status).toBe(404);
+    expect((await get("scope=CHANNEL&channel=lotteon")).status).toBe(400);
+    h.history = { ok: false, records: [] };
+    expect((await get("scope=PRODUCT")).status).toBe(503);
   });
 });
