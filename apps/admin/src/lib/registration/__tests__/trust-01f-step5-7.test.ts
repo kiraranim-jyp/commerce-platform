@@ -409,6 +409,8 @@ describe("E. 서버 환율·판매자 반올림(fail-closed)", () => {
 const ROOT = join(__dirname, "..", "..", "..");
 const src = (rel: string) =>
   readFileSync(join(ROOT, rel), "utf8")
+    // 🔴 Windows 체크아웃(core.autocrlf=true)은 CRLF 다 — '\n' 리터럴 위치 단언이 플랫폼마다 갈리지 않게 한다.
+    .replace(/\r\n/g, "\n")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:"'`])\/\/.*$/gm, "$1");
 
