@@ -138,3 +138,47 @@ PGlite 하니스(`pg-verify.mjs`)는 위의 기본 권한을 **그대로 재현�
    - 확정 절차: 경고 확인, 옵션가 목록, A 와 같은 금액 거부 안내.
    - 「적용」 버튼은 `RECOMMENDED_APPLIED` 출처(감사용).
 6. 테스트·변이(CPO 목록) → 전체 회귀(`node scripts/regression-safe.mjs`) → typecheck → build → Preview → CPO 에 Merge·migration 적용 순서를 보고한다.
+
+## 9. CPO 확인 요청 — 6개 사유 차이 (2026-12-15)
+
+이전 분류(기존 미확인 114 / 관측 없음 105)와 이번 CONTROL(108 / 111)이 6개 다르다. 그 6개를 상품 단위로 특정했다:
+
+| snapshot | 상태 | 원본 관측 | 정적 가격 | 원본 URL |
+|---|---|---|---|---|
+| 337e7da5-9cf1-4ac7-afc2-f93238356d60 | 작업 중 | 0건 | KRW | junioredition.com/**en-kr**/…/jody-t… |
+| 8688c329-2ca5-4745-b4f4-8571dd67bcee | 작업 중 | 0건 | KRW | junioredition.com/**en-kr**/…/stamp-bloom-all-over-… |
+| 4e663d39-aba2-4c04-8608-4cab01f1bb98 | 작업 중 | 0건 | KRW | 같은 상품 |
+| 6d27405c-8da6-4930-a305-8ec6fa4d0357 | 작업 중 | 0건 | KRW | 같은 상품 |
+| bd0640a2-709e-4dbc-b6bd-e1ba44519f19 | 작업 중 | 0건 | KRW | 같은 상품 |
+| 3facf915-ac74-472f-8feb-663b307c795c | 작업 중 | 0건 | KRW | 같은 상품 |
+
+- 원인: 예전 MI 규칙 MI-ORIGIN-KRW-LEGACY ②(「관측 0건 + `/xx-kr/` KRW 정적가 ⟹ 원가 미확정」)이 이 6개를 `SOURCE_PRICE_NOT_VERIFIED` 로 표시했다.
+- 새 owner 는 관측이 0건이므로 `NO_OBSERVATION` 으로 표시한다.
+- 조회 시점·스크립트 차이가 **아니다**. 두 분류 모두 같은 덤프(2026-12-14 22:50 UTC)에서 나왔고 판정 결과(UNRESOLVED)도 같다.
+- **새 분류가 사실에 맞다** — 원본가를 «확인하려다 실패한» 기록이 없고 확인 자체가 없었다.
+  화면 문구는 「저장된 상품 가격은 원가로 쓰지 않습니다」가 된다(승인 문구).
+
+## 10. 진행 상태 (2026-12-15 갱신)
+
+- STEP 4 완료:
+  - `migrations_manual/086_price_confirmations.sql` — 🔴 운영 미적용. PGlite 32/32.
+  - `lib/registration/price-confirmation.ts` — 순수 판정. 옵션은 `variantId` + 정규화한 옵션 값으로 비교하고 순서는 무시한다.
+  - `price-confirmation-server.ts` — 조회는 fail-closed.
+  - `POST /api/snapshots/[id]/price-confirmation`.
+  - 계약 `lib/registration/__tests__/trust-01f-price-confirmation.test.ts` 30건.
+- 🔴 순서 주의:
+  - 등록 게이트(STEP 5)를 배포하면 086 이 없는 DB 에서는 확정 조회가 실패한다.
+  - 그 결과 원가 미확인 상품 379개의 등록이 **전부** 막힌다(fail-closed).
+  - ⟹ **migration 적용 → Merge** 순서를 지킨다.
+- 남은 것 — STEP 5~7:
+  1. 세 route 에 `checkRegistrationPriceGate` 연결.
+     - 입력은 **실제 payload 에서 꺼낸** 기본가와 옵션별 가격이다. 클라이언트가 보낸 listing 값이 아니다.
+     - 스마트스토어: `optionCombinations` 는 차액이므로 기본가 + 차액으로 옵션 절대가를 만든다.
+     - 쿠팡: `items[].salePrice` ↔ variant id. 옵션별 item 이 어떤 variant 에서 나왔는지 매핑해야 한다.
+     - 롯데ON: `itmLst[].slPrc` ↔ variant id.
+     - 스마트스토어 PUT 포함.
+  2. 롯데ON `register` + `payload-preview` → 서버 환율 + 셀러 프로필 반올림 단위.
+  3. 화면 확정 절차.
+     - 경고 확인 → 확정 API 호출 → 성공한 가격만 `priceOverrideKrw`/채널 가격에 반영 → 스냅샷 저장.
+     - 「적용」 버튼은 `RECOMMENDED_APPLIED` 출처(감사용).
+  4. 변이, 전체 회귀, typecheck, build, Preview.
