@@ -74,10 +74,8 @@ import { getSearchInterestRatio } from "./market-signals-cache";
 import { getDefaultSellerProfile } from "@/app/api/coupang/_lib/seller-profile";
 import { getSnapshot } from "../../snapshots/_lib/snapshot";
 import {
-  getPriceHistory,
-  isKrLocaleStaticOriginPrice,
-  isLatestOriginCheckUnverified,
-  selectCostBasisOriginObservations,
+  getPriceHistoryResult,
+  resolveOriginCostStatus,
 } from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
@@ -343,11 +341,21 @@ export async function computeMarketIntelligence(
     : null;
   const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
 
-  const [originRecords, domesticHistory, domesticShopHistory] = await Promise.all([
-    getPriceHistory(snapshotId, "SELLER_ORIGIN"),
-    getPriceHistory(snapshotId, "NAVER_SHOPPING"),
-    getPriceHistory(snapshotId, "DOMESTIC_SHOP"),
+  /* 🔴 TRUST-01F — 세 조회 모두 «조회 실패» 와 «0건» 을 가른다(getPriceHistoryResult). */
+  const [originResult, domesticResult, domesticShopResult] = await Promise.all([
+    getPriceHistoryResult(snapshotId, "SELLER_ORIGIN"),
+    getPriceHistoryResult(snapshotId, "NAVER_SHOPPING"),
+    getPriceHistoryResult(snapshotId, "DOMESTIC_SHOP"),
   ]);
+  const originRecords = originResult.records;
+  const domesticHistory = domesticResult.records;
+  const domesticShopHistory = domesticShopResult.records;
+  /** 🔴 TRUST-01F — 조회에 실패한 관측 축. 「0건」으로 읽히지 않게 응답에 싣는다. */
+  const priceHistoryLookupFailures = [
+    ...(originResult.ok ? [] : ["SELLER_ORIGIN" as const]),
+    ...(domesticResult.ok ? [] : ["NAVER_SHOPPING" as const]),
+    ...(domesticShopResult.ok ? [] : ["DOMESTIC_SHOP" as const]),
+  ];
   // GLOBAL-MARKET ③(CPO 지시, 2026-09-11) — run-price-check가 이제 같은
   // SELLER_ORIGIN 소스에 "확인만 해 둔 다른 시장"(en-de/en-int …) 행도 쌓는다.
   // 아래 원가(costPriceKrw = originHistory[0])·원가추세·costBasis는 전부
@@ -360,12 +368,15 @@ export async function computeMarketIntelligence(
   // 시장 가격 기준이어야 하므로(₩168,000은 판매처가 한국 방문자에게 보여주는
   // 자체 환산가다) 선택 규칙을 헬퍼 한 곳에 모았다 — 아래 costPriceKrw/costBasis/
   // 원가추세는 전부 이 배열만 읽으므로 판정 로직 자체는 그대로다.
-  /** 🔴 MI-COST-BASIS-GUARD — 마지막 원본 확인이 원본가를 검증하지 못했으면 원가는 미확정이다. */
-  const originCostUnverified =
-    isLatestOriginCheckUnverified(originRecords) ||
-    /** 🔴 MI-ORIGIN-KRW-LEGACY ② — 관측이 없고 정적 원본가가 /xx-kr/ 의 KRW 면 원가 미확정. */
-    (originRecords.length === 0 && isKrLocaleStaticOriginPrice(product.sourceUrl, product.price.value.currency));
-  const originHistory = originCostUnverified ? [] : selectCostBasisOriginObservations(originRecords);
+  /**
+   * 🔴🔴 TRUST-01F(CPO 확정 2026-12-15) — 원가 판정은 단일 owner `resolveOriginCostStatus` 가 한다.
+   * 🔴 관측 0건 · 최신 품절 · 최신 가격 없음 · 원본가 미검증 · 조회 실패 ⟹ 전부 UNRESOLVED.
+   *    정적 스냅샷 가격(product.price)으로 원가를 만드는 경로(예전 STATIC_SNAPSHOT)는 없다.
+   *    (예전 MI-ORIGIN-KRW-LEGACY ② 의 /xx-kr/ KRW 정적가 규칙은 「관측 0건 = UNRESOLVED」에 포함된다.)
+   * 🟢 originHistory 는 원가 근거 행(추세·표시용)이고, 원가 «값» 은 originCost.costRecord 에서만 나온다.
+   */
+  const originCost = resolveOriginCostStatus({ records: originRecords, lookupFailed: !originResult.ok });
+  const originHistory = originCost.costBasisHistory;
 
   // P-19-B Sprint 7(CPO 지시, 2026-09-02) — "🟢 동일상품 확인" 가격과 "🟡 비교상품"
   // 시장 참고가격을 완전히 분리된 두 버킷으로 집계한다. domestic_product_links의
@@ -946,12 +957,13 @@ export async function computeMarketIntelligence(
   const domesticShopTrend30d = computePriceTrend(domesticShopHistory, 30);
 
   const currentSellingPriceKrw = product.priceOverrideKrw?.value ?? null;
-  const costPriceKrw = originHistory[0]?.priceKrw ?? null;
+  /* 🔴 TRUST-01F — 원가 값은 판정 owner 가 VERIFIED 로 고른 행에서만 나온다(품절·미검증 행 금지). */
+  const costPriceKrw = originCost.costRecord?.priceKrw ?? null;
   // N-4.18-Q3 P0-2 — run-price-check.ts가 sourceLabel에 남긴 원가 근거
   // ("KR_MARKET" 실제 한국 표시가 우선 / "ORIGIN_FX" 원문×환율 폴백)를
   // 그대로 읽는다. 이 관측 이전(마이그레이션/코드 배포 이전) 저장분은
   // sourceLabel이 없어 null(과거 관측은 항상 ORIGIN_FX였던 것과 같다).
-  const costBasis = (originHistory[0]?.sourceLabel as "KR_MARKET" | "ORIGIN_FX" | null | undefined) ?? null;
+  const costBasis = (originCost.costRecord?.sourceLabel as "KR_MARKET" | "ORIGIN_FX" | null | undefined) ?? null;
   const decision =
     currentSellingPriceKrw != null && costPriceKrw != null
       ? computePriceDecision({
@@ -989,9 +1001,11 @@ export async function computeMarketIntelligence(
   // observation은 최신이어도 원가 기준으로 승격하지 않는다(CPO 명시).
   // originalPriceKrw(정가)는 이 우선순위 어디에도 없다 — 원가 계산에 사용 금지,
   // 표시 전용(CPO 명시).
-  type CostSource = "LATEST_SALE" | "LATEST_PRICE" | "STATIC_SNAPSHOT" | "UNVERIFIED_SOURCE_PRICE";
-  const latestOrigin = originHistory[0] ?? null;
-  let costSource: CostSource = originCostUnverified ? "UNVERIFIED_SOURCE_PRICE" : "STATIC_SNAPSHOT";
+  // 🔴🔴 TRUST-01F(CPO 확정 2026-12-15) — ③ STATIC_SNAPSHOT 경로를 없앴다. 관측이 없거나 최신이
+  //    품절이면 정적 가격으로 원가를 만들지 않고 UNVERIFIED_SOURCE_PRICE(원가 미확인)다.
+  type CostSource = "LATEST_SALE" | "LATEST_PRICE" | "UNVERIFIED_SOURCE_PRICE";
+  const latestOrigin = originCost.costRecord;
+  let costSource: CostSource = "UNVERIFIED_SOURCE_PRICE";
   let resolvedOriginalAmount = product.price.value.amount;
   let resolvedOriginalCurrency = product.price.value.currency;
   if (latestOrigin && latestOrigin.soldOut !== true) {
@@ -1015,16 +1029,10 @@ export async function computeMarketIntelligence(
    * 두 숫자가 서로 다른 환율 위에 서게 된다.
    */
   let liveRates: Record<string, number> | undefined;
-  // STATIC_SNAPSHOT일 때만 기존 priceValidity 게이트를 그대로 유지한다(회귀
-  // 방지). LATEST_SALE/LATEST_PRICE는 이미 실측된 값이라 이 게이트와 무관하다.
+  // 🔴 TRUST-01F — 원가는 실측(LATEST_SALE/LATEST_PRICE)에서만 나온다. 정적 가격 게이트는 더 없다.
   const hasResolvedPrice = resolvedOriginalAmount > 0 && Boolean(resolvedOriginalCurrency);
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증이면 정적 가격으로도 원가를 만들지 않는다(미확정). */
-  const canComputeCost =
-    costSource === "UNVERIFIED_SOURCE_PRICE"
-      ? false
-      : costSource !== "STATIC_SNAPSHOT"
-        ? hasResolvedPrice
-        : product.priceValidity === "VALID" && hasResolvedPrice;
+  const canComputeCost = costSource === "UNVERIFIED_SOURCE_PRICE" ? false : hasResolvedPrice;
   /**
    * 🔴 MI-P0-COST-02(CEO 확정, 2026-09-21) — **UI 기본값과 MI Evidence 를 가른다.**
    *
@@ -1619,8 +1627,11 @@ export async function computeMarketIntelligence(
       costPriceKrw,
       costBasis,
       /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(API·UI 전달). null 이면 해당 없음. */
-      costUnresolvedReason: originCostUnverified ? ("SOURCE_PRICE_NOT_VERIFIED" as const) : null,
+      /** 🔴 TRUST-01F — 사유는 판정 owner 가 정한다(NO_OBSERVATION · LATEST_SOLD_OUT · … · LOOKUP_FAILED). */
+      costUnresolvedReason: originCost.reason,
     },
+    /** 🔴 TRUST-01F — 조회에 실패한 관측 축(「0건」과 다르다). */
+    priceHistoryLookupFailures,
     /**
      * UX 2.4(CEO 지시, 2026-09-11) — "원래 얼마고, 이 판매자는 한국/미국/유럽에서
      * 각각 얼마에 팔고 있지?"에 답할 값. GLOBAL-MARKET ②③이 en-kr/en-us/en-fr/

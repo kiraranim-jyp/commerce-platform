@@ -82,6 +82,9 @@ export interface RegistrationStepLog {
 
 export interface ListingResult {
   status: ListingStatus;
+  /** 🔴 TRUST-01F STEP 5 — 등록 가격 게이트가 막았을 때의 사유 코드(예: CONFIRMATION_REQUIRED).
+   *  표준 ErrorCode 를 늘리지 않고 별도 칸에 둔다 — 화면이 「가격 확정 필요」를 가려 안내한다. */
+  priceGateCode?: string;
   platform: PlatformId;
   mode: ExecutionMode;
   externalProductId?: string;

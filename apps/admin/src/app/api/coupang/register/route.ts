@@ -17,6 +17,8 @@ import { loadProductDetailOverride } from "@/lib/product-detail-override";
 import { buildChannelPriceAuditRecord, buildPriceBreakdownSnapshot } from "@/lib/channel-price-audit";
 import { isRegistrationSafeImageUrl } from "@commerce/shared";
 import { requireRegistrationAccess } from "@/lib/auth/require-registration-access";
+import { checkRegistrationPriceGate } from "@/lib/registration/price-confirmation-server";
+import { extractCoupangOutgoingPrices, extractCoupangUpdateOutgoingPrices } from "@/lib/registration/outgoing-prices";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { getCoupangCredentials, getVendorUserId } from "../_lib/env";
 import { getDefaultDescriptionTemplate } from "../_lib/description-template";
@@ -398,6 +400,21 @@ export async function POST(request: Request) {
          `buildCoupangPayload` 도 같은 값을 쓴다(build-payload.ts: sellerProductName:
          listing.title). 같은 값을 빌더 «없이» 얻는다. */
       title: listing.title,
+      /* ══ 🔴🔴 TRUST-01F 마감(CPO ②) — 쿠팡 UPDATE 가격 게이트 ══════════════════════
+         PUT body 는 GET baseline 위에 수정분을 얹은 «전문» 이라 items[].salePrice(등록된 가격)가 «그대로 실린다».
+         가격 변경 여부가 아니라 «가격을 실제로 전송하는가» 가 기준이다 ⟹ 실리면 확정 기록과 같아야 한다.
+         가격이 하나도 실리지 않는 body 면 확인을 강제하지 않는다(NO_PRICE_IN_PAYLOAD).
+         🔴 이 가격은 환율로 «계산하지 않았다»(쿠팡에 이미 있는 값) ⟹ 환율 근거 비교는 하지 않는다(fx: null). */
+      beforeSubmit: async (outgoingBody) => {
+        const verdict = await checkRegistrationPriceGate({
+          snapshotId,
+          workspaceId: access.user.workspaceId,
+          channel: "coupang",
+          outgoing: extractCoupangUpdateOutgoingPrices(outgoingBody, product),
+          fx: null,
+        });
+        return verdict.ok ? { ok: true } : { ok: false, code: verdict.code, message: verdict.message };
+      },
     });
 
     if (!execution.ok) {
@@ -408,6 +425,7 @@ export async function POST(request: Request) {
         mode: "LIVE",
         retryable: execution.retryable,
         externalProductId: link?.externalProductId,
+        ...(execution.priceGateCode ? { priceGateCode: execution.priceGateCode } : {}),
         error: {
           /* 읽기 실패·전송 실패는 쿠팡 쪽 사정이고, 나머지는 우리가 «보내지
              않기로 정한» 것이다 — 셀러가 할 일이 다르므로 구분해서 적는다. */
@@ -945,6 +963,35 @@ export async function POST(request: Request) {
     await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
     return NextResponse.json(result);
   }
+
+  /* ══ 🔴🔴 TRUST-01F STEP 5 — 등록 가격 게이트(쿠팡 신규 등록) ══════════════════
+     «외부로 나가는 그 payload» 의 items[].salePrice 를 옵션별로 검증한다. item ↔ variant 대응은
+     빌더 순서 + itemName 옵션 접미사가 모두 맞을 때만 인정한다(outgoing-prices.ts).
+     🔴 쿠팡 호출 «전» 에 끊는다. UPDATE(editedFields) 경로는 상품명만 보내고 가격 축을 «열지 않았다»
+        (update-execution.ts — CoupangProductEdits 에 가격 칸이 없다) ⟹ 가격 검증을 강제하지 않는다. */
+  const priceGate = await checkRegistrationPriceGate({
+    snapshotId,
+    workspaceId: access.user.workspaceId,
+    channel: "coupang",
+    outgoing: extractCoupangOutgoingPrices(payload, product, listing.title),
+    /* 🔴 CPO ④ — buildCoupangPayload 에 넘긴 «그» 서버 환율. */
+    fx: { source: rateSnapshot.source, rates: rateSnapshot.rates, rateDate: rateSnapshot.rateDate ?? null },
+  });
+  if (!priceGate.ok) {
+    logStep("가격 확정 확인", "failed", priceGate.message);
+    const result = withMeta({
+      status: "FAILED",
+      platform: "coupang",
+      mode: "LIVE",
+      retryable: false,
+      payload,
+      priceGateCode: priceGate.code,
+      error: { step: "VALIDATION", code: "CP005", message: priceGate.message, retryable: false, resolution: "가격 확정 후 다시 등록해 주세요." },
+    });
+    await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
+    return NextResponse.json(result);
+  }
+  logStep("가격 확정 확인", "success", priceGate.basis === "COST_VERIFIED" ? "원가가 확인된 상품입니다." : "셀러가 확정한 가격과 일치합니다.");
 
   try {
     const { value: response, attempts } = await withRetry(

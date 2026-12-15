@@ -177,6 +177,7 @@ import {
 import { WorkflowPanel } from "./commerce/WorkflowPanel";
 import { PRICE_SURFACE_ANCHOR_ID, StageBody } from "./commerce/StageBody";
 import { PriceEditor } from "./commerce/PriceEditor";
+import { recommendedPriceGate } from "./commerce/price-axis-status";
 import { PriceCalculationDetail } from "./commerce/PriceCalculationDetail";
 // MI-FINAL-UX-3(CEO 지시, 2026-09-12) — 상세 계산과 수익성 요약이 같은 숫자를
 // 말하게 하는 단 하나의 함수. 여기서 한 번, 상세 계산이 draft로 한 번 부른다.
@@ -191,6 +192,7 @@ import {
   type WorkflowNavTarget,
 } from "./commerce/workflow";
 import { SourceDataView } from "./commerce/SourceDataView";
+import { PriceConfirmationPanel } from "./commerce/PriceConfirmationPanel";
 import type { WorkspaceItem } from "./types";
 
 /**
@@ -1505,6 +1507,8 @@ export function CommerceWorkspace({
    * 사라져서 다시 보여줄 수 없게 된다. 어댑터는 이 값이 있으면 환율 추정 대신
    * 이 값을 우선 쓴다(packages/marketplace의 각 adapter 참고). */
   function updateSalePriceKrw(amountKrw: number) {
+    /* 🔴 TRUST-01F STEP 7 — 이 값(USER_EDITED · 「적용」 버튼 포함)은 등록 가격 게이트가 «확정» 으로 인정하지 않는다.
+       원가 미확정 상품은 price_confirmations 의 ACTIVE 기록과 실제 전송 payload 가 같아야 한다. */
     setProduct((prev) => ({
       ...prev,
       priceOverrideKrw: { value: amountKrw, source: "USER_EDITED" as FieldSource, confidence: 1 },
@@ -2048,20 +2052,31 @@ export function CommerceWorkspace({
    * 같은 숫자로 따라온다. 입력 중에만 잠깐 다른 것은 "저장 전/후"라는 사실
    * 그대로이지 두 공식이 갈라진 것이 아니다.
    */
+  /**
+   * TRUST-01E 추가(CPO 2026-12-14) — **원가 검증 전에는 A 를 만들지 않는다(fail-closed).**
+   * A 는 등록 어댑터의 기본 판매가와 같은 계산이다. 이 상품(snapshotId 일치)의 MI 응답이
+   * 원가 검증을 «명시적으로» 마쳤을 때만 SHOW — 로딩·오류·응답 없음·이전 상품 응답은 전부 숨긴다.
+   * 🔴 가드를 이 변수 «안» 에 둔다 — A 를 받는 네 자리(요약 · 결론 · 적용 · 편집기)가
+   *    같은 변수 하나를 쓰므로 한 곳만 빠지는 일이 구조적으로 없다.
+   * 🔴 화면 보호일 뿐이다 — 등록 경로(listingPrice · 채널 어댑터)는 바뀌지 않았다(2단계 별도).
+   */
+  const recommendedPriceGateState = recommendedPriceGate(marketComparison?.costVerification ?? null, snapshotId ?? null);
   const recommendedPriceKrw = useMemo(
     () =>
-      resolveListingPrice(
-        {
-          priceOverrideKrw: null,
-          originalAmount: product.price.value.amount,
-          originalCurrency: product.price.value.currency,
-          priceBreakdown: product.priceBreakdown,
-          priceValidity: product.priceValidity,
-        },
-        exchangeRates?.rates,
-        priceRoundingUnit ?? undefined,
-      ).priceKrw,
-    [product, exchangeRates, priceRoundingUnit],
+      recommendedPriceGateState !== "SHOW"
+        ? null
+        : resolveListingPrice(
+            {
+              priceOverrideKrw: null,
+              originalAmount: product.price.value.amount,
+              originalCurrency: product.price.value.currency,
+              priceBreakdown: product.priceBreakdown,
+              priceValidity: product.priceValidity,
+            },
+            exchangeRates?.rates,
+            priceRoundingUnit ?? undefined,
+          ).priceKrw,
+    [product, exchangeRates, priceRoundingUnit, recommendedPriceGateState],
   );
 
   /**
@@ -3876,6 +3891,8 @@ export function CommerceWorkspace({
              */
             costPriceKrw={marketComparison?.costPriceKrw ?? null}
             costUnresolvedReason={marketComparison?.costUnresolvedReason ?? null}
+            /** TRUST-01E — 세 축 상태(패널이 이미 고른 값 그대로). */
+            priceAxes={marketComparison?.priceAxes ?? null}
             /**
              * ══════════════════════════════════════════════════════════════
              * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 는 여기서 «이미» 만들어져 있다**
@@ -4321,6 +4338,7 @@ export function CommerceWorkspace({
                     <PriceEditor
                       product={product}
                       recommendedPriceKrw={recommendedPriceKrw}
+                      recommendedPriceGate={recommendedPriceGateState}
                       onUpdateSalePriceKrw={updateSalePriceKrw}
                       /* 🔵🔵 UXC-⑥ UX(CEO 지시 2026-11-14) — "왜 이 값인가"의 답을
                          **여기서 펼친다.** 전에는 `onOpenPriceCalculation` 으로
@@ -4336,6 +4354,27 @@ export function CommerceWorkspace({
                             폴백이 아니라 「위로 점프」가 다시 이긴다. */
                       priceCalculationDetail={priceCalculationDetail}
                     />
+                    {/* 🔴🔴 TRUST-01F STEP 7 — 가격 확정 절차. 확정 API 가 성공한 가격만 판매가격/채널 가격에 반영한다
+                        (반영된 product 는 기존 2초 디바운스 저장으로 스냅샷에 실린다). */}
+                    <PriceConfirmationPanel
+                      snapshotId={snapshotId}
+                      scope="PRODUCT"
+                      currentPriceKrw={product.priceOverrideKrw?.value ?? null}
+                      onConfirmed={(price) => updateSalePriceKrw(price)}
+                    />
+                    {(["smartstore", "coupang"] as const)
+                      .filter((ch) => product.channelPriceOverrides?.[ch]?.value != null)
+                      .map((ch) => (
+                        <PriceConfirmationPanel
+                          key={ch}
+                          snapshotId={snapshotId}
+                          scope="CHANNEL"
+                          channel={ch}
+                          channelLabel={ch === "smartstore" ? "스마트스토어" : "쿠팡"}
+                          currentPriceKrw={product.channelPriceOverrides?.[ch]?.value ?? null}
+                          onConfirmed={(price) => updateChannelPriceKrw(ch, price)}
+                        />
+                      ))}
                   </div>
                 ),
                 required: (

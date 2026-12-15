@@ -2,6 +2,7 @@
 
 import type { JSX } from "react";
 import { OverseasReferencePrice } from "./OverseasReferencePrice";
+import type { OriginCostUnresolvedReason } from "@/app/api/price-history/_lib/origin-cost-reason";
 /**
  * 🔵🔵 MI-IDENTITY-REVIEW-COMPLETION-02 — **상세설명 근거는 «표시 전용 어댑터» 로만 온다.**
  * 🔴 추출기를 이 파일이 직접 부르지 않는다 — 경계가 파일 이름에 있어야 다음 사람이
@@ -37,6 +38,7 @@ import {
   /** 🟢 CORE-2AO-R2 — 1차에서 내려온 비용 축 줄들(상세에서 선다). */
   costHoldLines,
   COST_SOURCE_UNVERIFIED_NOTE,
+  COST_NOT_OBSERVED_NOTE,
   PRICE_DETAIL_FOLD_LABEL,
   priceBasisLines,
   type MarketReferencePrices,
@@ -290,6 +292,21 @@ import {
   /** 🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **타입만**(계산은 서버 owner 하나). */
   type ReferenceProfitabilityResult,
 } from "@commerce/pricing";
+import {
+  COST_AXIS_COPY,
+  COST_AXIS_LABEL,
+  DOMESTIC_MARKET_AXIS_COPY,
+  DOMESTIC_MARKET_AXIS_LABEL,
+  OVERSEAS_SELLER_AXIS_COPY,
+  OVERSEAS_SELLER_AXIS_LABEL,
+  PRICE_AXES_HEADING,
+  PROFITABILITY_AXIS_COPY,
+  PROFITABILITY_AXIS_LABEL,
+  RECOMMENDED_PRICE_BOTH_UNCONFIRMED_NOTE,
+  RECOMMENDED_PRICE_COST_UNCONFIRMED_NOTE,
+  recommendedPriceNoteKind,
+  type PriceAxisStatus,
+} from "./price-axis-status";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -446,7 +463,12 @@ export interface MarketPriceComparisonProps {
    */
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  costUnresolvedReason?: OriginCostUnresolvedReason | null;
+  /**
+   * TRUST-01E — 해외 원가 · 국내 시장가 · 해외 판매처 가격 · 수익성 판단 가능 여부.
+   * 없으면(구 호출부·응답 전) 블록을 세우지 않고, 권장가 옆 문장도 기존 조건을 그대로 쓴다.
+   */
+  priceAxes?: PriceAxisStatus | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 권장 판매가격**(CPO 확정 2026-10-26)
@@ -570,6 +592,7 @@ export function MarketPriceComparison({
   brandMarketProfile,
   costPriceKrw,
   costUnresolvedReason,
+  priceAxes = null,
   recommendedPriceKrw,
   marketPriceKrw,
   marketPriceMarginPercent,
@@ -809,6 +832,39 @@ export function MarketPriceComparison({
        * 🔴 내부 토큰(tier · blocker · PRESUMED_SAME)을 **새로 노출하지 않는다** — 서버가
        *    이미 셀러 말로 만들어 보낸 문장을 **읽기만** 한다.
        */}
+      {/* TRUST-01E — 가격 근거 세 축 + 수익성 판단 가능 여부. 금액은 쓰지 않는다(상태만). */}
+      {priceAxes ? (
+        <dl data-testid="market-price-axes" aria-label={PRICE_AXES_HEADING} className="mb-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5">
+          {(
+            [
+              ["cost", COST_AXIS_LABEL, priceAxes.cost, COST_AXIS_COPY[priceAxes.cost]],
+              [
+                "domestic",
+                DOMESTIC_MARKET_AXIS_LABEL,
+                priceAxes.domesticMarket,
+                DOMESTIC_MARKET_AXIS_COPY[priceAxes.domesticMarket],
+              ],
+              [
+                "overseas",
+                OVERSEAS_SELLER_AXIS_LABEL,
+                priceAxes.overseasSeller,
+                OVERSEAS_SELLER_AXIS_COPY[priceAxes.overseasSeller],
+              ],
+              [
+                "profitability",
+                PROFITABILITY_AXIS_LABEL,
+                priceAxes.profitability,
+                PROFITABILITY_AXIS_COPY[priceAxes.profitability],
+              ],
+            ] as const
+          ).map(([key, label, status, copy]) => (
+            <div key={key} data-testid={`market-price-axis-${key}`} data-status={status} className="contents">
+              <dt className="text-[11px] text-text-secondary">{label}</dt>
+              <dd className="text-[11px] text-text-primary">{copy}</dd>
+            </div>
+          ))}
+        </dl>
+      ) : null}
       {hasJudgmentBasis ? (
         <details data-testid="judgment-basis" className="mb-2">
           <summary className="cursor-pointer text-[11px] text-text-tertiary">
@@ -1380,9 +1436,14 @@ export function MarketPriceComparison({
        * 🔴 ⓘ 는 이 블록에 **없다** — ③ 근거 **뒤** 로 내려갔다(④ · CPO 고정 순서).
        */}
       {/** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사실을 말한다(수익성을 확정값처럼 두지 않는다). */}
-      {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" && (
-        <p data-testid="market-cost-unresolved" className="mt-3 text-[11px] font-medium text-text-secondary">
-          {COST_SOURCE_UNVERIFIED_NOTE}
+      {/** 🔴 TRUST-01F — 사유가 무엇이든 원가 미확인이면 말한다. 원본가 미검증은 승인 문구 그대로. */}
+      {costUnresolvedReason != null && (
+        <p
+          data-testid="market-cost-unresolved"
+          data-reason={costUnresolvedReason}
+          className="mt-3 text-[11px] font-medium text-text-secondary"
+        >
+          {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" ? COST_SOURCE_UNVERIFIED_NOTE : COST_NOT_OBSERVED_NOTE}
         </p>
       )}
       {(nextSteps.length > 0 || recommendedPriceKrw != null) && (
@@ -1427,14 +1488,32 @@ export function MarketPriceComparison({
                * 🔴 A `resolveListingPrice` · B · MI 판단 · 가격 계산 기준 · 가격 수정
                *    **변경 0**. 바뀌는 것은 표시 조건과 문구뿐이다.
                */}
-              {referenceProfitability?.marginPercent == null && (
-                <p
-                  data-testid="market-recommended-price-unverified"
-                  className="mt-0.5 text-[11px] text-text-tertiary"
-                >
-                  {RECOMMENDED_PRICE_UNVERIFIED_NOTE}
-                </p>
-              )}
+              {/**
+               * TRUST-01E — 세 축이 있으면 «어느 쪽이 비었는지» 로 문장을 고른다.
+               * 원가만 비었는데 「시장 가격 근거가 없어」라고 말하던 것을 가른다.
+               * 축이 없으면(구 호출부) 기존 조건 그대로다.
+               */}
+              {(() => {
+                const kind = priceAxes
+                  ? recommendedPriceNoteKind(priceAxes)
+                  : referenceProfitability?.marginPercent == null
+                    ? "market"
+                    : null;
+                if (kind == null) return null;
+                return (
+                  <p
+                    data-testid="market-recommended-price-unverified"
+                    data-reason={kind}
+                    className="mt-0.5 text-[11px] text-text-tertiary"
+                  >
+                    {kind === "cost"
+                      ? RECOMMENDED_PRICE_COST_UNCONFIRMED_NOTE
+                      : kind === "both"
+                        ? RECOMMENDED_PRICE_BOTH_UNCONFIRMED_NOTE
+                        : RECOMMENDED_PRICE_UNVERIFIED_NOTE}
+                  </p>
+                );
+              })()}
               {/**
                * 🔵🔵 CORE-UX-SELLER-01 ② — **「그 가격으로 하겠다」를 그 자리에서 끝낸다.**
                *

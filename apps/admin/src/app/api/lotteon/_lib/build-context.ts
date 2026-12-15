@@ -18,6 +18,7 @@ import {
 } from "@commerce/listing";
 import type { ProvenanceField } from "@commerce/shared";
 import { getDefaultSellerProfile, type SellerProfile } from "../../coupang/_lib/seller-profile";
+import { loadServerPricingContext } from "@/lib/registration/server-pricing-context";
 import { SELLER_SETTINGS_UNAVAILABLE_MESSAGE, loadSellerSettings } from "@/lib/seller-settings";
 import { getDefaultDescriptionTemplate } from "../../coupang/_lib/description-template";
 import { findBrandProfileByName } from "../../coupang/_lib/brand-profile";
@@ -81,6 +82,11 @@ export interface LotteOnBuildContext {
      않는다: null 이면 정상, 문자열이면 그 이유다.
      🔴 「판매자 정보가 비었다」가 아니라 「읽지 못했다」일 때만 채워진다. */
   sellerSettingsError: string | null;
+  /** 🔴 TRUST-01F STEP 6 — 서버 환율/판매자 프로필 반올림 단위를 «확인하지 못했을 때» 만 채워진다.
+   *  소비자(register/preview)는 이 값이 있으면 payload 를 만들지 않는다(fail-closed). */
+  pricingError: { code: "EXCHANGE_RATE_UNAVAILABLE" | "SELLER_PROFILE_UNAVAILABLE"; message: string } | null;
+  /** 가격 계산에 «실제로 쓴» 서버 환율·반올림 기준(화면 표시·감사용). */
+  pricingBasis: { rateSource: string; rateDate: string | null; rateFetchedAt: string | null; roundingUnit: number } | null;
 }
 
 function trimOrNull(value: string | undefined): string | null {
@@ -166,9 +172,9 @@ export async function buildLotteOnContext(
      읽을 «수 있어야 할» 이유가 없다. */
   product: LotteOnProductInput,
   form: LotteOnChannelFormInput,
+  /* 🔴 TRUST-01F STEP 6 — liveRates · roundingUnit 를 «받지 않는다». 서버가 정한다(loadServerPricingContext).
+     예전에는 클라이언트 body.liveRates/body.roundingUnit 이 그대로 들어왔다. */
   options?: {
-    liveRates?: Record<string, number>;
-    roundingUnit?: number;
     now?: Date;
     /** PRODUCT-INFO-UX-06 — 상품별 상세페이지 override. 없으면 기존과 동일. */
     detailOverride?: ProductDetailOverride | null;
@@ -185,6 +191,8 @@ export async function buildLotteOnContext(
    * 채 상수를 썼다(sndBgtNday: 3 고정).
    */
   const sellerProfile = await getDefaultSellerProfile();
+  /* 🔴 TRUST-01F STEP 6 — 가격 입력(환율·반올림)은 미리보기·등록·가격 확정 API 공통 owner 에서 온다. */
+  const pricing = await loadServerPricingContext();
   /**
    * PIVOT-03 ⑨ 0-2 — 제조사 «한 칸» 의 출처만 seller_settings 로 옮긴다.
    *
@@ -419,9 +427,13 @@ export async function buildLotteOnContext(
          seller_settings.manufacturer 에 실제로 들어 있는 것은 «판매 사업자»
          (규하맘샵)이고, 판매자라는 이유만으로 제조자가 되지 않는다. 컬럼
          이름이 legacy 라 그렇게 보였을 뿐이다(PIVOT-03 직후라 이름은 그대로 둔다). */
-      liveRates: options?.liveRates,
-      roundingUnit: options?.roundingUnit,
+      liveRates: pricing.ok ? pricing.rates : undefined,
+      roundingUnit: pricing.ok ? pricing.roundingUnit : undefined,
     },
+    pricingError: pricing.ok ? null : { code: pricing.code, message: pricing.message },
+    pricingBasis: pricing.ok
+      ? { rateSource: pricing.rateSource, rateDate: pricing.rateDate, rateFetchedAt: pricing.rateFetchedAt, roundingUnit: pricing.roundingUnit }
+      : null,
     identityError: identity.ok ? null : identity.message,
     /* 🔴 값이 비어서가 아니라 «읽지 못해서» 채워진다. 소비자(register/preview)가
        이 값을 보고 멈춘다 — 여기서 throw 하지 않는 이유는 preview 가 부분

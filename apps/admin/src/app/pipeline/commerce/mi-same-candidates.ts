@@ -2958,6 +2958,14 @@ export function nextStepLines(hasMarketPrice: boolean): string[] {
 export const COST_SOURCE_UNVERIFIED_NOTE =
   "원본 가격을 확인하지 못해 소싱 원가를 확정하지 않았습니다 — 한국 표시가는 원가로 쓰지 않습니다";
 
+/**
+ * 🔴 TRUST-01F(CPO 확정 2026-12-15) — 최신 원본 관측으로 원가를 확인하지 못한 나머지 사유
+ * (관측 없음 · 최신 품절 · 최신 가격 없음 · 원가 근거 행 없음 · 조회 실패). 저장된 상품 가격을
+ * 원가로 쓰지 않는다는 사실을 말한다. 🔴 새 문구 — CPO 확인 대상.
+ */
+export const COST_NOT_OBSERVED_NOTE =
+  "최신 원본 가격 관측으로 원가를 확인하지 못해 소싱 원가를 확정하지 않았습니다 — 저장된 상품 가격은 원가로 쓰지 않습니다";
+
 export function costHoldLines(
   hasMarketPrice: boolean,
   costPriceKrw?: number | null,

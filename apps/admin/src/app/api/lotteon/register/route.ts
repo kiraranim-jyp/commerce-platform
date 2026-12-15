@@ -15,6 +15,8 @@ import { getLotteOnCredentials } from "../_lib/env";
 import { callLotteOnApi, LOTTEON_WRITE_PATHS } from "../_lib/client";
 import { classifyLotteOnHttpStatus } from "../_lib/connection-error";
 import { buildLotteOnContext, type LotteOnChannelFormInput } from "../_lib/build-context";
+import { checkRegistrationPriceGate } from "@/lib/registration/price-confirmation-server";
+import { extractLotteOnOutgoingPrices } from "@/lib/registration/outgoing-prices";
 import { createGateMessage, resolveCreateGate, resolveLifecycle } from "@/app/pipeline/commerce/channel-lifecycle";
 import { buildExistingRegistrationNotice } from "@/app/api/_lib/existing-registration";
 import { hasPriorSuccessfulAttempt } from "../../snapshots/_lib/attempts-summary";
@@ -60,6 +62,8 @@ interface LotteOnRegisterResult {
    *    칸과 **모양을 맞춘다** — 화면이 채널마다 다른 모양을 읽게 하지 않는다.
    */
   existingRegistration?: NonNullable<ListingResult["existingRegistration"]>;
+  /** 🔴 TRUST-01F STEP 5 — 등록 가격 게이트가 막은 사유(ListingResult.priceGateCode 와 같은 이름). */
+  priceGateCode?: string;
 }
 
 /**
@@ -126,8 +130,8 @@ export async function POST(request: Request) {
     channel?: LotteOnChannelFormInput;
     snapshotId?: string;
     jobKey?: string;
-    liveRates?: Record<string, number>;
-    roundingUnit?: number;
+    /* 🔴 TRUST-01F STEP 6 — liveRates · roundingUnit 는 더 이상 받지 않는다(보내도 읽지 않는다).
+       환율·반올림 단위는 서버가 정한다(buildLotteOnContext → loadServerPricingContext). */
   } | null;
 
   if (!body?.product) {
@@ -170,11 +174,21 @@ export async function POST(request: Request) {
      없으면 기존과 «문자 단위로» 같은 상세 HTML 이 나온다(스마트스토어와 같은
      merge 함수 하나를 통과하므로 둘의 일치 계약도 그대로 유지된다). */
   const detailOverride = await loadProductDetailOverride(snapshotId, access.user.workspaceId);
-  const context = await buildLotteOnContext(body.product, body.channel ?? {}, {
-    liveRates: body.liveRates,
-    roundingUnit: body.roundingUnit,
-    detailOverride,
-  });
+  const context = await buildLotteOnContext(body.product, body.channel ?? {}, { detailOverride });
+
+  /* 🔴 TRUST-01F STEP 6 — 서버 환율·판매자 프로필 반올림 단위를 확인하지 못하면 payload 를 만들지 않는다.
+     0 이나 임의 환율로 계산해 보내지 않는다(fail-closed). */
+  if (context.pricingError) {
+    const result = finish({
+      status: "FAILED",
+      externalProductId: null,
+      payload: undefined,
+      message: context.pricingError.message,
+      errorCode: "VALIDATION",
+    });
+    await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
+    return NextResponse.json({ ok: false, result, pricingError: context.pricingError });
+  }
 
   /* 🔴 PIVOT-03 R6-FS — 검증보다 «앞» 이다. 아래 validateLotteOnPayload 는
      「값이 있는가」를 보는데, 지금은 값이 있는지 «없는지도 모르는» 상태다.
@@ -310,6 +324,32 @@ export async function POST(request: Request) {
     /* 🔴 operation 을 적지 않는다 — 아무것도 하지 않았다. */
     await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
     return NextResponse.json({ ok: false, result, validation });
+  }
+
+  /* ══ 🔴🔴 TRUST-01F STEP 5 — 등록 가격 게이트(롯데ON 신규 등록) ══════════════════
+     «외부로 나가는 그 payload» 의 itmLst[].slPrc(서버 환율·서버 반올림으로 계산된 절대가)를 옵션 tuple 별로 검증한다.
+     🔴 롯데ON 호출 «전» 에 끊는다. */
+  const priceGate = await checkRegistrationPriceGate({
+    snapshotId,
+    workspaceId: access.user.workspaceId,
+    channel: "lotteon",
+    outgoing: extractLotteOnOutgoingPrices(payload),
+    /* 🔴 CPO ④ — buildLotteOnContext 가 서버 owner 에서 받아 빌더에 넘긴 «그» 환율. */
+    fx: context.pricingBasis
+      ? { source: context.pricingBasis.rateSource, rates: context.input.liveRates ?? {}, rateDate: context.pricingBasis.rateDate }
+      : /* 도달 불가(위 pricingError 분기) — 그래도 «근거 없음» 으로 넘겨 비교가 UNVERIFIABLE 로 막게 한다 */ { source: "", rates: {} },
+  });
+  if (!priceGate.ok) {
+    const result = finish({
+      status: "FAILED",
+      externalProductId: null,
+      payload,
+      message: priceGate.message,
+      errorCode: "VALIDATION",
+      priceGateCode: priceGate.code,
+    });
+    await logRegistrationAttempt(result, undefined, snapshotId, jobKey);
+    return NextResponse.json({ ok: false, result, validation, priceGate: { code: priceGate.code, message: priceGate.message } });
   }
 
   const response = await callLotteOnApi(credentials.apiKey, {
