@@ -37,10 +37,20 @@ export type CoupangUpdateResult =
   | {
       ok: false;
       /** 🔴 어디서 멈췄는지 «구분해서» 말한다 — 원인이 다르면 셀러가 할 일도 다르다. */
-      step: "FETCH" | "STATUS" | "PREFLIGHT" | "SUBMIT" | "VERIFY";
+      step: "FETCH" | "STATUS" | "PREFLIGHT" | "PRICE_GATE" | "SUBMIT" | "VERIFY";
       message: string;
       risks?: CoupangLossRisk[];
+      /** step === "PRICE_GATE" 일 때 게이트 사유 코드 */
+      priceGateCode?: string;
     };
+
+/**
+ * 🔴 TRUST-01F 마감(CPO ②) — PUT «직전» 에 실제 전송 body 로 부르는 가격 게이트.
+ * 이 모듈은 판정 규칙을 모른다(route 가 snapshot·소유권·확정 기록을 아는 게이트를 넘긴다).
+ */
+export type CoupangBeforeSubmit = (
+  outgoing: CoupangRegisteredProduct,
+) => Promise<{ ok: true } | { ok: false; code: string; message: string }>;
 
 /** 🔴 쿠팡 응답 봉투를 푼다. `data` 가 곧 상품 전문이다(실측). */
 export async function fetchCoupangBaseline(
@@ -80,6 +90,7 @@ export async function updateCoupangProduct(
   edits: CoupangProductEdits,
   /** 이미 읽어 둔 baseline 이 있으면 다시 읽지 않는다(같은 요청 안에서 두 번 GET 하지 않기). */
   prefetched?: CoupangRegisteredProduct,
+  beforeSubmit?: CoupangBeforeSubmit,
 ): Promise<CoupangUpdateResult> {
   /* ── ① GET ─────────────────────────────────────────────────────────────── */
   let baseline = prefetched;
@@ -113,6 +124,12 @@ export async function updateCoupangProduct(
       message: `지금 보내면 ${risks.length}가지가 사라지거나 줄어듭니다 — 보내지 않았습니다.`,
       risks,
     };
+  }
+
+  /* ── ④-b 가격 게이트(TRUST-01F · CPO ②) — 실제로 보낼 body 의 가격으로 ─────── */
+  if (beforeSubmit) {
+    const gate = await beforeSubmit(outgoing);
+    if (!gate.ok) return { ok: false, step: "PRICE_GATE", message: gate.message, priceGateCode: gate.code };
   }
 
   /* ── ⑤ PUT ─────────────────────────────────────────────────────────────── */

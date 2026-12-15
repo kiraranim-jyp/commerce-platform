@@ -212,3 +212,18 @@ PGlite 하니스(`pg-verify.mjs`)는 위의 기본 권한을 **그대로 재현�
 2. 쿠팡 UPDATE 는 GET baseline 의 기존 가격을 그대로 되보낸다 — 「가격이 실리면 확정 필요」를 쿠팡 UPDATE 에도 적용할지.
 3. 스마트스토어·쿠팡 등록 route 는 여전히 `fetchLiveExchangeRates` 의 비상 고정표를 허용한다(기존 정책). 확정 API 는 그 상태에서 확정을 거부하므로 그때 원가 미확인 상품 등록은 막힌다.
 4. 옵션별 확정가는 확정 시점 환율로 계산된다 ⟹ 환율이 바뀌면 옵션 가격이 달라져 재확정이 필요하다(설계대로 fail-closed).
+
+## 12. 마감 스프린트 결과 (2026-12-15 · 🔴 086 운영 미적용 · Merge/배포 없음)
+
+CPO 결정 ①~④ 반영. 적용 전 검토서는 `086-PREAPPLY-REVIEW.md`.
+
+| CPO 결정 | 구현 |
+|---|---|
+| ① 선택 방식 ≠ FieldSource | `price_confirmations.price_selection_method`(MANUAL_ENTERED / RECOMMENDED_APPLIED) · 서버 `validateSelectionMethod` + DB 함수/제약 이중 검증 · FieldSource·「적용」 버튼 계약 **무변경** |
+| ② 쿠팡 UPDATE | 실제 경로 `executeCoupangUpdate → updateCoupangProduct`(GET baseline + 이름 수정 → PUT) 확인 · PUT body 에 baseline `items[].salePrice` 가 **실린다** ⟹ PUT 직전 `beforeSubmit` 게이트 · 가격이 하나도 없으면 `NO_PRICE_IN_PAYLOAD` |
+| ③ 비상 고정 환율 | 확정 API 만 `allowEmergencyFallback: true` · `fx_snapshot.emergency` 기록 · 화면 `pc-emergency-rate` 표시 · 롯데ON 은 여전히 금지 |
+| ④ 재확정 | 기본가·옵션가·옵션 구조 + **환율 근거**(출처·관련 통화 환율) 비교 — `FX_BASIS_CHANGED` / `FX_BASIS_UNVERIFIABLE` · 같은 금액이어도 자동 승인 없음 |
+
+- `matchOutgoingOptions` 중복 검사 제거(판정 무변경 — `trust-01f-m6b-equivalence.test.ts` 시드 고정 50,000건 ×3)
+- 변이 30종 전부 감지(M6b 포함 · M30 「비상 여부 기록 누락」 은 테스트 추가 후 감지)
+- 🔴 Preview 런타임은 이 세션 네트워크 정책(프록시 403)으로 **확인 불가**

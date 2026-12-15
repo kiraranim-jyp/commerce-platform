@@ -223,7 +223,7 @@ const VERIFIED_HISTORY = {
   records: [{ id: "o1", sourceLabel: "ORIGIN_FX", checkedAt: "2026-12-10T00:00:00Z", currency: "EUR", soldOut: false, priceKrw: 150000, salePriceKrw: null }],
 };
 
-async function gate(over: Partial<{ snapshotId: string | null; workspaceId: string; channel: "smartstore" | "coupang" | "lotteon"; outgoing: unknown }> = {}) {
+async function gate(over: Partial<{ snapshotId: string | null; workspaceId: string; channel: "smartstore" | "coupang" | "lotteon"; outgoing: unknown; fx: unknown }> = {}) {
   const { checkRegistrationPriceGate } = await import("../price-confirmation-server");
   return checkRegistrationPriceGate({
     snapshotId: "s1",
@@ -428,7 +428,8 @@ describe("F. 배선 — 외부 전송 «직전» 에 최종 payload 로 게이�
   });
   it("F-3 쿠팡 — buildCoupangPayload «뒤», callCoupangApi(POST) «앞»", () => {
     const s = src("app/api/coupang/register/route.ts");
-    const g = s.indexOf("checkRegistrationPriceGate(");
+    // 🔴 첫 번째 호출은 UPDATE 의 beforeSubmit(마감 스프린트), 신규 등록 게이트는 «마지막» 호출이다.
+    const g = s.lastIndexOf("checkRegistrationPriceGate(");
     expect(g).toBeGreaterThan(s.indexOf("const payload = buildCoupangPayload("));
     expect(g).toBeLessThan(s.indexOf("callCoupangApi(credentials, { method: \"POST\", path: CREATE_PRODUCT_PATH"));
     expect(s).toMatch(/extractCoupangOutgoingPrices\(payload,/);
@@ -456,11 +457,158 @@ describe("F. 배선 — 외부 전송 «직전» 에 최종 payload 로 게이�
   });
   it("F-6 가격 확정 API 도 같은 서버 가격 입력 owner 를 쓴다", () => {
     const s = src("app/api/snapshots/[id]/price-confirmation/route.ts");
-    expect(s).toMatch(/loadServerPricingContext\(\)/);
+    expect(s).toMatch(/loadServerPricingContext\(\{ allowEmergencyFallback: true \}\)/);
     expect(s).not.toMatch(/fetchLiveExchangeRates|getDefaultSellerProfile/);
   });
   it("F-7 게이트는 클라이언트 product 가 아니라 DB 스냅샷으로 범위를 정한다", () => {
     const s = src("lib/registration/price-confirmation-server.ts");
     expect(s).toMatch(/requiredConfirmationScope\(dbProduct, input\.channel\)/);
+  });
+});
+
+/* ════════ G. 마감 — 쿠팡 UPDATE 가격 게이트(CPO ②) ════════ */
+import { extractCoupangUpdateOutgoingPrices } from "../outgoing-prices";
+
+const updBody = (items: { itemName?: string; salePrice?: number | null }[]) => ({ sellerProductId: 1, items });
+describe("G. 쿠팡 UPDATE", () => {
+  beforeEach(() => {
+    h.snapshots = { "w1:s1": { workspace: { canonicalProduct: DB_PRODUCT() } } };
+    h.history = { ok: true, records: [] };
+    h.confirmRows = [confRow()];
+    h.confirmError = null;
+    h.admin = true;
+  });
+  const run = (body: unknown, over: Record<string, unknown> = {}) =>
+    gate({ channel: "coupang", outgoing: extractCoupangUpdateOutgoingPrices(body, { variants: VARIANTS }), ...over });
+  const SAME = updBody([
+    { itemName: "옛 상품명 - 4Y, Red", salePrice: 100000 },
+    { itemName: "옛 상품명 - 6Y, Red", salePrice: 110000 },
+  ]);
+  it("G-1 기존 가격 그대로 + payload 가격 포함 → 확정 기록과 같으면 통과(상품명이 바뀌어도 접미사로 대응)", async () =>
+    expect(await run(SAME)).toEqual({ ok: true, basis: "SELLER_CONFIRMED" }));
+  it("G-2 기존 가격 그대로라도 확정 기록이 없으면 차단", async () => {
+    h.confirmRows = [];
+    expect(await run(SAME)).toMatchObject({ code: "CONFIRMATION_REQUIRED" });
+  });
+  it("G-3 등록된 가격이 확정 기록과 다름(가격 변경) → 차단", async () =>
+    expect(await run(updBody([{ itemName: "x - 4Y, Red", salePrice: 100000 }, { itemName: "x - 6Y, Red", salePrice: 120000 }]))).toMatchObject({
+      code: "OPTION_PRICE_MISMATCH",
+    }));
+  it("G-4 확정 기록에 없는 옵션 전송 → 차단 · 대응 불가 item → 차단", async () => {
+    h.confirmRows = [confRow({ option_prices: [CONF().optionPrices[0]] })];
+    expect(await run(SAME)).toMatchObject({ code: "OPTION_SET_MISMATCH" });
+    expect(await run(updBody([{ itemName: "x - 8Y, Red", salePrice: 1 }]))).toMatchObject({ code: "OUTGOING_PRICE_UNREADABLE" });
+  });
+  it("G-5 가격 칸이 하나도 없는 수정 → 가격 확인을 강제하지 않는다(스냅샷 검증은 유지)", async () => {
+    h.confirmRows = [];
+    expect(await run(updBody([{ itemName: "x - 4Y, Red" }]))).toEqual({ ok: true, basis: "NO_PRICE_IN_PAYLOAD" });
+    expect(await run(updBody([{ itemName: "x - 4Y, Red" }]), { snapshotId: null })).toMatchObject({ code: "SNAPSHOT_REQUIRED" });
+    expect(await run(updBody([{ itemName: "x - 4Y, Red" }]), { workspaceId: "w2" })).toMatchObject({ code: "SNAPSHOT_NOT_FOUND" });
+  });
+  it("G-6 snapshot 누락 · 소유권 불일치 → 차단", async () => {
+    expect(await run(SAME, { snapshotId: null })).toMatchObject({ code: "SNAPSHOT_REQUIRED" });
+    expect(await run(SAME, { workspaceId: "w2" })).toMatchObject({ code: "SNAPSHOT_NOT_FOUND" });
+  });
+  it("G-7 legacy USER_EDITED 만 있으면 차단", async () => {
+    h.snapshots["w1:s1"] = { workspace: { canonicalProduct: DB_PRODUCT({ priceOverrideKrw: { value: 100000, source: "USER_EDITED", confidence: 1 } }) } };
+    h.confirmRows = [];
+    expect(await run(SAME)).toMatchObject({ code: "CONFIRMATION_REQUIRED" });
+  });
+  it("G-8 접미사가 두 variant 에 맞거나 같은 variant 에 두 item 이 대응하면 매핑 실패", () => {
+    expect(extractCoupangUpdateOutgoingPrices(updBody([{ itemName: "x - 4Y, Red", salePrice: 1 }, { itemName: "y - 4Y, Red", salePrice: 1 }]), { variants: VARIANTS })).toMatchObject({ ok: false });
+  });
+});
+
+/* ════════ H. updateCoupangProduct — PUT «직전» 게이트 ════════ */
+const cp = vi.hoisted(() => ({ calls: [] as { method: string; body: unknown }[] }));
+vi.mock("@/app/api/coupang/_lib/client", () => ({
+  callCoupangApi: async (_c: unknown, req: { method: string; body?: unknown }) => {
+    cp.calls.push({ method: req.method, body: req.body });
+    return { status: 200, body: { code: "SUCCESS", data: 1 } };
+  },
+}));
+describe("H. 쿠팡 UPDATE 실행부 배선", () => {
+  const baseline = { sellerProductId: 1, status: "SAVED", sellerProductName: "옛", items: [{ sellerProductItemId: 9, itemName: "옛 - 4Y, Red", salePrice: 100000 }] };
+  beforeEach(() => {
+    cp.calls.length = 0;
+  });
+  it("H-1 게이트가 막으면 PUT 하지 않는다 · 게이트에는 «보낼 body» 가 들어간다", async () => {
+    const { updateCoupangProduct } = await import("@/app/api/coupang/_lib/update-product");
+    const seen: unknown[] = [];
+    const r = await updateCoupangProduct({} as never, "1", { name: "새" }, baseline as never, async (body) => {
+      seen.push(body);
+      return { ok: false, code: "CONFIRMATION_REQUIRED", message: "확정 필요" };
+    });
+    expect(r).toMatchObject({ ok: false, step: "PRICE_GATE", priceGateCode: "CONFIRMATION_REQUIRED" });
+    expect(cp.calls.filter((c) => c.method === "PUT")).toHaveLength(0);
+    expect((seen[0] as { sellerProductName: string; items: { salePrice: number }[] }).sellerProductName).toBe("새");
+    expect((seen[0] as { items: { salePrice: number }[] }).items[0].salePrice).toBe(100000);
+  });
+  it("H-2 게이트가 통과하면 그 body 를 PUT 한다", async () => {
+    const { updateCoupangProduct } = await import("@/app/api/coupang/_lib/update-product");
+    const r = await updateCoupangProduct({} as never, "1", { name: "새" }, baseline as never, async () => ({ ok: true }));
+    expect(r.ok).toBe(true);
+    expect(cp.calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+  });
+  it("H-3 route 가 UPDATE 실행에 게이트를 넘기고, 게이트는 UPDATE body 추출기를 쓴다(환율 비교 없음)", () => {
+    const s = src("app/api/coupang/register/route.ts");
+    expect(s).toMatch(/beforeSubmit: async \(outgoingBody\) => \{[\s\S]{0,400}extractCoupangUpdateOutgoingPrices\(outgoingBody, product\)[\s\S]{0,60}fx: null/);
+    const ex = src("app/api/coupang/_lib/update-execution.ts");
+    expect(ex).toMatch(/updateCoupangProduct\(credentials, sellerProductId, edits, baseline, input\.beforeSubmit\)/);
+  });
+});
+
+/* ════════ I. 환율 근거 — 등록 시 재검증(CPO ③④) ════════ */
+describe("I. 등록 게이트의 환율 근거 대조", () => {
+  beforeEach(() => {
+    h.snapshots = { "w1:s1": { workspace: { canonicalProduct: DB_PRODUCT({ variants: [{ ...VARIANTS[0], price: { amount: 100, currency: "EUR" } }, { ...VARIANTS[1], price: { amount: 110, currency: "EUR" } }] }) } } };
+    h.history = { ok: true, records: [] };
+    h.confirmError = null;
+    h.admin = true;
+  });
+  const FX_OK = { source: "frankfurter", rates: { EUR: 1500, USD: 1300 }, rateDate: "2026-12-14" };
+  it("I-1 확정 당시와 같은 출처·환율 → 통과", async () => {
+    h.confirmRows = [confRow({ fx_snapshot: { source: "frankfurter", emergency: false, rateDate: "2026-12-14", rates: { EUR: 1500 } } })];
+    expect(await gate({ fx: FX_OK })).toEqual({ ok: true, basis: "SELLER_CONFIRMED" });
+  });
+  it("I-2 환율이 바뀌면 가격이 같아도 차단(자동 승인 금지)", async () => {
+    h.confirmRows = [confRow({ fx_snapshot: { source: "frankfurter", rateDate: "2026-12-13", rates: { EUR: 1490 } } })];
+    expect(await gate({ fx: FX_OK })).toMatchObject({ code: "FX_BASIS_CHANGED" });
+  });
+  it("I-3 비상 고정 환율로 확정 → 정상 환율로 등록하면 차단(출처 변경)", async () => {
+    h.confirmRows = [confRow({ fx_snapshot: { source: "fallback", emergency: true, rates: { EUR: 1500 } } })];
+    expect(await gate({ fx: FX_OK })).toMatchObject({ code: "FX_BASIS_CHANGED" });
+  });
+  it("I-4 확정 기록에 환율 근거가 없음 · 등록 쪽 출처 누락 → UNVERIFIABLE", async () => {
+    h.confirmRows = [confRow({ fx_snapshot: null })];
+    expect(await gate({ fx: FX_OK })).toMatchObject({ code: "FX_BASIS_UNVERIFIABLE" });
+    h.confirmRows = [confRow({ fx_snapshot: { source: "frankfurter", rates: { EUR: 1500 } } })];
+    expect(await gate({ fx: { source: "", rates: {} } })).toMatchObject({ code: "FX_BASIS_UNVERIFIABLE" });
+  });
+  it("I-5 세 route 가 빌더에 넘긴 그 서버 환율을 게이트에 넘긴다(클라이언트 환율 아님)", () => {
+    expect(src("app/api/smartstore/register/route.ts")).toMatch(/fx: \{ source: rateSnapshot\.source, rates: rateSnapshot\.rates/);
+    expect(src("app/api/coupang/register/route.ts")).toMatch(/fx: \{ source: rateSnapshot\.source, rates: rateSnapshot\.rates/);
+    expect(src("app/api/lotteon/register/route.ts")).toMatch(/rates: context\.input\.liveRates \?\? \{\}/);
+  });
+});
+
+describe("J. 비상 고정 환율 — 명시 허용 시에만(CPO ③)", () => {
+  beforeEach(() => {
+    px.rates = { rates: { KRW: 1, EUR: 1500 }, fetchedAt: "t", rateDate: null, source: "fallback" };
+    px.throwRates = false;
+    px.profile = { priceRoundingUnit: 100 };
+  });
+  const load = async (o?: { allowEmergencyFallback?: boolean }) => (await import("../server-pricing-context")).loadServerPricingContext(o);
+  it("J-1 기본(롯데ON)은 차단 · 명시 허용이면 emergency:true 로 통과", async () => {
+    expect(await load()).toMatchObject({ ok: false, code: "EXCHANGE_RATE_UNAVAILABLE" });
+    expect(await load({ allowEmergencyFallback: true })).toMatchObject({ ok: true, rateSource: "fallback", emergency: true });
+  });
+  it("J-2 출처를 알 수 없으면 허용해도 차단", async () => {
+    px.rates = { rates: { KRW: 1 }, fetchedAt: "t", rateDate: null, source: undefined };
+    expect(await load({ allowEmergencyFallback: true })).toMatchObject({ ok: false, code: "EXCHANGE_RATE_UNAVAILABLE" });
+  });
+  it("J-3 정상 환율은 emergency:false", async () => {
+    px.rates = { rates: { KRW: 1, EUR: 1500 }, fetchedAt: "t", rateDate: "d", source: "frankfurter" };
+    expect(await load({ allowEmergencyFallback: true })).toMatchObject({ ok: true, emergency: false });
   });
 });

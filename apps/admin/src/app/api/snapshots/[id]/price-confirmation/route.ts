@@ -4,7 +4,14 @@ import { requireUser } from "@/lib/auth/require-user";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { loadServerPricingContext } from "@/lib/registration/server-pricing-context";
 import { getSnapshotRaw } from "../../_lib/snapshot";
-import { computeServerPricing, type ConfirmationChannel, type ConfirmationScope } from "@/lib/registration/price-confirmation";
+import {
+  computeServerPricing,
+  pickFxRates,
+  relevantFxCurrencies,
+  validateSelectionMethod,
+  type ConfirmationChannel,
+  type ConfirmationScope,
+} from "@/lib/registration/price-confirmation";
 import { loadActiveConfirmation, loadServerCostStatus } from "@/lib/registration/price-confirmation-server";
 
 /**
@@ -29,6 +36,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     scope?: unknown;
     channel?: unknown;
     acknowledgeCostUnresolved?: unknown;
+    /** CPO ① — 가격 선택 방식(감사 이력). 서버가 값과 금액·A 의 정합을 다시 검증한다. */
+    priceSelectionMethod?: unknown;
   } | null;
   const price = typeof body?.price === "number" && Number.isInteger(body.price) && body.price > 0 ? body.price : null;
   const scope: ConfirmationScope | null = body?.scope === "PRODUCT" || body?.scope === "CHANNEL" ? body.scope : null;
@@ -63,11 +72,32 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
 
   /* 🔴 TRUST-01F STEP 6 — 롯데ON 미리보기·등록과 «같은» 서버 가격 입력 owner. 비상 고정 환율·프로필 부재는 fail-closed. */
-  const serverPricing = await loadServerPricingContext();
+  /* 🟡 CPO ③ — 스마트스토어·쿠팡의 기존 서버 비상 고정 환율은 유지하되(명시 허용) 기록·표시한다. 출처 불명·조회 실패는 차단. */
+  const serverPricing = await loadServerPricingContext({ allowEmergencyFallback: true });
   if (!serverPricing.ok) {
     return NextResponse.json({ ok: false, code: serverPricing.code, message: serverPricing.message }, { status: 503 });
   }
   const pricing = computeServerPricing(product, price, serverPricing.rates, serverPricing.roundingUnit);
+  /* 🔴 CPO ① — 선택 방식은 «확정» 이 아니라 감사 이력이다. 클라이언트 주장 그대로 믿지 않고 금액·A 와 맞춰 본다. */
+  const selection = validateSelectionMethod(body?.priceSelectionMethod, {
+    costStatus: cost.status,
+    price,
+    serverRecommendedKrw: pricing.recommendedKrw,
+  });
+  if (!selection.ok) {
+    return NextResponse.json(
+      {
+        ok: false,
+        code: selection.code,
+        message:
+          selection.code === "SELECTION_METHOD_INVALID"
+            ? "가격을 어떻게 정했는지(직접 입력/권장가 적용)를 확인하지 못했습니다. 화면을 새로 고친 뒤 다시 확정해 주세요."
+            : "「권장가 적용」은 원가가 확인된 상품에서 권장 판매가격과 같은 금액일 때만 기록할 수 있습니다.",
+      },
+      { status: 400 },
+    );
+  }
+  const fxCurrencies = relevantFxCurrencies(product);
   if (pricing.unresolvedOptionIds.length > 0) {
     return NextResponse.json(
       { ok: false, code: "OPTION_PRICE_UNRESOLVED", message: "환율을 확인하지 못해 옵션별 가격을 계산할 수 없습니다. 잠시 후 다시 시도해 주세요." },
@@ -101,17 +131,29 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     p_cost_reason: cost.reason,
     p_server_a: pricing.recommendedKrw,
     p_a_computed_at: new Date().toISOString(),
-    p_fx: { source: serverPricing.rateSource, fetchedAt: serverPricing.rateFetchedAt, rateDate: serverPricing.rateDate, roundingUnit: serverPricing.roundingUnit },
+    /* 🔴 CPO ③·④ — 실제 사용 환율(관련 통화)과 출처·비상 여부를 보존한다. 등록 때 이 근거와 대조한다. */
+    p_fx: {
+      source: serverPricing.rateSource,
+      emergency: serverPricing.emergency,
+      fetchedAt: serverPricing.rateFetchedAt,
+      rateDate: serverPricing.rateDate,
+      roundingUnit: serverPricing.roundingUnit,
+      rates: pickFxRates(serverPricing.rates, fxCurrencies),
+    },
     p_evidence: cost.evidenceObservationIds,
+    p_selection_method: selection.method,
   });
   if (error) {
     const equals = /PC_PRICE_EQUALS_RECOMMENDED|pc_unresolved_not_equal_a/.test(error.message ?? "");
+    const selectionRejected = /PC_SELECTION_METHOD_(INVALID|INCONSISTENT)|pc_recommended_applied_equals_a/.test(error.message ?? "");
     console.warn("[price-confirmation] 기록 실패:", error.code ?? "", error.message);
     return NextResponse.json(
       equals
         ? { ok: false, code: "PRICE_EQUALS_RECOMMENDED", message: "원가가 확인되지 않은 상품은 권장 판매가격과 같은 금액으로 확정할 수 없습니다." }
-        : { ok: false, code: "CONFIRMATION_FAILED", message: "가격 확정을 기록하지 못했습니다. 잠시 후 다시 시도해 주세요." },
-      { status: equals ? 409 : 503 },
+        : selectionRejected
+          ? { ok: false, code: "SELECTION_METHOD_INCONSISTENT", message: "가격 선택 방식이 확정 금액과 맞지 않아 기록하지 않았습니다." }
+          : { ok: false, code: "CONFIRMATION_FAILED", message: "가격 확정을 기록하지 못했습니다. 잠시 후 다시 시도해 주세요." },
+      { status: equals ? 409 : selectionRejected ? 400 : 503 },
     );
   }
   return NextResponse.json({
@@ -124,7 +166,14 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     costStatus: cost.status,
     costUnresolvedReason: cost.reason,
     serverRecommendedPrice: pricing.recommendedKrw,
-    pricingBasis: { rateSource: serverPricing.rateSource, rateDate: serverPricing.rateDate, roundingUnit: serverPricing.roundingUnit },
+    priceSelectionMethod: selection.method,
+    pricingBasis: {
+      rateSource: serverPricing.rateSource,
+      emergency: serverPricing.emergency,
+      rateDate: serverPricing.rateDate,
+      roundingUnit: serverPricing.roundingUnit,
+      rates: pickFxRates(serverPricing.rates, fxCurrencies),
+    },
   });
 }
 
@@ -162,14 +211,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       { status: 503 },
     );
   }
-  const serverPricing = await loadServerPricingContext();
+  const serverPricing = await loadServerPricingContext({ allowEmergencyFallback: true });
   if (!serverPricing.ok) {
     return NextResponse.json({ ok: false, code: serverPricing.code, message: serverPricing.message }, { status: 503 });
   }
+  const fxCurrencies = relevantFxCurrencies(product);
   const pricing = price != null ? computeServerPricing(product, price, serverPricing.rates, serverPricing.roundingUnit) : null;
   const recommended = computeServerPricing(product, 1, serverPricing.rates, serverPricing.roundingUnit).recommendedKrw;
   const active = await loadActiveConfirmation(id, scope, channel);
-  if (!active.ok) {
+  /* 원가가 확인된 상품은 확정 기록 없이 등록되므로(게이트 COST_VERIFIED) 조회 실패가 그 상품의 화면을 막지 않게 한다.
+     🔴 원가 미확인 상품은 그대로 503 — 확정 상태를 모르면 「확정됨」·「필요 없음」 어느 쪽도 말하지 않는다. */
+  if (!active.ok && cost.status === "UNRESOLVED") {
     return NextResponse.json(
       { ok: false, code: "CONFIRMATION_LOOKUP_FAILED", message: "가격 확정 기록을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." },
       { status: 503 },
@@ -189,7 +241,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     priceEqualsRecommended: cost.status === "UNRESOLVED" && price != null && recommended != null && recommended === price,
     optionPrices: pricing?.optionPrices ?? null,
     unresolvedOptionIds: pricing?.unresolvedOptionIds ?? null,
-    pricingBasis: { rateSource: serverPricing.rateSource, rateDate: serverPricing.rateDate, roundingUnit: serverPricing.roundingUnit },
-    activeConfirmation: active.confirmation,
+    pricingBasis: {
+      rateSource: serverPricing.rateSource,
+      /** 🟡 CPO ③ — 비상 고정 환율이면 true(화면이 식별 가능하게 표시한다) */
+      emergency: serverPricing.emergency,
+      rateDate: serverPricing.rateDate,
+      roundingUnit: serverPricing.roundingUnit,
+      rates: pickFxRates(serverPricing.rates, fxCurrencies),
+    },
+    /** 이 상품의 옵션 가격 계산에 환율이 개입하는 통화(비면 환율 재확정 대상 아님) */
+    fxCurrencies,
+    activeConfirmation: active.ok ? active.confirmation : null,
+    confirmationLookupFailed: !active.ok,
   });
 }

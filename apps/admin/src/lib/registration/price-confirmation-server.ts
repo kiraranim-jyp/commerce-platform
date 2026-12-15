@@ -15,6 +15,9 @@ import {
   type ConfirmationChannel,
   type ConfirmationScope,
   type ConfirmedOptionPrice,
+  type FxBasis,
+  pickFxRates,
+  relevantFxCurrencies,
   type RegistrationPriceVerdict,
   type ServerCostStatus,
 } from "./price-confirmation";
@@ -33,7 +36,19 @@ type ConfirmationRow = {
   confirmed_price: number;
   option_prices: ConfirmedOptionPrice[] | null;
   confirmed_at?: string | null;
+  fx_snapshot?: unknown;
+  price_selection_method?: string | null;
 };
+
+/** 086 fx_snapshot(jsonb) → FxBasis. 모양이 맞지 않으면 null(판정은 UNVERIFIABLE 로 막는다). */
+export function parseFxSnapshot(raw: unknown): FxBasis | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  if (typeof o.source !== "string" || !o.rates || typeof o.rates !== "object") return null;
+  const rates: Record<string, number> = {};
+  for (const [k, v] of Object.entries(o.rates as Record<string, unknown>)) if (typeof v === "number" && Number.isFinite(v)) rates[k] = v;
+  return { source: o.source, emergency: o.emergency === true, rateDate: typeof o.rateDate === "string" ? o.rateDate : null, rates };
+}
 
 /** 그 범위의 ACTIVE 확정 1건. 🔴 조회 실패(테이블 없음 포함)는 `ok:false` — 「확정 없음」과 다르다. */
 export async function loadActiveConfirmation(
@@ -45,7 +60,7 @@ export async function loadActiveConfirmation(
   if (!supabase) return { ok: false };
   let query = supabase
     .from("price_confirmations")
-    .select("id, scope, channel, confirmed_price, option_prices, confirmed_at")
+    .select("id, scope, channel, confirmed_price, option_prices, confirmed_at, fx_snapshot, price_selection_method")
     .eq("snapshot_id", snapshotId)
     .eq("scope", scope)
     .eq("validity_status", "ACTIVE")
@@ -65,6 +80,9 @@ export async function loadActiveConfirmation(
           confirmedPrice: row.confirmed_price,
           optionPrices: Array.isArray(row.option_prices) ? row.option_prices : [],
           confirmedAt: row.confirmed_at ?? null,
+          fx: parseFxSnapshot(row.fx_snapshot),
+          priceSelectionMethod:
+            row.price_selection_method === "MANUAL_ENTERED" || row.price_selection_method === "RECOMMENDED_APPLIED" ? row.price_selection_method : null,
         }
       : null,
   };
@@ -80,6 +98,11 @@ export async function checkRegistrationPriceGate(input: {
   workspaceId: string;
   channel: ConfirmationChannel;
   outgoing: OutgoingPrices;
+  /**
+   * 🔴 CPO ④ — 이번 payload 가격 계산에 «실제로 쓴» 서버 환율(route 가 빌더에 넘긴 그 값).
+   * 환율을 쓰지 않고 등록된 가격을 그대로 되보내는 전송(쿠팡 UPDATE)은 null.
+   */
+  fx: { source: string; rates: Record<string, number>; rateDate?: string | null } | null;
 }): Promise<RegistrationPriceVerdict> {
   const fail = (code: keyof typeof REGISTRATION_PRICE_MESSAGES): RegistrationPriceVerdict => ({
     ok: false,
@@ -89,6 +112,8 @@ export async function checkRegistrationPriceGate(input: {
   if (!input.snapshotId) return fail("SNAPSHOT_REQUIRED");
   const snapshot = await getSnapshotRaw(input.snapshotId, input.workspaceId);
   if (!snapshot) return fail("SNAPSHOT_NOT_FOUND");
+  /* 🔴 CPO ② — 가격을 전송하지 않는 수정 요청에는 가격 확인을 강제하지 않는다(스냅샷·소유권 검증은 위에서 유지). */
+  if (input.outgoing.ok && input.outgoing.pricesInPayload === false) return { ok: true, basis: "NO_PRICE_IN_PAYLOAD" };
   const cost = await loadServerCostStatus(input.snapshotId);
   if (cost.status === "VERIFIED") return { ok: true, basis: "COST_VERIFIED" };
   if (cost.reason === "LOOKUP_FAILED") return fail("COST_LOOKUP_FAILED");
@@ -105,5 +130,14 @@ export async function checkRegistrationPriceGate(input: {
     outgoingBasePriceKrw: input.outgoing.basePriceKrw,
     basePriceInPayload: input.outgoing.basePriceInPayload,
     outgoingOptions: input.outgoing.options,
+    outgoingFx: input.fx
+      ? {
+          source: input.fx.source,
+          emergency: input.fx.source === "fallback",
+          rateDate: input.fx.rateDate ?? null,
+          rates: pickFxRates(input.fx.rates, relevantFxCurrencies(dbProduct)),
+        }
+      : null,
+    fxCurrencies: relevantFxCurrencies(dbProduct),
   });
 }

@@ -3,7 +3,7 @@ import { sameExternalProductId } from "@/app/pipeline/commerce/commerce-edit-ada
 import { fieldCapability, FIELD_ORDER, type EditableField } from "@/app/pipeline/commerce/channel-field-capability";
 import { resolveSavedScopedUpdate } from "@/app/pipeline/commerce/channel-lifecycle";
 import type { CoupangCredentials } from "./env";
-import { fetchCoupangBaseline, updateCoupangProduct } from "./update-product";
+import { fetchCoupangBaseline, updateCoupangProduct, type CoupangBeforeSubmit } from "./update-product";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -45,6 +45,8 @@ export type CoupangUpdateExecutionFailure =
   | "NO_EDITABLE_CHANGE"
   /** 보내면 사라지거나 줄어드는 것이 있다. */
   | "PREFLIGHT"
+  /** 🔴 TRUST-01F — 보낼 가격이 확정 기록과 맞지 않는다(가격 확정 필요). */
+  | "PRICE_GATE"
   | "SUBMIT"
   | "VERIFY";
 
@@ -56,6 +58,7 @@ export type CoupangUpdateExecution =
       message: string;
       retryable: boolean;
       risks?: CoupangLossRisk[];
+      priceGateCode?: string;
     };
 
 export interface CoupangUpdateExecutionInput {
@@ -68,6 +71,8 @@ export interface CoupangUpdateExecutionInput {
   editedFields: readonly string[];
   /** 🔴 Master 에서 온 상품명 «변경값». 전문이 아니다. */
   title: string;
+  /** 🔴 TRUST-01F 마감(CPO ②) — PUT 직전 가격 게이트. 등록 route 가 넘긴다. */
+  beforeSubmit?: CoupangBeforeSubmit;
 }
 
 /** 우리가 이름을 아는 편집 축인가. 🔴 모르는 이름은 조용히 버리지 않고 걸러낸다. */
@@ -156,7 +161,7 @@ export async function executeCoupangUpdate(
   const edits: CoupangProductEdits = {};
   if (changedFields.includes("name")) edits.name = title;
 
-  const result = await updateCoupangProduct(credentials, sellerProductId, edits, baseline);
+  const result = await updateCoupangProduct(credentials, sellerProductId, edits, baseline, input.beforeSubmit);
   if (result.ok) {
     return { ok: true, sellerProductId: result.sellerProductId, changed: changedFields };
   }
@@ -166,5 +171,6 @@ export async function executeCoupangUpdate(
     message: result.message,
     retryable: result.step === "FETCH" || result.step === "SUBMIT",
     risks: result.risks,
+    ...(result.priceGateCode ? { priceGateCode: result.priceGateCode } : {}),
   };
 }

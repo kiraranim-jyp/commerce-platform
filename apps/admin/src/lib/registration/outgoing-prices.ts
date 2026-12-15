@@ -12,7 +12,14 @@
 import type { OutgoingOptionPrice } from "./price-confirmation";
 
 export type OutgoingPrices =
-  | { ok: true; basePriceKrw: number | null; basePriceInPayload: boolean; options: OutgoingOptionPrice[] }
+  | {
+      ok: true;
+      basePriceKrw: number | null;
+      basePriceInPayload: boolean;
+      options: OutgoingOptionPrice[];
+      /** 🔴 CPO ② — payload 에 가격이 «하나도» 실리지 않는 수정 요청이면 false(가격 확인을 강제하지 않는다). 없으면 true. */
+      pricesInPayload?: boolean;
+    }
   | { ok: false; reason: "PAYLOAD_SHAPE_UNKNOWN" | "ITEM_VARIANT_MAPPING_FAILED" };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -87,6 +94,38 @@ export function extractCoupangOutgoingPrices(
     // 🔴 순서 + 이름 두 축이 모두 맞아야 이 item 이 그 variant 의 것이다.
     if (items[i].itemName !== expectedName) return { ok: false, reason: "ITEM_VARIANT_MAPPING_FAILED" };
     options.push({ variantId: v.id, optionValues: v.optionValues ?? {}, priceKrw: price(items[i]) });
+  }
+  return { ok: true, basePriceKrw: null, basePriceInPayload: false, options };
+}
+
+/* ───────────── 쿠팡 UPDATE(등록된 상품 수정) ─────────────
+   🔴 CPO ②(2026-12-15) — UPDATE 는 GET baseline 위에 수정분만 얹어 PUT 한다(update-product.ts). 그 body 의
+   items[].salePrice 가 «실제로 전송되는 가격» 이다(기존과 같아도 전송된다) ⟹ 가격이 실리면 확인이 필요하다.
+   item ↔ variant 대응: 쿠팡이 item 순서를 보장하지 않으므로 «순서» 를 쓰지 않는다. 등록 때 빌더가 만든 itemName
+   (`<상품명> - <옵션값들>`)의 옵션 접미사가 «정확히 하나» 의 variant 와 맞아야 한다. 상품명이 바뀌는 수정이라도
+   접미사는 그대로다. */
+export function extractCoupangUpdateOutgoingPrices(
+  body: unknown,
+  product: { variants?: VariantLike[] | null },
+): OutgoingPrices {
+  const items = (body as CoupangLike | null)?.items;
+  if (!Array.isArray(items)) return { ok: true, basePriceKrw: null, basePriceInPayload: false, options: [], pricesInPayload: false };
+  const priced = items.filter((it) => it.salePrice !== undefined && it.salePrice !== null);
+  if (priced.length === 0) return { ok: true, basePriceKrw: null, basePriceInPayload: false, options: [], pricesInPayload: false };
+  const variants = product.variants ?? [];
+  if (variants.length === 0) {
+    if (items.length !== 1) return { ok: false, reason: "ITEM_VARIANT_MAPPING_FAILED" };
+    return { ok: true, basePriceKrw: num(items[0].salePrice), basePriceInPayload: true, options: [] };
+  }
+  const suffixOf = (v: VariantLike) => Object.values(v.optionValues ?? {}).join(", ");
+  const used = new Set<string>();
+  const options: OutgoingOptionPrice[] = [];
+  for (const it of items) {
+    const name = typeof it.itemName === "string" ? it.itemName : "";
+    const hits = variants.filter((v) => suffixOf(v) !== "" && name.endsWith(` - ${suffixOf(v)}`));
+    if (hits.length !== 1 || used.has(hits[0].id)) return { ok: false, reason: "ITEM_VARIANT_MAPPING_FAILED" };
+    used.add(hits[0].id);
+    options.push({ variantId: hits[0].id, optionValues: hits[0].optionValues ?? {}, priceKrw: num(it.salePrice) });
   }
   return { ok: true, basePriceKrw: null, basePriceInPayload: false, options };
 }

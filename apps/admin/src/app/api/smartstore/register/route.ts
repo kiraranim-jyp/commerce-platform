@@ -302,6 +302,8 @@ export async function POST(request: Request) {
       workspaceId: access.user.workspaceId,
       channel: "smartstore",
       outgoing: extractNaverOutgoingPrices(payload),
+      /* 🔴 CPO ④ — 빌더가 옵션 차액 환산에 쓴 «그» 서버 환율(아래 rateSnapshot). 확정 기록의 환율 근거와 대조한다. */
+      fx: { source: rateSnapshot.source, rates: rateSnapshot.rates, rateDate: rateSnapshot.rateDate ?? null },
     });
     if (verdict.ok) {
       logStep("가격 확정 확인", "success", verdict.basis === "COST_VERIFIED" ? "원가가 확인된 상품입니다." : "셀러가 확정한 가격과 일치합니다.");

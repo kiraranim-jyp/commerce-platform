@@ -22,6 +22,8 @@ create table if not exists price_confirmations (
   recommendation_currency text check (recommendation_currency is null or recommendation_currency = 'KRW'),
   recommendation_computed_at timestamptz,
   fx_snapshot jsonb,
+  -- TRUST-01F 마감(CPO ①) — 셀러가 «어떤 경로로» 이 금액을 골랐는가(감사용). FieldSource 와 별개의 가격 선택 이력.
+  price_selection_method text not null check (price_selection_method in ('MANUAL_ENTERED','RECOMMENDED_APPLIED')),
   evidence_observation_ids uuid[] not null default '{}',
   validity_status text not null default 'ACTIVE' check (validity_status in ('ACTIVE','SUPERSEDED','INVALIDATED')),
   invalidated_at timestamptz,
@@ -34,6 +36,9 @@ create table if not exists price_confirmations (
     (cost_verification_status = 'UNRESOLVED' and cost_unresolved_reason is not null)),
   constraint pc_unresolved_not_equal_a check (
     cost_verification_status <> 'UNRESOLVED' or server_recommended_price is null or confirmed_price <> server_recommended_price),
+  -- 「권장가 적용」은 서버 A 와 같은 금액일 때만 그 이름을 가질 수 있다(원가 미확인이면 위 제약 때문에 애초에 불가).
+  constraint pc_recommended_applied_equals_a check (
+    price_selection_method <> 'RECOMMENDED_APPLIED' or (server_recommended_price is not null and confirmed_price = server_recommended_price)),
   constraint pc_invalidation_shape check (
     (validity_status = 'ACTIVE' and invalidated_at is null and invalidation_reason is null) or
     (validity_status <> 'ACTIVE' and invalidated_at is not null and invalidation_reason is not null))
@@ -70,7 +75,8 @@ create or replace function confirm_price(
   p_snapshot_id uuid, p_workspace_id uuid, p_user_id uuid, p_actor_user_id uuid, p_impersonated boolean,
   p_scope text, p_channel text, p_price integer, p_option_prices jsonb,
   p_cost_status text, p_cost_reason text,
-  p_server_a integer, p_a_computed_at timestamptz, p_fx jsonb, p_evidence uuid[]
+  p_server_a integer, p_a_computed_at timestamptz, p_fx jsonb, p_evidence uuid[],
+  p_selection_method text
 ) returns uuid language plpgsql security definer set search_path = public as $$
 declare v_id uuid;
 begin
@@ -85,16 +91,24 @@ begin
   if p_cost_status = 'UNRESOLVED' and p_server_a is not null and p_price = p_server_a then
     raise exception 'PC_PRICE_EQUALS_RECOMMENDED';
   end if;
+  if p_selection_method is null or p_selection_method not in ('MANUAL_ENTERED','RECOMMENDED_APPLIED') then
+    raise exception 'PC_SELECTION_METHOD_INVALID';
+  end if;
+  if p_selection_method = 'RECOMMENDED_APPLIED' and (p_server_a is null or p_price <> p_server_a) then
+    raise exception 'PC_SELECTION_METHOD_INCONSISTENT';
+  end if;
   update price_confirmations
      set validity_status = 'SUPERSEDED', invalidated_at = now(), invalidation_reason = 'RECONFIRMED'
    where snapshot_id = p_snapshot_id and scope = p_scope and coalesce(channel,'') = coalesce(p_channel,'')
      and validity_status = 'ACTIVE';
   insert into price_confirmations (snapshot_id, workspace_id, user_id, actor_user_id, impersonated, scope, channel,
     confirmed_price, currency, option_prices, cost_verification_status, cost_unresolved_reason,
-    server_recommended_price, recommendation_currency, recommendation_computed_at, fx_snapshot, evidence_observation_ids)
+    server_recommended_price, recommendation_currency, recommendation_computed_at, fx_snapshot, evidence_observation_ids,
+    price_selection_method)
   values (p_snapshot_id, p_workspace_id, p_user_id, p_actor_user_id, p_impersonated, p_scope, p_channel,
     p_price, 'KRW', coalesce(p_option_prices,'[]'::jsonb), p_cost_status, p_cost_reason,
-    p_server_a, case when p_server_a is null then null else 'KRW' end, p_a_computed_at, p_fx, coalesce(p_evidence,'{}'))
+    p_server_a, case when p_server_a is null then null else 'KRW' end, p_a_computed_at, p_fx, coalesce(p_evidence,'{}'),
+    p_selection_method)
   returning id into v_id;
   return v_id;
 end $$;
@@ -110,7 +124,7 @@ end $$;
 alter table price_confirmations enable row level security;
 revoke all on price_confirmations from public, anon, authenticated, service_role;
 grant select on price_confirmations to service_role;          -- 쓰기는 함수로만
-revoke all on function confirm_price(uuid,uuid,uuid,uuid,boolean,text,text,integer,jsonb,text,text,integer,timestamptz,jsonb,uuid[]) from public, anon, authenticated;
+revoke all on function confirm_price(uuid,uuid,uuid,uuid,boolean,text,text,integer,jsonb,text,text,integer,timestamptz,jsonb,uuid[],text) from public, anon, authenticated;
 revoke all on function invalidate_price_confirmation(uuid,text) from public, anon, authenticated;
-grant execute on function confirm_price(uuid,uuid,uuid,uuid,boolean,text,text,integer,jsonb,text,text,integer,timestamptz,jsonb,uuid[]) to service_role;
+grant execute on function confirm_price(uuid,uuid,uuid,uuid,boolean,text,text,integer,jsonb,text,text,integer,timestamptz,jsonb,uuid[],text) to service_role;
 grant execute on function invalidate_price_confirmation(uuid,text) to service_role;

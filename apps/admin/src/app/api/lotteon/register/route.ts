@@ -334,6 +334,10 @@ export async function POST(request: Request) {
     workspaceId: access.user.workspaceId,
     channel: "lotteon",
     outgoing: extractLotteOnOutgoingPrices(payload),
+    /* 🔴 CPO ④ — buildLotteOnContext 가 서버 owner 에서 받아 빌더에 넘긴 «그» 환율. */
+    fx: context.pricingBasis
+      ? { source: context.pricingBasis.rateSource, rates: context.input.liveRates ?? {}, rateDate: context.pricingBasis.rateDate }
+      : /* 도달 불가(위 pricingError 분기) — 그래도 «근거 없음» 으로 넘겨 비교가 UNVERIFIABLE 로 막게 한다 */ { source: "", rates: {} },
   });
   if (!priceGate.ok) {
     const result = finish({

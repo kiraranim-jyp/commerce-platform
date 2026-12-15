@@ -5,7 +5,9 @@ import { formatKrw } from "@commerce/pricing";
 import {
   CONFIRMATION_FAILURE_TITLE,
   CONFIRMATION_STATE_COPY,
+  SELECTION_METHOD_LABEL,
   classifyConfirmationFailure,
+  resolveSelectionMethod,
   resolveConfirmationState,
   type ConfirmationFailureKind,
   type PriceConfirmationStatus,
@@ -90,6 +92,7 @@ export function PriceConfirmationPanel({
 
   const state = status ? resolveConfirmationState(status, currentPriceKrw) : null;
   const unresolved = status?.costStatus === "UNRESOLVED";
+  const selectionMethod = status ? resolveSelectionMethod(status, draftPrice) : "MANUAL_ENTERED";
 
   async function confirm() {
     if (draftPrice == null) {
@@ -108,6 +111,7 @@ export function PriceConfirmationPanel({
           scope,
           ...(scope === "CHANNEL" ? { channel } : {}),
           acknowledgeCostUnresolved: acknowledged,
+          priceSelectionMethod: selectionMethod,
         }),
       });
       const json = (await res.json().catch(() => null)) as { ok?: boolean; code?: string; message?: string; confirmedPrice?: number } | null;
@@ -175,7 +179,15 @@ export function PriceConfirmationPanel({
             </dd>
             <dt className="text-text-secondary">환율·반올림 기준</dt>
             <dd data-testid="pc-pricing-basis">
-              {status.pricingBasis.rateSource === "frankfurter" ? "실시간 환율" : "마지막 정상 환율"}
+              {status.pricingBasis.emergency ? (
+                <span data-testid="pc-emergency-rate" className="font-medium text-warning">
+                  ⚠️ 비상 고정 환율(실시간·최근 환율 조회 실패)
+                </span>
+              ) : status.pricingBasis.rateSource === "frankfurter" ? (
+                "실시간 환율"
+              ) : (
+                "마지막 정상 환율"
+              )}
               {status.pricingBasis.rateDate ? `(${status.pricingBasis.rateDate})` : ""} · {status.pricingBasis.roundingUnit.toLocaleString()}원 단위
             </dd>
             <dt className="text-text-secondary">확인 대상 상품</dt>
@@ -185,6 +197,14 @@ export function PriceConfirmationPanel({
               {status.activeConfirmation
                 ? `${formatKrw(status.activeConfirmation.confirmedPrice)}${status.activeConfirmation.confirmedAt ? ` · ${status.activeConfirmation.confirmedAt.slice(0, 16).replace("T", " ")}` : ""}`
                 : "없음"}
+              {status.activeConfirmation?.priceSelectionMethod
+                ? ` · ${SELECTION_METHOD_LABEL[status.activeConfirmation.priceSelectionMethod]}`
+                : ""}
+              {status.activeConfirmation?.fx?.emergency ? " · 비상 고정 환율로 확정됨" : ""}
+            </dd>
+            <dt className="text-text-secondary">이번 확정의 선택 방식</dt>
+            <dd data-testid="pc-selection-method" data-method={selectionMethod}>
+              {SELECTION_METHOD_LABEL[selectionMethod]}
             </dd>
           </dl>
 

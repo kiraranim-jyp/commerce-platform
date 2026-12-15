@@ -11,7 +11,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PriceConfirmationPanel } from "../PriceConfirmationPanel";
-import { classifyConfirmationFailure, resolveConfirmationState, type PriceConfirmationStatus } from "../price-confirmation-view";
+import { classifyConfirmationFailure, resolveConfirmationState, resolveSelectionMethod, type PriceConfirmationStatus } from "../price-confirmation-view";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -142,7 +142,7 @@ describe("B. 마운트 DOM", () => {
     await click(q("pc-ack"));
     expect((q("pc-confirm") as HTMLButtonElement).disabled).toBe(false);
     await click(q("pc-confirm"));
-    expect(posts).toEqual([{ price: 123400, currency: "KRW", scope: "PRODUCT", acknowledgeCostUnresolved: true }]);
+    expect(posts).toEqual([{ price: 123400, currency: "KRW", scope: "PRODUCT", acknowledgeCostUnresolved: true, priceSelectionMethod: "MANUAL_ENTERED" }]);
     expect(onConfirmed).toHaveBeenCalledWith(123400);
     expect(q("price-confirmation-success")).not.toBeNull();
   });
@@ -202,8 +202,55 @@ describe("C. 배선", () => {
   it("C-2 「적용」·입력칸 값(priceOverrideKrw)은 확정이 아니다 — 등록 게이트는 그 출처를 읽지 않는다", () => {
     const gate = strip(readFileSync(join(__dirname, "..", "..", "..", "..", "lib", "registration", "price-confirmation-server.ts"), "utf8"));
     expect(gate).not.toMatch(/priceOverrideKrw/);
-    expect(gate).not.toMatch(/\.source\b/);
+    // 판정 함수 본문은 선택 방식(감사 이력)도 읽지 않는다 — 기록은 조회 결과로 화면에만 나간다.
+    const body = gate.slice(gate.indexOf("export async function checkRegistrationPriceGate"));
+    expect(body.length).toBeGreaterThan(100);
+    expect(body).not.toMatch(/USER_EDITED|RECOMMENDED_APPLIED|priceSelectionMethod/);
     // 「적용」은 상태만 바꾼다 — 확정 API 를 부르지 않는다(확정은 패널의 POST 하나뿐).
     expect(ws).not.toMatch(/price-confirmation/);
+  });
+});
+
+/* ════════ D. 마감(CPO ①③④) ════════ */
+describe("D. 선택 방식 · 비상 환율 · 환율 변경 재확정", () => {
+  const active = (fx: Record<string, unknown> | null) => ({
+    id: "c1",
+    scope: "PRODUCT" as const,
+    channel: null,
+    confirmedPrice: 123400,
+    optionPrices: OPTS,
+    fx: fx as never,
+  });
+  const withFx = (o: Partial<PriceConfirmationStatus> = {}) =>
+    status({ fxCurrencies: ["EUR"], pricingBasis: { rateSource: "frankfurter", emergency: false, rateDate: "2026-12-14", roundingUnit: 100, rates: { EUR: 1500 } }, ...o });
+  it("D-1 가격·옵션이 같아도 환율이 바뀌면 FX_CHANGED(자동 승인 없음)", () => {
+    expect(resolveConfirmationState(withFx({ activeConfirmation: active({ source: "frankfurter", rates: { EUR: 1500 } }) }), 123400)).toBe("CONFIRMED");
+    expect(resolveConfirmationState(withFx({ activeConfirmation: active({ source: "frankfurter", rates: { EUR: 1499 } }) }), 123400)).toBe("FX_CHANGED");
+    expect(resolveConfirmationState(withFx({ activeConfirmation: active({ source: "fallback", emergency: true, rates: { EUR: 1500 } }) }), 123400)).toBe("FX_CHANGED");
+    expect(resolveConfirmationState(withFx({ activeConfirmation: active(null) }), 123400)).toBe("FX_CHANGED");
+  });
+  it("D-2 선택 방식 — 원가 확인 + 금액 = A 일 때만 「권장가 적용」, 원가 미확인이면 항상 직접 입력", () => {
+    expect(resolveSelectionMethod({ costStatus: "VERIFIED", serverRecommendedPrice: 150000 }, 150000)).toBe("RECOMMENDED_APPLIED");
+    expect(resolveSelectionMethod({ costStatus: "VERIFIED", serverRecommendedPrice: 150000 }, 150010)).toBe("MANUAL_ENTERED");
+    expect(resolveSelectionMethod({ costStatus: "UNRESOLVED", serverRecommendedPrice: 150000 }, 150000)).toBe("MANUAL_ENTERED");
+  });
+  it("D-3 권장가 적용(입력란 반영)만으로는 확정되지 않는다 — POST 전 상태는 REQUIRED/CHANGED", async () => {
+    getStatus = status({ costStatus: "VERIFIED", costUnresolvedReason: null, serverRecommendedPrice: 150000 });
+    await mount({ currentPriceKrw: 150000 });
+    expect(posts).toHaveLength(0);
+    expect(q("pc-selection-method")?.dataset.method).toBe("RECOMMENDED_APPLIED");
+    await click(q("pc-confirm"));
+    expect(posts[0]).toMatchObject({ price: 150000, priceSelectionMethod: "RECOMMENDED_APPLIED" });
+  });
+  it("D-4 비상 고정 환율이면 화면이 식별 가능하게 표시", async () => {
+    getStatus = status({ pricingBasis: { rateSource: "fallback", emergency: true, rateDate: null, roundingUnit: 100 } });
+    await mount();
+    expect(q("pc-emergency-rate")).not.toBeNull();
+    expect(q("pc-pricing-basis")?.textContent).toContain("비상 고정 환율");
+  });
+  it("D-5 환율 근거 변경 실패 코드는 재확정 안내로 분류", () => {
+    expect(classifyConfirmationFailure("FX_BASIS_CHANGED")).toBe("EXCHANGE_RATE_CHANGED");
+    expect(classifyConfirmationFailure("FX_BASIS_UNVERIFIABLE")).toBe("EXCHANGE_RATE_CHANGED");
+    expect(classifyConfirmationFailure("SELECTION_METHOD_INCONSISTENT")).toBe("INVALID_INPUT");
   });
 });

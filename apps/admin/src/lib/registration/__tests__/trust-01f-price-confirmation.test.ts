@@ -136,6 +136,7 @@ const h = vi.hoisted(() => ({
   snapshot: null as unknown,
   history: { ok: true, records: [] as unknown[] } as { ok: boolean; records: unknown[] },
   rpc: vi.fn(),
+  rateSource: "frankfurter" as string,
 }));
 vi.mock("@/lib/auth/require-user", () => ({ requireUser: async () => ({ ok: true, user: h.user }) }));
 vi.mock("@/app/api/snapshots/_lib/snapshot", () => ({ getSnapshotRaw: async (id: string, ws: string) => (id === "s1" && ws === "w1" ? h.snapshot : null) }));
@@ -143,7 +144,7 @@ vi.mock("@/app/api/price-history/_lib/price-observations", async (orig) => ({
   ...(await orig<typeof import("@/app/api/price-history/_lib/price-observations")>()),
   getPriceHistoryResult: async () => h.history,
 }));
-vi.mock("@/lib/exchange-rates", () => ({ fetchLiveExchangeRates: async () => ({ rates: RATES, fetchedAt: "t", rateDate: "2026-12-14", source: "frankfurter" }) }));
+vi.mock("@/lib/exchange-rates", () => ({ fetchLiveExchangeRates: async () => ({ rates: RATES, fetchedAt: "t", rateDate: "2026-12-14", source: h.rateSource }) }));
 vi.mock("@/app/api/coupang/_lib/seller-profile", () => ({ getDefaultSellerProfile: async () => ({ priceRoundingUnit: 10 }) }));
 vi.mock("@/lib/supabase-admin", () => ({
   getSupabaseAdmin: () => {
@@ -159,7 +160,7 @@ const post = async (body: Record<string, unknown>, id = "s1") => {
   const res = await POST(new Request("http://x", { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
   return { status: res.status, json: (await res.json()) as Record<string, unknown> };
 };
-const ok = { price: 199000, currency: "KRW", scope: "PRODUCT", acknowledgeCostUnresolved: true };
+const ok = { price: 199000, currency: "KRW", scope: "PRODUCT", acknowledgeCostUnresolved: true, priceSelectionMethod: "MANUAL_ENTERED" };
 
 describe("E. 확정 API", () => {
   beforeEach(() => {
@@ -251,5 +252,104 @@ describe("F. 확정 화면 조회 API", () => {
     expect((await get("scope=CHANNEL&channel=lotteon")).status).toBe(400);
     h.history = { ok: false, records: [] };
     expect((await get("scope=PRODUCT")).status).toBe(503);
+  });
+});
+
+/* ════════ G. 마감(CPO ①③④) — 가격 선택 방식 · 환율 근거 기록 ════════ */
+import { compareFxBasis, relevantFxCurrencies, validateSelectionMethod } from "../price-confirmation";
+
+describe("G-1 가격 선택 방식 검증(순수)", () => {
+  const ctxV = { costStatus: "VERIFIED" as const, price: 150000, serverRecommendedKrw: 150000 };
+  it("누락·허용되지 않은 값 → INVALID", () => {
+    expect(validateSelectionMethod(undefined, ctxV)).toEqual({ ok: false, code: "SELECTION_METHOD_INVALID" });
+    expect(validateSelectionMethod("AUTO", ctxV)).toEqual({ ok: false, code: "SELECTION_METHOD_INVALID" });
+    expect(validateSelectionMethod("recommended_applied", ctxV)).toEqual({ ok: false, code: "SELECTION_METHOD_INVALID" });
+  });
+  it("권장가 적용은 원가 확인 + 금액 = 서버 A 일 때만", () => {
+    expect(validateSelectionMethod("RECOMMENDED_APPLIED", ctxV)).toEqual({ ok: true, method: "RECOMMENDED_APPLIED" });
+    expect(validateSelectionMethod("RECOMMENDED_APPLIED", { ...ctxV, price: 149000 })).toEqual({ ok: false, code: "SELECTION_METHOD_INCONSISTENT" });
+    expect(validateSelectionMethod("RECOMMENDED_APPLIED", { ...ctxV, costStatus: "UNRESOLVED" })).toEqual({ ok: false, code: "SELECTION_METHOD_INCONSISTENT" });
+    expect(validateSelectionMethod("RECOMMENDED_APPLIED", { ...ctxV, serverRecommendedKrw: null })).toEqual({ ok: false, code: "SELECTION_METHOD_INCONSISTENT" });
+  });
+  it("직접 입력은 금액과 무관하게 허용(A 와 같은 금액 거부는 별도 규칙)", () => {
+    expect(validateSelectionMethod("MANUAL_ENTERED", { ...ctxV, price: 1 })).toEqual({ ok: true, method: "MANUAL_ENTERED" });
+  });
+});
+
+describe("G-2 확정 API — 선택 방식·환율 근거 기록", () => {
+  beforeEach(() => {
+    h.snapshot = { workspace: { canonicalProduct: product() } };
+    h.history = { ok: true, records: [] };
+    h.rpc.mockReset();
+    h.rpc.mockResolvedValue({ data: "pc1", error: null });
+    h.rateSource = "frankfurter";
+  });
+  const A = () => computeServerPricing(product(), 1, RATES, 10).recommendedKrw as number;
+  const VERIFIED_H = { ok: true, records: [{ id: "o1", sourceLabel: "ORIGIN_FX", checkedAt: "2026-12-10T00:00:00Z", currency: "EUR", soldOut: false, priceKrw: 150000, salePriceKrw: null }] };
+  it("선택 방식 누락 → 400 · 기록 없음", async () => {
+    const r = await post({ ...ok, priceSelectionMethod: undefined });
+    expect([r.status, r.json.code]).toEqual([400, "SELECTION_METHOD_INVALID"]);
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+  it("허용되지 않은 선택 방식 → 400", async () => {
+    expect((await post({ ...ok, priceSelectionMethod: "AI_PICKED" })).json.code).toBe("SELECTION_METHOD_INVALID");
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+  it("클라이언트 조작 — 원가 미확인인데 「권장가 적용」 주장 → 400", async () => {
+    expect((await post({ ...ok, priceSelectionMethod: "RECOMMENDED_APPLIED" })).json.code).toBe("SELECTION_METHOD_INCONSISTENT");
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+  it("클라이언트 조작 — 원가 확인이지만 A 와 다른 금액에 「권장가 적용」 → 400", async () => {
+    h.history = VERIFIED_H;
+    expect((await post({ ...ok, price: A() + 1000, priceSelectionMethod: "RECOMMENDED_APPLIED" })).json.code).toBe("SELECTION_METHOD_INCONSISTENT");
+    expect(h.rpc).not.toHaveBeenCalled();
+  });
+  it("권장가 적용 후 명시적 확정 → RECOMMENDED_APPLIED 로 기록", async () => {
+    h.history = VERIFIED_H;
+    const r = await post({ ...ok, price: A(), priceSelectionMethod: "RECOMMENDED_APPLIED" });
+    expect(r.status).toBe(200);
+    expect(h.rpc.mock.calls[0][1].p_selection_method).toBe("RECOMMENDED_APPLIED");
+  });
+  it("수동 입력 후 확정 → MANUAL_ENTERED 로 기록", async () => {
+    await post(ok);
+    expect(h.rpc.mock.calls[0][1].p_selection_method).toBe("MANUAL_ENTERED");
+  });
+  it("환율 근거(출처·비상 여부·관련 통화 환율)를 기록한다", async () => {
+    await post(ok);
+    expect(h.rpc.mock.calls[0][1].p_fx).toMatchObject({ source: "frankfurter", emergency: false, rateDate: "2026-12-14", roundingUnit: 10, rates: { EUR: 1500 } });
+  });
+  it("비상 고정 환율(fallback)로 확정하면 emergency: true 로 기록하고 응답에도 싣는다(CPO ③)", async () => {
+    h.rateSource = "fallback";
+    const r = await post(ok);
+    expect(r.status).toBe(200);
+    expect(h.rpc.mock.calls[0][1].p_fx).toMatchObject({ source: "fallback", emergency: true });
+    expect((r.json.pricingBasis as Record<string, unknown>).emergency).toBe(true);
+  });
+  it("DB 가 선택 방식을 거부하면 400(성공으로 바꾸지 않는다)", async () => {
+    h.rpc.mockResolvedValue({ data: null, error: { code: "P0001", message: "PC_SELECTION_METHOD_INCONSISTENT" } });
+    const r = await post(ok);
+    expect([r.status, r.json.code]).toEqual([400, "SELECTION_METHOD_INCONSISTENT"]);
+  });
+});
+
+describe("G-3 환율 근거 비교(순수)", () => {
+  const fx = (o: Record<string, unknown> = {}) => ({ source: "frankfurter", emergency: false, rateDate: "d", rates: { EUR: 1500 }, ...o });
+  it("관련 통화가 없거나 이번 전송이 환율을 쓰지 않았으면 비교하지 않는다", () => {
+    expect(compareFxBasis(null, fx(), [])).toBe("SAME");
+    expect(compareFxBasis(null, null, ["EUR"])).toBe("SAME");
+  });
+  it("같으면 SAME · 환율이 바뀌면 CHANGED · 출처가 바뀌면 CHANGED", () => {
+    expect(compareFxBasis(fx(), fx(), ["EUR"])).toBe("SAME");
+    expect(compareFxBasis(fx(), fx({ rates: { EUR: 1501 } }), ["EUR"])).toBe("FX_BASIS_CHANGED");
+    expect(compareFxBasis(fx({ source: "fallback", emergency: true }), fx(), ["EUR"])).toBe("FX_BASIS_CHANGED");
+  });
+  it("근거 누락(확정 기록에 환율 없음·출처 없음·통화 누락) → UNVERIFIABLE", () => {
+    expect(compareFxBasis(null, fx(), ["EUR"])).toBe("FX_BASIS_UNVERIFIABLE");
+    expect(compareFxBasis(fx(), fx({ source: "" }), ["EUR"])).toBe("FX_BASIS_UNVERIFIABLE");
+    expect(compareFxBasis(fx({ rates: {} }), fx(), ["EUR"])).toBe("FX_BASIS_UNVERIFIABLE");
+  });
+  it("관련 통화는 옵션 차액이 있는 상품의 원본/옵션 통화(KRW 제외)", () => {
+    expect(relevantFxCurrencies(product())).toEqual(["EUR"]);
+    expect(relevantFxCurrencies(product({ variants: [{ id: "v1", optionValues: {} }] }))).toEqual([]);
   });
 });
