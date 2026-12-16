@@ -473,7 +473,7 @@ typecheck admin 0 · shared 0 · listing 5 / category 3 / pricing 4 / crawler 5(
 ### 14-3. 🟡 CPO 결정 사안(기존 승인 정책을 적용했다)
 - 판정 **SIMILAR·UNKNOWN + 텍스트 등급 high 이상** 은 여전히 `TEXT_CONFIRMED` 다 — 기존 승인 계약 **P0-A.29-F R1**
   (「교차판매처는 텍스트 등급을 올리지도 내리지도 않는다」)과 충돌해 그 정책을 적용했다. 증거 등급은 **`TEXT_SCORE`** 로 따로
-  부른다(NAME_ONLY 아님 · 정렬 역전 방지). 바꾸면 그 칸 tier COMPARISON → REFERENCE(그리드 2칸 · 금액 영향 0).
+  부른다(NAME_ONLY 아님 · 정렬 역전 방지). 바꾸면 그 칸 tier COMPARISON → REFERENCE(96칸 표 `match-truth-priority` 기준 4칸 = {SIMILAR,UNKNOWN}×{high,very_high}×품번 없음 · 국내 금액 영향 0 — 국내 집계는 basis 자격 게이트 · 해외는 REFERENCE 도 포함).
 - 판정 없음(레거시 텍스트 등급) TEXT_CONFIRMED 도 불변(resolver ⑤-b 와 같은 분류 · NAME_ONLY).
 
 ### 14-4. 계약
