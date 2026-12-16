@@ -2633,6 +2633,12 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 
 ## 0. 한 줄 상태 — 이것만 보고도 다음 행동이 정해진다
 
+> 🔵🔵 **[현행 2026-12-16 · 추가 전용 — 아래 본문은 그 시점 기록]**
+> - 기준 — code `e5877e25` · doc `bde5b2df` · CORE SPRINT 3 후속(Identity/matchTruth/Price Tier) **CLOSED** · **R1 유지**(SIMILAR/UNKNOWN+text high = TEXT_CONFIRMED · 근거 등급 `TEXT_SCORE`) · Migration 085 = **격리 DB 검증만 · Production 미적용** · TRUST-01F(PR #25)는 **별도 트랙**.
+> - 현재 스프린트 — **MI REAL-WORLD VALIDATION SPRINT 1** + CPO 긴급 정정: **후보 사이트 «수동 등록·관리» UI/API 제거**(설정 「시장조사 사이트 관리」 탭 + 관리 API 4개) · 🟢 자동 탐색이 읽는 내부 카탈로그·어댑터·DB 행은 **보존**. 결과 `docs/MI-RW-01-REPORT.md`.
+> - MI 범위 — 원상품 → 자동 후보 → 실제 페이지 → Identity → 국내 확인가 / 해외 원가 → 최종 판정. 🔴 「우리 제품은 사이트 목록 관리 도구가 아니다」.
+> - 역할 — CPO 전략·범위 · CTO 조사·구현·검증 · Production 반영은 **별도 승인**.
+
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)
                   🔵 **기술 기준 커밋 `5de9537`** · 문서 정정 `010d0770` ·
@@ -4394,6 +4400,8 @@ STEP 4               권장 판매가격 A 1차 노출 + **ⓘ 가격 계산 기
 🟢 계약·변이는 이미 검증됐다(`wu-148-market-price-signal` D) — **재사용하고 재구현하지 않는다.**
 
 ---
+
+> 🔵 **[현행 2026-12-16]** 다음 한 수 — MI-RW-01 의 막힘은 **실제 페이지 수집 + 가격 증거** 다(B226AC009: 후보 12 → 페이지 facts 6 → 가격 1 · KR 확정 0). 실측 재개 조건 = 쇼핑몰 host 네트워크 허용 «또는» DB 읽기 접속 — 전문 `docs/MI-RW-01-REPORT.md`.
 
 ## 9. 🟢🟢 **CORE-PRICE-SAME-03 — 화면 구현 «완료» · CEO 판정 대기**
 
