@@ -478,3 +478,25 @@ typecheck admin 0 · shared 0 · listing 5 / category 3 / pricing 4 / crawler 5(
 
 ### 14-4. 계약
 `core-sprint3-match-evidence-tier-contract.test.ts`(A 판정 규칙 6 · B 그리드 parity · C GT 다섯 축 표 · D 저장/읽기 · E 화면 · F 배선).
+
+### 14-5. 🟢 CPO 최종 결정(2026-12-16) — R1 유지 · 후속 스프린트 **종료**(코드 구현·회귀 검증 완료 · 🔴 배포 완료 아님)
+1. 판정 **SIMILAR / UNKNOWN + 텍스트 high 이상** 은 기존 **P0-A.29-F R1** 을 유지한다 — 교차판매처 판정은 텍스트 등급을 올리지도 내리지도 않는다.
+2. 그 칸의 기존 `TEXT_CONFIRMED` 결과를 바꾸지 않는다.
+3. `matchEvidenceClass` 의 **`TEXT_SCORE`** 분류를 유지한다.
+4. 🔴 **`NAME_ONLY` 와 `TEXT_SCORE` 는 다른 근거다** —
+   - `TEXT_CONFIRMED`(matchTruth 값) = 기존 판정값. **SAME 판정**에서는 브랜드+정확 상품명(NAME_ONLY) 전용이고,
+     **SIMILAR/UNKNOWN 판정**에서는 텍스트 **점수** high(TEXT_SCORE)를 뜻한다 ⟹ 값이 같아도 증거 유형은 다르다.
+   - 증거 유형은 matchTruth 가 아니라 **`matchEvidenceClass`** 가 말한다(NAME_ONLY rank 6 · TEXT_SCORE rank 3 — 정렬·레이더·근거 문장이 이 값을 읽는다).
+5. 이 결정으로 Price Tier · 국내 가격 집계 금액 · 집계 자격 **변경 0**.
+6. 추가 코드 수정 0 · Production 반영 0.
+7. 최종 코드 SHA **`e5877e25`**(그 위 이 절 = 문서 커밋만) — 작업 트리 clean · 원격 브랜치 0/0.
+   최종 회귀(코드 내용 동일): **실패 파일 20 / 실패 테스트 57 = 기준선과 동일 · 신규 0 · 해결 0** ·
+   typecheck admin 0 · shared 0 · crawler 5 · pricing 4(기준선) · build exit 0 · 변이 15/15 검출.
+8. 🔴 남은 미검증(넘겨 읽지 않는다):
+   - **Production 미검증** — `Implemented / Not Production Verified`.
+   - **Migration 085 Production 미적용**(격리 PostgreSQL 17.6 검증만 · 적용은 CEO/CPO 별도 승인).
+   - **실제 쇼핑몰 페이지 검증 미완료** — 4-D Evidence 수집·Identity 판정의 실사이트 정확도는 미측정.
+
+### 14-6. 다음 방향(CPO)
+판정 의미 변경은 여기서 멈춘다. 다음은 **MI 실전 검증** — 실제 후보 확보 → 실제 페이지 근거 수집 → 동일상품 판정 →
+국내 시세 ↔ 해외 실구매 원가(배송비·세금·수수료) 비교가 판매 판단에 충분한가. 🔴 범위는 CPO 가 지정한다.
