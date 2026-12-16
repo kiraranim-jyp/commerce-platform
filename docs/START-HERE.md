@@ -2638,6 +2638,7 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 > - 현재 스프린트 — **MI REAL-WORLD VALIDATION SPRINT 1** + CPO 긴급 정정: **후보 사이트 «수동 등록·관리» UI/API 제거**(설정 「시장조사 사이트 관리」 탭 + 관리 API 4개) · 🟢 자동 탐색이 읽는 내부 카탈로그·어댑터·DB 행은 **보존**. 결과 `docs/MI-RW-01-REPORT.md`.
 > - MI 범위 — 원상품 → 자동 후보 → 실제 페이지 → Identity → 국내 확인가 / 해외 원가 → 최종 판정. 🔴 「우리 제품은 사이트 목록 관리 도구가 아니다」.
 > - 역할 — CPO 전략·범위 · CTO 조사·구현·검증 · Production 반영은 **별도 승인**.
+> - 🔵 **CORE MI SPRINT 2(2026-12-16)** — 페이지 Evidence 확보율·Identity 보류 원인 측정 완료(33쌍 · 운영 경로 · 운영 코드 변경 0). 다음 한 수 = **색상 증거 먼저, 브랜드 증거 다음**(브랜드만 넓히면 거짓 자동 집계 — donokids C22 반사실). trenbe C06 = GT_CONFLICT(저장소에 CEO 재라벨 SAME 2026-10-27 기록 있음 · 해제는 CPO). 전문 `docs/CORE-MI-SPRINT-2-EVIDENCE-COVERAGE.md`.
 
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)
