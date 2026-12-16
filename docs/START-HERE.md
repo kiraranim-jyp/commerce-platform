@@ -2649,6 +2649,7 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 > - 🔵 **필수정보 수집 병목 진단(2026-12-16)** — `docs/KIDS-REQUIRED-FIELDS-BOTTLENECK-2026-12-16.md`. 품번 누락(후보 12/22)은 판정 산출에 흔적 0 · 상품명 「누락」 0건(겹침 없음 15건 전부 실제 차이). 반사실 상한(🔴 실제 재현율 아님 · C14 +1 은 원본 근거 확보 전 제외): 사람 SAME **8→12/17** · 거짓 SAME 0. 나머지 후보 품번 3건은 HTML 0/7 이라 미측정. 운영 코드 변경 0.
 > - 🔵 **C14 브랜드 별칭 조사(2026-12-16)** — `docs/KIDS-C14-BRAND-ALIAS-2026-12-16.md`. 원본 S6 HTML 미확보 · 저장 기록상 원본 vendor 는 시즌코드 「AW26」(올바르게 거부). 운영에 사이트 이름 회수 경로가 이미 있으나 발화 여부 미측정. 후보 「BOBOCHOSES ボボショーズ」= kihanan Shopify vendor 칸. 명시 별칭 1개 반사실(90쌍): 판정 변화 0 · 회수 0 · 거짓 SAME 0 · C14 보류 유지. 기존 별칭 표에 추가하면 국내 검색어·제목 브랜드 읽기에 부작용 ⟹ 비교 전용 자리·사용 기록 필요(설계만). 운영 코드 변경 0.
 > - 🔵 **C14-ORIGIN-HTML-RECOVERY-01(2026-12-16)** — `docs/C14-ORIGIN-HTML-RECOVERY-01.md`. 원본 페이지는 세션 네트워크 정책(프록시 403)으로 미접근 · 환경 허용 요청 거절 ⟹ HTML·DOM **미확보**(사용자 수동 작업 요청 0). 기존 기록으로 확정: 원본 vendor 「AW26」·같은 사이트 Product.brand 「SS26」 = 시즌코드(정상 거부). 기존 siteBrandName 복구는 Organization.name 에 달림(미측정) · 같으면 「BOBO CHOSES Japan」. 복구돼도 후보 표기 불일치로 C14 **HOLD 유지** · S6 × 27 새 SAME 0. 실행용 하니스 `c14-origin-live.test.ts`(`C14_LIVE=1`). 운영 코드 변경 0.
+> - 🔵 **C14-HOLD-NEXT-01(2026-12-16)** — `docs/C14-HOLD-NEXT-01.md`. C14 HOLD 확정. 저장소의 실제 fetch 기록(`docs/identity-gt-master/STEP4-EVIDENCE.json` · 운영 추출기 · 후보 70곳)으로 활성 90쌍 재판정: 사람 SAME **8→9/17**(C27 실제 회복) · 라벨 거짓 SAME **1→0**(S1-6 품번 B226AC141 로 교정) · 새 거짓 SAME 0. S3-1 미측정(fetch 실패). 🟡 C27 브랜드가 상품명 자리 별칭이라 인정 여부는 CPO 판단. 운영 코드 변경 0.
 
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)
