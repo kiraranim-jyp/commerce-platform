@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildProductIdentityDna, productFactsFromIdentityDna, type ProductFacts } from "@commerce/shared";
 import { canonicalizeProductUrl } from "@commerce/crawler";
+import { isExcludedFromActiveEvaluation } from "./active-evaluation-scope";
 import { decodeHtmlEntities } from "@commerce/crawler/src/comparison-search/html-entities";
 import { productFactsFromListing } from "@commerce/crawler/src/comparison-search/seller-facts";
 import { compareCrossSellerProducts } from "@commerce/crawler/src/comparison-search/cross-seller";
@@ -67,6 +68,15 @@ for (const c of Object.values<any>(g59.candidates).filter((x) => x.searchId === 
 for (const c of Object.values<any>(g68).filter((x) => x.searchId === "S2")) {
   add({ url: c.url, domain: c.domain, human: c.gt, facts: c.facts ?? null, price: c.price ?? null, src: "WU-068" });
 }
+/**
+ * 🔵 CPO 2026-12-16 — 원본 기록의 차이(GT_CONFLICTS)는 사실로 남기되, 판정 기준 라벨은 **canonical** 을 쓴다.
+ *    trenbe long-sleeve = SAME(CEO 재판정 CORE-DESC-REVIEW 2026-10-27 · CPO 확정 · 보조 WU-112). WU-059 DIFFERENT 는 원본 보존.
+ */
+const CANONICAL_BY_URL_PART: Record<string, string> = { "global.trenbe.com/products/bobo-choses-kids-hug-hairy-monster-long-sleeve": "SAME" };
+for (const [k, c] of pool) {
+  const hit = Object.entries(CANONICAL_BY_URL_PART).find(([part]) => k.includes(part));
+  if (hit) pool.set(k, { ...c, human: hit[1] });
+}
 const cands = [...pool.values()];
 
 /** STEP 4 — 운영 순서 그대로(attach-match-truth.ts · decision.ts): cross → identityBasis → deriveMatchTruth → 집계 근거. */
@@ -112,16 +122,16 @@ describe("MI-RW-01 B226AC009 — 단계별 funnel", () => {
       expect(["BRAND_CODE", "BRAND_CODE_NAME"]).toContain(x.ib);
     }
   });
-  it("STEP 4 Identity — 사람 SAME 5건(facts 보유) 중 verdict SAME 4 · 놓침 1(stockmann · SIMILAR)", () => {
+  it("STEP 4 Identity — 사람 SAME 6건(facts 보유 · trenbe canonical 포함) 중 verdict SAME 5 · 놓침 1(stockmann · SIMILAR)", () => {
     const hs = judged.filter((x) => x.human === "SAME");
-    expect(hs).toHaveLength(5);
-    expect(hs.filter((x) => x.verdict === "SAME").map((x) => x.domain).sort()).toEqual(["bobochoses.com", "kids21.com", "tinyapple.net", "www.thefrontshop.com"]);
+    expect(hs).toHaveLength(6);
+    expect(hs.filter((x) => x.verdict === "SAME").map((x) => x.domain).sort()).toEqual(["bobochoses.com", "global.trenbe.com", "kids21.com", "tinyapple.net", "www.thefrontshop.com"]);
     expect(hs.find((x) => x.domain === "www.stockmann.ee")?.verdict).toBe("SIMILAR");
   });
-  it("STEP 4 🔴 자동 집계(INCLUDED)는 1건뿐이고 그 1건이 사람 GT 상충 후보다(trenbe · BRAND_CODE)", () => {
+  it("STEP 4 자동 집계(INCLUDED)는 1건 — trenbe(BRAND_CODE · canonical SAME · 원본 기록 차이는 보존)", () => {
     const inc = judged.filter((x) => x.eligibility === "INCLUDED");
     expect(inc.map((x) => x.domain)).toEqual(["global.trenbe.com"]);
-    expect(inc[0].human).toBe("GT_CONFLICT");
+    expect(inc[0].human, "canonical SAME(CEO 재판정)").toBe("SAME");
   });
   it("STEP 5 가격 증거 — facts 보유 6건 중 가격 1건(stockmann EUR 40)이고 그 1건은 Identity 에서 빠진다", () => {
     const priced = judged.filter((x) => x.price);
@@ -138,7 +148,8 @@ describe("MI-RW-01 B226AC009 — 단계별 funnel", () => {
 });
 
 /** 실측 funnel 값(첫 실행 출력에서 고정 — 운영 함수가 바뀌면 여기서 드러난다). */
-const FUNNEL = { pool: 12, humanSame: 9, withFacts: 6, krMarket: 0 };
+/** 🔵 CPO 2026-12-16 — trenbe canonical SAME 반영으로 사람 SAME 9 → 10(원본 기록 차이는 GT_CONFLICTS 에 그대로). */
+const FUNNEL = { pool: 12, humanSame: 10, withFacts: 6, krMarket: 0 };
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════
@@ -215,11 +226,16 @@ const ALL_ORIGINS = Object.fromEntries(
   Object.entries<any>(g59.origins).map(([k, o]) => [k, productFactsFromIdentityDna(buildProductIdentityDna(o.canonicalProduct))]),
 ) as Record<string, ProductFacts>;
 type Row2 = { sid: string; domain: string; human: string; f: ProductFacts };
-const rows2: Row2[] = [
-  ...Object.values<any>(g59.candidates).filter((c) => c.facts).map((c) => ({ sid: c.searchId, domain: c.domain, human: c.humanGt, f: c.facts })),
+/** 🔴 CPO 2026-12-16 — Main Story 는 활성 표본이 아니다 · trenbe C06 은 canonical SAME. */
+const CANONICAL_LABEL: Record<string, string> = { C06: "SAME" };
+const rows2All: Row2[] = [
+  ...Object.entries<any>(g59.candidates).filter(([, c]) => c.facts).map(([id, c]) => ({ sid: c.searchId, domain: c.domain, human: CANONICAL_LABEL[id] ?? c.humanGt, f: c.facts })),
   ...Object.values<any>(g68).filter((c) => c.facts).map((c) => ({ sid: c.searchId, domain: c.domain, human: c.gt, f: c.facts })),
 ];
-const perOrigin = Object.keys(ALL_ORIGINS).sort().map((sid) => {
+const rows2: Row2[] = rows2All.filter(
+  (r) => !isExcludedFromActiveEvaluation({ originBrand: ALL_ORIGINS[r.sid]?.brand, candidate: r.f, url: r.f.sourceUrl }),
+);
+const perOrigin = Object.keys(ALL_ORIGINS).sort().filter((sid) => !isExcludedFromActiveEvaluation({ originBrand: ALL_ORIGINS[sid].brand })).map((sid) => {
   const o = ALL_ORIGINS[sid];
   const rs = rows2.filter((r) => r.sid === sid).map((r) => {
     const cross = compareCrossSellerProducts(o, r.f);
@@ -251,15 +267,14 @@ describe("MI-RW-01 후속 — 추가 상품(같은 운영 경로 · 상품별 �
 });
 /**
  * 첫 실행 출력에서 고정(sample — 상품당 사람 라벨 facts 보존 후보만 · 전수 아님).
- * 🔴 S2 의 falseSame 1 · includedWrong 1 은 **trenbe long-sleeve** 다 — WU-059 라벨(DIFFERENT)로 셌고
- *    WU-112 는 같은 URL 을 SAME 이라 했다(GT 상충 · 위 GT_CONFLICTS). 「오집계 확정」으로 읽지 않는다.
+ * 🔵 CPO 2026-12-16 — Main Story(S4) 는 활성 표본에서 격리됐다(역사 기록: 제외 전엔 6상품). trenbe C06 은 canonical SAME
+ *    ⟹ S2 의 falseSame · includedWrong 은 0 이다(제외 전 기록의 1 은 WU-059 옛 라벨로 센 값이었다).
  * 🔴 S1 falseSame 1 = tinyapple 반팔(WU-112 §2 · 소매 길이 축 없음 — 규칙 신설 금지 구간).
  * 🔴 S3·S6 놓침은 BRAND_UNCONFIRMED 보류(원상품/후보 브랜드 공백 · WU-080 REJECT 구간 — 완화 0).
  */
 const PER_ORIGIN_EXPECTED: unknown = [{"sid":"S1","code":"B226AC010","n":8,"humanSame":6,"humanDiff":2,"sameHit":2,"falseSame":1,"included":0,"includedWrong":0},
-  {"sid":"S2","code":"B226AC009","n":6,"humanSame":5,"humanDiff":1,"sameHit":4,"falseSame":1,"included":1,"includedWrong":1},
+  {"sid":"S2","code":"B226AC009","n":6,"humanSame":6,"humanDiff":0,"sameHit":5,"falseSame":0,"included":1,"includedWrong":0},
   {"sid":"S3","code":"B126AI018","n":4,"humanSame":3,"humanDiff":0,"sameHit":0,"falseSame":0,"included":0,"includedWrong":0},
-  {"sid":"S4","code":"AW26MS185","n":6,"humanSame":1,"humanDiff":4,"sameHit":1,"falseSame":0,"included":0,"includedWrong":0},
   {"sid":"S5","code":"01195-VERNICE-NERO","n":1,"humanSame":0,"humanDiff":0,"sameHit":0,"falseSame":0,"included":0,"includedWrong":0},
   {"sid":"S6","code":"B226AC117","n":8,"humanSame":2,"humanDiff":3,"sameHit":0,"falseSame":0,"included":0,"includedWrong":0}];
-const PER_ORIGIN_INCLUDED_WRONG = 1;
+const PER_ORIGIN_INCLUDED_WRONG = 0;

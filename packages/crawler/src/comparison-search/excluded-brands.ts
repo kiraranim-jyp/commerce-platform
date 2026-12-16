@@ -97,19 +97,67 @@ export function isExcludedOriginBrand(brand: string | null | undefined): boolean
  * 🔴 실측(CEO Evidence Review 11쌍): 후보 `brand` 로 4/5 · 호스트로 2/5 가 잡히고,
  *    남는 1건(`donokids.com` · 후보 brand `null`)은 **원상품이 Main Story** 라
  *    `isExcludedOriginBrand` 가 먼저 끊는다 ⟹ 둘을 합쳐 **5/5** 다.
- * 🔴 후보 **제목** 은 보지 않는다 — 「by Main Story」 같은 귀속 문구를 읽는 것은
- *    새 추출 규칙이고, 그 축은 CPO 가 열지 않았다(실측에서 필요하지도 않다).
+ * 🔴 [2026-11-07 범위] 후보 제목은 보지 않았다. 🔵 [CPO 2026-12-16 영구 제외 강화] brand 가 비어 있을 때만
+ *    제목·URL 경로의 «경계 있는 귀속 표기» 를 본다 — 다른 판매처의 재발견을 막기 위해서다(아래 본문).
  */
-export function isExcludedCandidate(input: { brand?: string | null; url?: string | null }): boolean {
+export function isExcludedCandidate(input: { brand?: string | null; url?: string | null; title?: string | null }): boolean {
   if (input.brand && hasExcludedName(input.brand)) return true;
   const url = input.url;
-  if (!url) return false;
-  let host: string;
-  try {
-    host = new URL(url).hostname.toLowerCase().replace(/^www\./, "");
-  } catch {
-    return false;
+  let host: string | null = null;
+  let path = "";
+  if (url) {
+    try {
+      const u = new URL(url);
+      host = u.hostname.toLowerCase().replace(/^www\./, "");
+      path = safeDecode(u.pathname);
+    } catch {
+      host = null;
+    }
   }
   /** 🟢 서브도메인도 같은 판매처다 — 🔴 단 **접미사 경계** 를 지킨다(`notmain-story.com` 금지). */
-  return EXCLUDED_BRAND_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
+  if (host && EXCLUDED_BRAND_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return true;
+  /**
+   * 🔵🔵 CPO 2026-12-16(영구 제외 강화) — **다른 판매처에서 Main Story 상품을 다시 발견하지 않는다.**
+   * 🔴 선언된 brand 가 «비어 있을 때만» 상품 자체의 귀속 표기를 읽는다 — brand 가 다른 브랜드로 선언돼 있으면
+   *    그 선언을 믿는다(멀티브랜드 판매처의 다른 브랜드 상품을 지우지 않는다 · 판매처 전체 차단 0).
+   * 🔴 읽는 자리는 둘 — 후보 상품명 · URL 경로. 둘 다 «경계 있는 완전 표기» 만 본다(아래 `EXCLUDED_ATTRIBUTION_RE`).
+   * 실측(저장소): donokids 제목 「[[메인스토리] Bubble Sweatshirt …]」 · junioredition 경로 「…-by-main-story」.
+   */
+  if (input.brand?.trim()) return false;
+  return EXCLUDED_ATTRIBUTION_RE.test(input.title ?? "") || EXCLUDED_ATTRIBUTION_RE.test(path.replace(/[-_/]+/g, " "));
+}
+
+/**
+ * 🔴 귀속 표기 — 「Main Story」(공백·하이픈·밑줄 한 칸) · 「메인스토리」 · 「매인스토리」만, **양쪽 경계** 필수.
+ * 🔴 유지(잡지 않는다): 「Main Storybook」 · 「Story Loris」 · 「Mainstory Kids」(붙여 쓴 라틴 표기 — brand 칸에서만 정규화) ·
+ *    「메인스토리북」(한글이 바로 이어지면 다른 낱말).
+ */
+const EXCLUDED_ATTRIBUTION_RE = /(?<![\p{L}\p{N}])(?:main[\s_-]story|메인스토리|매인스토리)(?![\p{L}\p{N}])/iu;
+
+function safeDecode(p: string): string {
+  try {
+    return decodeURIComponent(p);
+  } catch {
+    return p;
+  }
+}
+
+/**
+ * 🔵 CPO 2026-12-16 — 검색 결과 묶음에서 취급 제외 후보를 «판정 전» 에 뺀다(직접 검색 라우트 둘이 쓴다 · 사본 금지).
+ * 🔴 점수·순서·다른 후보는 건드리지 않는다 — 걸러낸 목록만 돌려준다.
+ */
+export function dropExcludedBrandCandidates<
+  C extends { brand?: string | null; url?: string | null; title?: string | null; facts?: { brand?: string | null } | null },
+  R extends { candidates: C[] },
+>(results: R[]): { results: R[]; dropped: number } {
+  let dropped = 0;
+  const kept = results.map((r) => {
+    const candidates = r.candidates.filter((c) => {
+      const out = isExcludedCandidate({ brand: c.brand ?? c.facts?.brand ?? null, url: c.url, title: c.title });
+      if (out) dropped += 1;
+      return !out;
+    });
+    return { ...r, candidates };
+  });
+  return { results: kept, dropped };
 }

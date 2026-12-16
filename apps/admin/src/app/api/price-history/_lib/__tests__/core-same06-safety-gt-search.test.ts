@@ -474,6 +474,12 @@ export function collectHumanRows(): { rows: HumanRow[]; scanned: string[]; skipp
     file: "mi-final-e2e-01.json",
     why: "🔴 운영 스냅샷 1개(관측 6 · 후보 10 · 전건 운영 판정) · human_verdict **전건 null** — 통합 E2E 의 입력",
   });
+  /* CPO 2026-12-16 — 제외 브랜드 영구 제외(`excluded-brands.ts`). 이 fixture 는 «과거 기록으로 동결된 파일 경로 목록» 이다
+   * (`mi-brand-exclusion-02-permanent.test.ts` D-1/D-2 의 입력). 라벨·URL·후보가 **하나도 없다**. */
+  skipped.push({
+    file: "brand-exclusion-historical-files.json",
+    why: "🟢 제외 브랜드 과거 기록 동결 경로 목록 · 라벨/URL **없음** — 재등장 차단 계약의 입력",
+  });
 
   /* SAME-03 최신 CEO 라벨 — 🔴 DIFFERENT 가 0 이지만 분모로 같이 적는다 */
   {

@@ -1267,7 +1267,10 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
    *    점수(`scoreCandidateMatch`)도 선택 규칙도 게이트도 **건드리지 않는다**.
    * 🔴 그래서 다른 브랜드 후보의 순서 · confidence · 판정은 **전과 완전히 같다**.
    */
-  const candidates = notSelf.filter((c) => !isExcludedCandidate({ brand: c.brand, url: c.url }));
+  /** 🔵 CPO 2026-12-16 — 페이지 facts 의 brand 와 상품명까지 넘긴다(전엔 검색 결과의 `c.brand` 만 봐서 facts brand 가 «Main Story» 여도 지나갔다). */
+  const candidates = notSelf.filter(
+    (c) => !isExcludedCandidate({ brand: c.brand ?? c.facts?.brand ?? null, url: c.url, title: c.title }),
+  );
   const brandExcluded = notSelf.length - candidates.length;
   if (brandExcluded > 0) {
     console.log(`[BRAND-EXCLUDED] candidates dropped before judging (${input.domain}): ${brandExcluded}건`);

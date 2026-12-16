@@ -1,4 +1,16 @@
-import { attachProductMatchTruth, searchComparisonShops, verifySourcePriceDirect } from "@commerce/crawler";
+import {
+  attachProductMatchTruth,
+  searchComparisonShops,
+  verifySourcePriceDirect,
+} from "@commerce/crawler";
+// CPO 2026-12-16 — Main Story 영구 제외. 제외 규칙은 순수 정책 모듈이라 경로로 직접 읽는다
+// (crawler 검색 함수를 mock 하는 기존 테스트가 이 정책까지 갈아 끼우지 않게 한다 · 운영 동작 동일).
+import {
+  EXCLUDED_BRAND_LABEL,
+  EXCLUDED_BRAND_NOTICE,
+  dropExcludedBrandCandidates,
+  isExcludedOriginBrand,
+} from "@commerce/crawler/src/comparison-search/excluded-brands";
 import { selectedMarketSourceScopes, sourceFitsScopes } from "@commerce/category";
 import { identityDnaFromFields, productFactsFromIdentityDna } from "@commerce/shared";
 import { NextResponse } from "next/server";
@@ -31,6 +43,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, error: "title이 필요합니다." }, { status: 400 });
   }
 
+  /**
+   * 🔵 CPO 2026-12-16 — Main Story 영구 제외. 원상품 브랜드가 취급 제외 브랜드면 **검색을 시작하지 않는다**
+   *    (외부 HTTP 0 · 판정 0). 운영 경로(`runDomesticPriceCheck` 입구)와 같은 술어 · 같은 문구 owner.
+   */
+  if (isExcludedOriginBrand(body.brand)) {
+    return NextResponse.json({ ok: true, results: [], brandExcluded: { brand: EXCLUDED_BRAND_LABEL, notice: EXCLUDED_BRAND_NOTICE } });
+  }
   // P-4-DATA-4 STEP 4(CPO 지시) — 타 판매처 검색과 별개로, 원본 sourceUrl 자체를
   // 직접 재조회한다(다른 사이트 검색보다 신뢰도가 높은 1차 경로 — 실측 100% 성공률).
   // 검색 결과와 독립적으로 병렬 실행한다(서로 막지 않는다).
@@ -103,7 +122,9 @@ export async function POST(request: Request) {
   // 패키지의 검색 로직(country를 모르는 순수 검색 함수)은 그대로 두고 여기서
   // shopId 기준으로 comparison_shops의 country만 붙여준다(패키지 경계 존중).
   const countryByShopId = new Map(shops.map((s) => [s.id, s.country]));
-  const withCountry = results.map((r) => ({ ...r, shopCountry: countryByShopId.get(r.shopId) ?? null }));
+  /** 🔵 CPO 2026-12-16 — 취급 제외 브랜드 후보를 판정 전에 뺀다(사본 금지 · 같은 owner). */
+  const { results: kept } = dropExcludedBrandCandidates(results);
+  const withCountry = kept.map((r) => ({ ...r, shopCountry: countryByShopId.get(r.shopId) ?? null }));
   // P-11 STEP 4(대표님/CPO 지시, 2026-08-30) — "동일상품 90%" 오판정 수정. confidence/
   // matchLevel은 재계산하지 않고(searchComparisonShops가 이미 계산한 값을 그대로 둠),
   // 이 계층에서 productMatchTruth만 얹는다.

@@ -164,6 +164,7 @@ export {
   EXCLUDED_BRAND_LABEL,
   EXCLUDED_BRAND_NAMES,
   EXCLUDED_BRAND_NOTICE,
+  dropExcludedBrandCandidates,
   isExcludedCandidate,
   isExcludedOriginBrand,
 } from "./excluded-brands";
