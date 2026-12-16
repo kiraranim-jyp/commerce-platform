@@ -45,8 +45,10 @@ const facts = (o: Partial<ProductFacts>): ProductFacts =>
 
 const fitDetail = (a: string | null, b: string | null): string | undefined => {
   const r = compareCrossSellerProducts(facts({ fitText: a }), facts({ fitText: b }));
+  /** 🔵 CORE SPRINT 3 세션 3(CPO 판정) — 핵심 조합(브랜드+품번/상품명)이면 핏 차이는 SAME 을 막지 않고 `observedDifferences` 에 «관측» 으로 남는다. 핏 «비교 결과» 는 보류·관측 어느 쪽에 있든 같은 것이므로 둘을 함께 본다(접힘 여부 단언은 그대로). */
   const hit =
-    r.blockers.find((x) => x.blocker === "FIT")?.detail ?? r.axes.find((x) => x.axis === "FIT")?.detail;
+    [...r.blockers, ...(r.observedDifferences ?? [])].find((x) => x.blocker === "FIT")?.detail ??
+    r.axes.find((x) => x.axis === "FIT")?.detail;
   return hit;
 };
 
@@ -65,7 +67,8 @@ describe("STAGE 7-6 — A. 기록은 남고 판정은 그대로다", () => {
       facts({ fitText: "relaxed fit" }),
       facts({ fitText: "loose fit" }),
     );
-    expect(r.blockers.map((b) => b.blocker)).toContain("FIT");
+    /** 🔵 CORE SPRINT 3 세션 3(CPO 판정) — 핵심 조합(브랜드+품번/상품명)이면 핏 차이는 SAME 을 막지 않고 `observedDifferences` 에 «관측» 으로 남는다. 핏 «비교 결과» 는 보류·관측 어느 쪽에 있든 같은 것이므로 둘을 함께 본다(접힘 여부 단언은 그대로). */
+    expect([...r.blockers, ...(r.observedDifferences ?? [])].map((b) => b.blocker)).toContain("FIT");
     expect(r.axes.map((a) => a.axis)).not.toContain("FIT");
   });
 

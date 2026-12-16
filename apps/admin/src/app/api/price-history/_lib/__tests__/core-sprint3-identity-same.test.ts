@@ -9,6 +9,7 @@ import {
   resolveDomesticAggregationProvenance,
 } from "../domestic-price-aggregation-basis";
 import { selectMiSameCandidates } from "../../../../pipeline/commerce/mi-same-candidates";
+import { domesticMatchDisplay, identityMatchDisplay } from "../../../../pipeline/commerce/match-display";
 import type { GeminiTransientRow } from "../../../../pipeline/commerce/GeminiTransientCandidates";
 
 /**
@@ -167,7 +168,7 @@ describe("B. 제외 우선 · 보호 유지(Negative)", () => {
 
 describe("C. Identity(표시 SAME) 와 집계 자격의 분리", () => {
   const truthOf = (m: ReturnType<typeof compareCrossSellerProducts>, codeEv: "exact" | "conflict" | "unavailable") =>
-    deriveMatchTruth("medium", codeEv, m.verdict, m.blockers, m.conflicts, false);
+    deriveMatchTruth("medium", codeEv, m.verdict, m.blockers, m.conflicts, false, m.identityBasis);
 
   it("C-1 브랜드+품번 SAME ⟹ 식별자 등급 · CODE_CONFIRMED · INCLUDED", () => {
     const m = compareCrossSellerProducts(ORIGIN, cand({ brandModelCode: "B226AC009" }));
@@ -180,8 +181,13 @@ describe("C. Identity(표시 SAME) 와 집계 자격의 분리", () => {
   it("C-2 브랜드+상품명 SAME(품번 다름) ⟹ 표시는 SAME 등급 · 근거 NAME_ONLY · 셀러 확인 필요", () => {
     const m = compareCrossSellerProducts(ORIGIN, cand({ brandModelCode: "B226AB040" }));
     const truth = truthOf(m, "conflict");
-    /** 🔴 CHECK 제약에 맞추려고 HOLD 처럼 표현하지 않는다 — 식별 등급(화면 SAME)이다. */
-    expect(truth).toBe("STRONG_IDENTIFIER");
+    /**
+     * 🔵 세션 3(CPO 판정 2-2) — matchTruth 는 «근거» 라 TEXT_CONFIRMED(품번 근거 아님 · 의미 불변)이고,
+     *    화면 등급은 Identity(crossSellerVerdict) 를 먼저 읽어 SAME 이다(HOLD 처럼 보이지 않는다).
+     */
+    expect(truth).toBe("TEXT_CONFIRMED");
+    expect(identityMatchDisplay(truth, m.verdict).tier).toBe("SAME");
+    expect(domesticMatchDisplay(truth).tier).toBe("PRESUMED_SAME");
     const decision = decideCandidateEvidence({
       match: { confidence: 0.5, level: "medium", reasons: [] },
       modelCode: "conflict",
@@ -228,7 +234,7 @@ describe("C. Identity(표시 SAME) 와 집계 자격의 분리", () => {
       domain: "shop.example.kr",
       discoveredUrl: "https://shop.example.kr/goods/1",
       market: "KR",
-      matchTruth: "STRONG_IDENTIFIER",
+      matchTruth: "TEXT_CONFIRMED",
       crossSellerVerdict: "SAME",
       domesticAggregationBasis: "NAME_ONLY",
       priceAmount: 88000,
@@ -239,9 +245,75 @@ describe("C. Identity(표시 SAME) 와 집계 자격의 분리", () => {
     const sel = selectMiSameCandidates([row], "KR");
     expect(sel.priced).toHaveLength(0);
     expect(sel.sameButExcluded.map((x) => x.reason)).toEqual(["SELLER_CONFIRMATION_REQUIRED"]);
-    const code = { ...row, domesticAggregationBasis: "CODE_CONFIRMED" } as GeminiTransientRow;
+    const code = { ...row, matchTruth: "STRONG_IDENTIFIER", domesticAggregationBasis: "CODE_CONFIRMED" } as GeminiTransientRow;
     expect(selectMiSameCandidates([code], "KR").sameButExcluded.map((x) => x.reason)).not.toContain(
       "SELLER_CONFIRMATION_REQUIRED",
     );
+  });
+});
+
+describe("D. 세션 3(CPO 판정) — FIT 비차단 · 하드 제외는 D2 둘(+색상 WU-071 유지)", () => {
+  it("D-1 FIT 차이 + 핵심 조합 ⟹ SAME · 핏 차이는 관측으로 보존(비교 자체는 그대로)", () => {
+    const m = compareCrossSellerProducts(
+      facts({ brandModelCode: "B226AC009", fitText: "slim fit" }),
+      cand({ fitText: "oversized fit" }),
+    );
+    expect(m.verdict).toBe("SAME");
+    expect(kinds(m.observedDifferences)).toContain("FIT");
+    expect(m.reasons.some((r) => r.startsWith("관측: ") && r.includes("핏"))).toBe(true);
+  });
+
+  it("D-2 핵심 조합이 아니면 FIT 차이는 그대로 보류다", () => {
+    const m = compareCrossSellerProducts(
+      facts({ fitText: "slim fit" }),
+      cand({ fitText: "oversized fit", coreTitleTokens: ["hug", "monster", "shirt"] }),
+    );
+    expect(kinds(m.blockers)).toContain("FIT");
+  });
+
+  it("D-3 상품군 충돌 + 핵심 조합 ⟹ SAME(하드 제외 아님) · 충돌은 conflicts 에 근거로 보존", () => {
+    const m = compareCrossSellerProducts(
+      facts({ brandModelCode: "B226AC009", categoryText: "t-shirts" }),
+      cand({ brandModelCode: "B226AC009", categoryText: "dresses" }),
+    );
+    expect(m.conflicts.map((c) => c.conflict), "🔴 입력이 상품군 충돌을 만들지 못했다 — 이 단언이 측정하지 못한다").toContain("CATEGORY");
+    expect(m.verdict).toBe("SAME");
+    expect(m.reasons.some((r) => r.startsWith("관측: ") && r.includes("하드 제외 아님"))).toBe(true);
+  });
+
+  it("D-4 🔴 색상 충돌은 핵심 조합이어도 CONFLICT(WU-071 원본 재검증 전 유지)", () => {
+    const m = compareCrossSellerProducts(
+      facts({ brandModelCode: "B226AC009", colorText: "light blue" }),
+      cand({ brandModelCode: "B226AC009", colorText: "red" }),
+    );
+    expect(m.verdict).toBe("CONFLICT");
+    expect(m.conflicts.map((c) => c.conflict)).toContain("COLOR");
+  });
+
+  it("D-5 🔴 핵심 조합이 아니면 상품군·품번 충돌은 기존 그대로 CONFLICT", () => {
+    const m = compareCrossSellerProducts(
+      ORIGIN,
+      cand({ brandModelCode: "B226AB040", coreTitleTokens: ["booty", "ghosts", "shirt"], title: "Booty Ghosts T-shirt" }),
+    );
+    expect(m.verdict).toBe("CONFLICT");
+  });
+
+  it("D-6 🔴 조합 후보여도 SAME 을 못 세우면(색상 이름 다름) SAME 이 아니다 — 품번만 다르면 기존 연령 라인 보류(PRESUMED)", () => {
+    const m = compareCrossSellerProducts(
+      facts({ brandModelCode: "B226AC009", colorText: "grey melange" }),
+      cand({ brandModelCode: "B226AB040", colorText: "graystone" }),
+    );
+    expect(m.verdict).not.toBe("SAME");
+    expect(m.identityBasis ?? null).toBeNull();
+    expect(kinds(m.blockers)).toContain("COLOR_VARIANT");
+  });
+
+  it("D-7 🔴 조합 후보인데 SAME 을 못 세우면 «상품군» 충돌은 원래대로 CONFLICT 로 돌아온다", () => {
+    const m = compareCrossSellerProducts(
+      facts({ brandModelCode: "B226AC009", categoryText: "t-shirts", colorText: "grey melange" }),
+      cand({ brandModelCode: "B226AC009", categoryText: "dresses", colorText: "graystone" }),
+    );
+    expect(m.verdict).toBe("CONFLICT");
+    expect(m.conflicts.map((c) => c.conflict)).toContain("CATEGORY");
   });
 });

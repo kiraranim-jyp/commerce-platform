@@ -247,12 +247,21 @@ export type CrossSellerIdentityBasis = "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE
  *    아동 연령 라인(아기↔아동)은 키즈↔성인 제외가 아니다 · 브랜드+품번이면 제목 표기(언어) 차이로 막지 않는다.
  * 🔴 여기 없는 보류는 **그대로 SAME 을 막는다** — `COLOR_VARIANT` 는 WU-071 12건 재검증 전이라
  *    유지한다(CPO: 「컬러 차단 일괄 해제 금지」) · `SAME_SELLER_DISTINCT_LISTING` · `GARMENT_FORM`.
- * 🔴 `FIT` 은 **넣지 않는다** — 핏에는 CPO 가 따로 승인한 정책(R1: loose↔relaxed 만 접는다 · fit-normalization ·
- *    stage7-6 계약)이 있고 이번 결정(A)은 소재만 지목했다. 실측(사람 GT): FIT 보류가 사람 SAME 2건
- *    (kolkid.ca S1-4 · bobochoses.com S2-3)을 막고 있다 ⟹ **CPO 판정 사안으로 보고**.
+ * 🔵 `FIT` — CPO 판정(세션 3): 핵심 조합이 확인되면 핏 차이만으로 SAME 을 막지 않는다. 🔴 핏 «비교» 는
+ *    그대로다(R1 loose↔relaxed 동등성 · 다른 핏은 다른 핏으로 기록) — 결과가 보류가 아니라 관측으로 남을 뿐이다.
  */
+/**
+ * 🔵 핵심 조합이어도 **그대로 CONFLICT** 인 충돌 — D2 하드 제외 둘 + WU-071 색상 보호(재검증 전 유지).
+ */
+const COMBO_HARD_CONFLICTS: ReadonlySet<CrossSellerConflict> = new Set<CrossSellerConflict>([
+  "AUDIENCE",
+  "COMPOSITION",
+  "COLOR",
+]);
+
 const IDENTITY_COMBO_NON_BLOCKING: ReadonlySet<CrossSellerBlocker> = new Set<CrossSellerBlocker>([
   "MATERIAL",
+  "FIT",
   "AUDIENCE_LINE",
   "MODEL_CODE_AGE_LINE",
   "NO_TITLE_OVERLAP",
@@ -1174,11 +1183,27 @@ export function compareCrossSellerProducts(
   /**
    * 🔵 CORE SPRINT 3 STEP 4-E — 브랜드+상품명이 확인되면 **품번 충돌 «하나만» 으로는** 후보를 죽이지
    *    않는다(CPO: 「품번이 달라도 브랜드+상품명이면 SAME」 · 품번 차이는 conflicts 에 그대로 보존).
-   * 🔴 대상(키즈↔성인)·성별·상품군·색상·구성(세트/N팩) 충돌이 하나라도 있으면 **그대로 CONFLICT** 다.
+   * 🔴 (세션 3) 하드 제외는 D2(대상·구성) + 색상(WU-071 유지)뿐이다 — 아래 `COMBO_HARD_CONFLICTS`.
    */
   const brandNameMatch = brandOk && sameProductNameForIdentity(x, y);
-  const skipConflictReturn =
-    (ageLineDesignMatch || brandNameMatch) && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 3(CPO 판정) — **핵심 조합보다 먼저 적용하는 하드 제외는 D2 둘뿐이다**
+   *    (대상 키즈↔성인 `AUDIENCE` · 구성 단품↔세트/N팩 `COMPOSITION`). 핵심 조합(브랜드+품번 / 브랜드+상품명)이
+   *    확인되면 성별·상품군·품번 충돌은 **CONFLICT 로 끝내지 않고** conflicts 에 근거로 남긴다.
+   * 🔴 `COLOR` 충돌은 **예외로 유지** 한다 — WU-071 원본 재검증 전이고 사람 DIFFERENT 실측(luxboy C08:
+   *    품번 같음 · 색상 다름)을 막는 축이다. 정책(「색상 차이만으로 막지 않는다」)과의 충돌은 보고서에 올렸다.
+   * 🔴 조합이 끝내 SAME 을 못 세우면 아래에서 **원래대로 CONFLICT** 를 돌려준다(기존 경로 불변).
+   */
+  const earlyCodeIdentity =
+    modelCode === "exact" || slugCarriesCode(x, y.brandModelCode) || slugCarriesCode(y, x.brandModelCode);
+  const comboCandidate = brandOk && (earlyCodeIdentity || brandNameMatch);
+  const ageLineLegacySkip =
+    ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
+  const comboConflictSkip =
+    comboCandidate &&
+    conflicts.length > 0 &&
+    conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict));
+  const skipConflictReturn = ageLineLegacySkip || comboConflictSkip;
   if (conflicts.length > 0 && !skipConflictReturn) {
     // 점수를 계산하지도, 보지도 않는다. 여기서 끝난다.
     return {
@@ -1542,6 +1567,19 @@ export function compareCrossSellerProducts(
   if (!comboSame && observedDifferences.length > 0) {
     blockers.push(...observedDifferences.splice(0));
   }
+  /** 🔴 조합 때문에 건너뛴 충돌인데 조합이 SAME 을 못 세웠다 ⟹ **원래대로 CONFLICT**(기존 조기 반환과 같은 모양). */
+  if (comboConflictSkip && !ageLineLegacySkip && !comboSame) {
+    return {
+      verdict: "CONFLICT",
+      axes: [],
+      conflicts,
+      blockers,
+      identifierConfirmed: false,
+      identityBasis: null,
+      observedDifferences: [],
+      reasons: conflicts.map((c) => `충돌: ${c.detail}`),
+    };
+  }
 
   const verdict = ((): CrossSellerVerdict => {
     if (comboSame) return "SAME";
@@ -1561,6 +1599,9 @@ export function compareCrossSellerProducts(
           ...(modelCode === "conflict"
             ? [`관측: 품번 ${x.brandModelCode} ↔ ${y.brandModelCode} — 브랜드+상품명 일치로 판정(품번 차이는 근거로 보존)`]
             : []),
+          ...conflicts
+            .filter((c) => c.conflict !== "MODEL_CODE")
+            .map((c) => `관측: ${c.detail} — 핵심 조합 판정(하드 제외 아님 · 근거로 보존)`),
         ]
       : []),
     ...observedDifferences.map((o) => `관측: ${o.detail} — 핵심 조합 판정에서 보류로 쓰지 않는다`),

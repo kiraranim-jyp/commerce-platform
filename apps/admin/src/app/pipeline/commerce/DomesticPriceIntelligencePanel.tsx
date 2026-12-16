@@ -68,7 +68,7 @@ import {
  */
 import { useCandidateReview } from "./use-candidate-review";
 // MATCHING-UNIFY-1 — 국내 가격비교 표와 같은 라벨을 쓰기 위한 공통 매핑.
-import { domesticEvidenceNote, domesticMatchDisplay } from "./match-display";
+import { domesticEvidenceNote, domesticMatchDisplay, identityMatchDisplay } from "./match-display";
 /**
  * 🔴🔴 WU-141-R3 §4 — **가격 판단 owner 는 「📊 시장 판매 판단」 하나다.**
  *    되물음 문구의 「해외 가격이 있는가」도 **그 함수들** 에서 읽는다(사본 0).
@@ -325,6 +325,8 @@ interface RecheckResult {
  * (85~94%, 셀러 확인 필요) / ⚪ 유사상품(70~84%, 가격비교 미반영). */
 export interface DomesticCandidate {
   id: string;
+  /** 🔵 CORE SPRINT 3 세션 3 — 저장 칸 `cross_seller_verdict`(Identity). 링크 API 가 이미 내려준다(선언만). */
+  crossSellerVerdict?: string | null;
   matchType: "EXACT" | "HIGH_CONFIDENCE" | "REVIEW_REQUIRED";
   matchConfidence: number;
   matchedTitle: string | null;
@@ -420,7 +422,8 @@ export function candidateProvenanceNote(c: DomesticCandidate): string {
 
 export function candidateLabel(c: DomesticCandidate): { icon: string; text: string; note: string } {
   if (c.matchTruth) {
-    const d = domesticMatchDisplay(c.matchTruth);
+    /** 🔵 CORE SPRINT 3 세션 3 — Identity(저장 칸 cross_seller_verdict) 먼저 · 근거 문장은 matchTruth 그대로. */
+    const d = identityMatchDisplay(c.matchTruth, c.crossSellerVerdict);
     const base = { icon: d.icon, text: d.label };
     // 🔴 Phase D — 🟢 안에서도 «무슨 근거였는지»가 다르다. 등급(=가격 반영 여부)은
     // 그대로 두고 근거 문장만 붙인다(match-display.ts domesticEvidenceNote 주석 참고).

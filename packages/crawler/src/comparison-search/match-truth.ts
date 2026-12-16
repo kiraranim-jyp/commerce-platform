@@ -148,6 +148,8 @@ export function deriveMatchTruth(
    * 🔴 생략하면(undefined) 예전과 «똑같이» 동작한다. 넘기지 않는 호출부는 그대로 둔다.
    */
   colorUnverified?: boolean | null,
+  /** 🔵 CORE SPRINT 3 세션 3 — 교차판매처 SAME 의 핵심 조합(`compareCrossSellerProducts`.identityBasis). */
+  identityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null,
 ): MatchTruth {
   /**
    * 🔴 변경 B — 아래 CONFLICT 조기반환 «앞» 에 있어야 한다. 뒤에 두면 이미
@@ -175,15 +177,15 @@ export function deriveMatchTruth(
   if (crossSeller === "CONFLICT") return "CONFLICT";
 
   /**
-   * 🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A) — 교차판매처 판정기가 **품번 충돌을 스스로 보고도**
-   *    브랜드+상품명 핵심 조합으로 SAME 을 낸 경우에만 이 줄을 지나간다(품번 차이는 conflicts 에 보존).
-   * 🔴 판정기가 품번 충돌을 «보지 못한» SAME(호출부가 따로 읽은 품번과 다른 경우)은 그대로 CONFLICT 다.
-   * 🔴 이 경로의 가격 집계 자격은 **여기서 정하지 않는다** — 품번 축이 없으므로
-   *    `domestic-price-aggregation-basis.ts` 가 NAME_ONLY(셀러 확인 전 제외)로 가른다.
+   * 🔵🔵 CORE SPRINT 3 세션 3(CPO 판정 2-2) — **브랜드+상품명 SAME 은 품번 근거가 아니다.**
+   *    matchTruth 는 «근거의 세기» 이고(EXACT/STRONG_IDENTIFIER = 식별자 근거 · priceTier EXACT ·
+   *    D1 CODE_CONFIRMED · 자동확정), 그 의미를 바꾸지 않는다 ⟹ 이 경우는 `TEXT_CONFIRMED`(=NAME_ONLY)다.
+   *    🟢 동일상품 «판정» 은 `crossSellerVerdict === "SAME"` 이 말한다 — 화면 등급은 그 칸을 먼저 읽는다
+   *       (`identityDisplayTier` · match-display.ts). 품번 충돌보다 **먼저** 둔다(판정기가 이미 봤다).
    */
-  const brandNameOverCodeConflict =
-    crossSeller === "SAME" && conflicts != null && conflicts.some((c) => c.conflict === "MODEL_CODE");
-  if (modelCode === "conflict" && !brandNameOverCodeConflict) return "CONFLICT";
+  if (crossSeller === "SAME" && identityBasis === "BRAND_NAME") return "TEXT_CONFIRMED";
+
+  if (modelCode === "conflict") return "CONFLICT";
 
   // exact/partial(=식별자 증거가 있음)은 텍스트 등급이 low여도 승격한다 — CPO 지시
   // 원문 "텍스트 점수가 낮아도(medium 이하) 식별자가 없는 후보보다 항상 위에 온다"의

@@ -233,3 +233,60 @@ wu-045(+핵심 조합 아니면 MATERIAL 보류 유지). 기준선 숫자 계약
 - 전수 회귀(`regression-safe`) 58 failed / 11,920 passed — 세션 1 기준(57) 대비 **+1 = `mdcp-01` A-2**(위 8-4 · 완화하지 않음).
   나머지 실패 파일 목록은 세션 1 과 **동일**.
 - typecheck admin 0 · listing 5 / category 3 / pricing 4(기존 그대로) · build exit 0.
+
+---
+
+## 9. STEP 4 세션 3 — CPO 판정(FIT · MDCP · 4-G 위치) 반영 (2026-12-16)
+
+### 9-1. 🟢 정책 반영(`cross-seller.ts`)
+- **FIT** — 핵심 조합이면 SAME 을 막지 않는다 · 관측(`observedDifferences`)으로 보존. 핏 «비교» 는 불변
+  (R1 loose↔relaxed 동등성 · 다른 핏은 다른 핏으로 기록 — fit-normalization/stage7-6 헬퍼가 보류·관측을 함께 본다).
+- **하드 제외 = D2 둘만** — 핵심 조합(브랜드+품번 / 브랜드+상품명)이면 성별·상품군·품번 충돌은 CONFLICT 로
+  끝내지 않고 `conflicts` 에 근거로 남긴다(reasons 「관측: … 하드 제외 아님」). `COMBO_HARD_CONFLICTS` =
+  AUDIENCE(키즈↔성인) · COMPOSITION(단품↔세트/N팩) · **COLOR**.
+- 🔴 **색상 충돌은 하드로 유지** — WU-071 원본 미확보 · 사람 DIFFERENT 실측 luxboy(C08: 품번 같음 · 색상 다름)를 막는 축.
+  CPO 정책 「색상 차이만으로 막지 않는다」와 **충돌** ⟹ 결정 요청(§9-6). COLOR_VARIANT 보류 · 색상 한쪽 미확인 시
+  조합 미발화도 그대로.
+- 조합 후보였는데 SAME 을 못 세우면 건너뛴 충돌을 **원래대로 CONFLICT** 로 돌려준다(기존 경로 불변).
+
+### 9-2. 🟢 Identity·근거·집계 의미 정합(matchTruth 위장 제거)
+- 세션 2 의 「NAME_ONLY 를 STRONG_IDENTIFIER 로」를 **되돌렸다** — `deriveMatchTruth` 가 `crossSeller SAME && identityBasis
+  BRAND_NAME` ⟹ **TEXT_CONFIRMED**. matchTruth 는 «근거» 의미 그대로(EXACT/STRONG = 식별자).
+- 화면 등급은 Identity 먼저 — `identityMatchDisplay(matchTruth, crossSellerVerdict)`(match-display.ts):
+  CONFLICT 근거가 아니고 crossSeller SAME 이면 🟢 동일상품. 적용: `transientDisplayTier` · `DomesticShopSearch`
+  (그룹·배지) · `DomesticPriceIntelligencePanel.candidateLabel`(저장 칸 `cross_seller_verdict`).
+  🟢 과거 행: crossSeller SAME 은 언제나 식별자 등급이었으므로 표시 불변.
+- 집계: TEXT_CONFIRMED ⟹ D1 NAME_ONLY · priceTier COMPARISON · 자동확정 안 함 · 셀러 확인 시 SELLER_CONFIRMED.
+  화면 선별기도 NAME_ONLY 를 「판매자 확인 필요」로 뺀다(서버와 같은 칸).
+- STRONG_IDENTIFIER 소비처 전수(운영 17파일) — 브랜드+상품명은 이제 그 값을 받지 않는다. 🔴 잔여: 품번·정확 상품명 없이
+  «축 합계» 로 선 기존 SAME 은 여전히 STRONG → CODE_CONFIRMED(이번에 안 건드림 · 결정 요청 §9-6).
+
+### 9-3. GT(33쌍 · 운영 함수 직접)
+| | SAME | 사람 SAME 회수 | 사람 DIFFERENT→SAME | PRESUMED | CONFLICT |
+|---|---|---|---|---|---|
+| 정책 전 | 7 | 5 | 2(C06·S1-6 기존) | 13 | 2 |
+| 세션 3 | **8** | **6** | **2(증가 0)** | 12 | 2 |
+- 회수 1건 = **S2-3** bobochoses.com(AB040↔AC009 · FIT 보류였음) · 근거 BRAND_NAME ⟹ **셀러 확인 전 국내 집계 제외**.
+- S1-4(kolkid · FIT)는 회수 안 됨 — 상품명 토큰이 다르다(「long sleeve」 유무 · 사람 DIFFERENT S1-6 과 같은 토큰).
+- donokids 34 — 오프라인: 운영 원상품 색상 「Light Blue」 ↔ donokids 제목 색상 없음 ⟹ **색상 한쪽 미확인 보호로 조합 미발화** ·
+  SAME 0 · 집계 0. 실페이지 **미검증**(네트워크 차단). WU-071 원본 **미확보**(사용자 PC).
+
+### 9-4. MDCP-01 / 과거 기준선 — Historical CONTROL 유지 · 신규 평가 분리
+- 과거 기준선을 재현하는 계약은 **기대값을 바꾸지 않았다**(세션 2 의 기준선 숫자 수정도 하지 않음).
+- 신규 `core-sprint3-policy-delta.test.ts` = Current Policy Evaluation(TP 7 · FP 1 · FN 11) + Delta Report
+  (새 SAME = S2-3 · BRAND_NAME 이 DIFFERENT 를 SAME 으로 만든 사례 0 · 새 SAME 은 SELLER_CONFIRMATION_REQUIRED).
+- A-2 진단: 단독 실행 **FAIL**(1 > 2 불성립) · 전수 실행 **FAIL**(같은 assertion) · 보호 산출물 hash 실행 전후 동일
+  (`regression-safe` 복원) ⟹ 분류 **「역사적 CONTROL 의 정책 차이」**(산출물 오염·코드 회귀 아님).
+- 같은 분류의 과거 기준선 계약 FAIL: core-desc-evidence-01 · core-desc-review-gt · core-final-visual-01 · core-image-evidence-01/02 ·
+  core-same05-gt-baseline(2) · core-same07 · core-sprint02/07/08 · mi-reeval-04/05 — **전부 TP 6→7 / FN 12→11(S2-3)**, FP 단언은 통과.
+  `sprint3-gate` B-1 은 전수 실행 순서 의존(단독 3건 FAIL = 변경 전과 동일).
+
+### 9-5. 🔴 미완료 — 4-G · 4-D
+- 4-G 는 이번 세션에서도 **구현하지 않았다**(용량). 조사·구현안은 §8-5 그대로이고, 위치는 CPO 판정대로
+  **일반 검토 화면의 「판매자 확인 필요」 구역**(진단 접힘 아님). 다음 세션 첫 작업.
+- 4-D 영역 확장 미완료(§8-6).
+
+### 9-6. 결정 요청(새로 생긴 것만)
+1. **색상 충돌**: 정책 「색상 차이만으로 SAME 을 막지 않는다」 ↔ WU-071 보호(luxboy C08 사람 DIFFERENT). 원본 확보 전까지 하드 유지가 맞는가.
+2. **축 합계 SAME**(품번·정확 상품명 없이 5축)이 STRONG_IDENTIFIER→CODE_CONFIRMED 로 집계되는 기존 경로를 NAME_ONLY 로 낮출지.
+3. 과거 기준선 계약 14건(TP 6→7)을 Historical CONTROL 로 남긴 채 FAIL 로 둘지, 과거 정책 판정기를 별도 보존해 CONTROL 을 계속 통과시킬지.

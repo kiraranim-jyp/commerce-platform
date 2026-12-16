@@ -120,6 +120,8 @@ export function decideCandidateEvidence(input: CandidateEvidenceInput): Candidat
     input.crossSellerConflicts,
     // MI-DISCOVERY-P5.2 Step 2 — 전달만. 색상 비교도 여기서 하지 않는다.
     input.colorUnverified,
+    // 🔵 CORE SPRINT 3 세션 3 — 브랜드+상품명 SAME 은 TEXT_CONFIRMED(품번 근거 아님).
+    input.crossSellerIdentityBasis,
   );
   // 근거 문장은 truth가 실제로 어디서 왔는지를 말해야 한다. 품번을 비교조차 못 한
   // 쌍(판매처마다 자기 SKU를 쓰는 경우)에 "modelCode 일치"라고 적으면 화면이 없는

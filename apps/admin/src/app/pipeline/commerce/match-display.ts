@@ -277,6 +277,19 @@ export function domesticMatchDisplay(truth: MatchTruth): MatchDisplay {
 }
 
 /**
+ * 🔵🔵 CORE SPRINT 3 세션 3(CPO 판정 2-2) — **화면의 동일상품 등급은 Identity 를 먼저 읽는다.**
+ *
+ *    Identity  `crossSellerVerdict`(DB `cross_seller_verdict`) — SAME 이면 화면 🟢 동일상품
+ *    근거      `matchTruth` — 브랜드+상품명 SAME 은 `TEXT_CONFIRMED`(품번 근거 아님 · 의미 불변)
+ * 🔴 `CONFLICT` 근거는 Identity 보다 먼저다(반증은 덮지 않는다). 그 외에는 `domesticMatchDisplay` 그대로다.
+ * 🟢 기존 데이터에서 crossSeller SAME 은 언제나 식별자 등급이었으므로(deriveMatchTruth) 과거 행의 표시는 바뀌지 않는다.
+ */
+export function identityMatchDisplay(truth: MatchTruth, crossSellerVerdict?: string | null): MatchDisplay {
+  if (truth !== "CONFLICT" && crossSellerVerdict === "SAME") return TIERS.SAME;
+  return domesticMatchDisplay(truth);
+}
+
+/**
  * MATCHING-FIX-01 Phase D(CEO 지시, 2026-09-16) — **같은 🟢 안에서 무엇이 다른지
  * 한 줄로 말한다.**
  *

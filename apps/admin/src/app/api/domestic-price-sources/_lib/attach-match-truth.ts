@@ -114,6 +114,8 @@ export async function attachMatchTruth(
       c.crossSellerBlockers,
       c.crossSellerConflicts,
       isColorUnverified(foreignColor, c.facts?.colorText),
+      /** 🔵 CORE SPRINT 3 세션 3 — 저장 경로(decision.ts)와 같은 입력. */
+      c.crossSellerIdentityBasis ?? null,
     );
 
   return Promise.all(

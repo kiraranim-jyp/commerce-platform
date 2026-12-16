@@ -11,6 +11,7 @@ import { PRICE_DISQUALIFYING_BLOCKERS } from "@/lib/price-disqualifying-blockers
 import { isPriceIneligibleByVerdict } from "@/lib/price-eligible-verdicts";
 import {
   domesticMatchDisplay,
+  identityMatchDisplay,
   tierDisplay,
   type MatchDisplay,
   type MatchDisplayTier,
@@ -149,7 +150,8 @@ export function isPresumedSameForPrice(row: GeminiTransientRow): boolean {
 }
 
 export function transientDisplayTier(row: GeminiTransientRow): MatchDisplayTier | null {
-  if (row.matchTruth) return domesticMatchDisplay(row.matchTruth as MatchTruth).tier;
+  /** 🔵 CORE SPRINT 3 세션 3 — Identity(crossSellerVerdict) 먼저(match-display.ts `identityMatchDisplay`). */
+  if (row.matchTruth) return identityMatchDisplay(row.matchTruth as MatchTruth, row.crossSellerVerdict).tier;
   const verdict = row.crossSellerVerdict;
   if (verdict && (DISPLAYABLE_TIERS as readonly string[]).includes(verdict)) {
     return verdict as MatchDisplayTier;
