@@ -391,3 +391,28 @@ describe("4-G ⑤ 서버/화면 집계 자격 parity — AXIS_SCORE 는 저장�
     );
   });
 });
+
+describe("4-G ⑥ CPO 검수 — 정식 링크 = 서버 최종 verdict SAME «하나»", async () => {
+  const basisMod = await import("../domestic-price-aggregation-basis");
+  const { readFileSync } = await import("node:fs");
+  const { join } = await import("node:path");
+  it("V-1 🔴 품번 근거(EXACT/STRONG)만으로는 최종 판정 HOLD/EXCLUDE 를 우회하지 못한다", () => {
+    for (const verdict of ["PRESUMED_SAME", "SIMILAR", "UNKNOWN", "CONFLICT", null]) {
+      for (const matchTruth of ["EXACT_IDENTIFIER", "STRONG_IDENTIFIER"]) {
+        expect(basisMod.isPermanentLinkAllowed({ crossSellerVerdict: verdict, matchTruth } as never)).toBe(false);
+      }
+    }
+  });
+  it("V-2 🟢 최종 verdict SAME 이면 근거 등급과 무관하게 링크 자격(집계 자격은 별도)", () => {
+    for (const matchTruth of ["EXACT_IDENTIFIER", "TEXT_CONFIRMED", null]) {
+      expect(basisMod.isPermanentLinkAllowed({ crossSellerVerdict: "SAME", matchTruth } as never)).toBe(true);
+    }
+  });
+  it("V-3 🔴 runner 저장 게이트는 matchTruth 를 입력으로 넘기지 않는다", () => {
+    const src = readFileSync(join(__dirname, "../run-domestic-price-check.ts"), "utf8");
+    const at = src.indexOf("isPermanentLinkAllowed({");
+    const call = src.slice(at, src.indexOf("})", at) + 2);
+    expect(call).toContain("crossSellerVerdict");
+    expect(call).not.toContain("matchTruth");
+  });
+});

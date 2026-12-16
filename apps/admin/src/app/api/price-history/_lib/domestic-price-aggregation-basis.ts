@@ -289,15 +289,16 @@ export function storableAggregationBasis(basis: DomesticAggregationBasis): Domes
 
 /**
  * 🔵🔵🔵 CORE SPRINT 3 STEP 4-G — **정식 링크(`domestic_product_links`) 생성 자격** — 이 술어 하나가 owner 다.
- *    🟢 서버 Identity 가 SAME 이거나 실제 품번 근거(EXACT_IDENTIFIER · STRONG_IDENTIFIER)가 있을 때만 참.
- *    🔴 HOLD(PRESUMED_SAME · SIMILAR · UNKNOWN · 미판정)·EXCLUDE(CONFLICT) ⟹ 거짓 — 셀러 확인이 있어도 같다
- *       (셀러 확인은 «재판정 SAME» 뒤의 집계 자격을 연다 · 링크 생성 근거가 아니다 · CPO 1-4).
+ *    🟢 **서버의 최종 `crossSellerVerdict === "SAME"` 일 때만** 참이다(CPO 확정 2026-12-16 · 4-G 검수).
+ *    🔴🔴 품번 근거(EXACT/STRONG_IDENTIFIER)는 SAME 판정의 «근거» 이지 최종 판정을 우회하는 저장 허가가 아니다 —
+ *       D2 제외 등으로 최종이 HOLD/EXCLUDE 면 품번이 맞아도 링크를 만들지 않는다.
+ *    🔴 HOLD(PRESUMED_SAME · SIMILAR · UNKNOWN · 판정 없음)·EXCLUDE(CONFLICT) ⟹ 거짓 — 셀러 확인이 있어도 같다
+ *       (셀러 확인은 «재판정 SAME» 뒤의 집계 자격을 연다 · 링크 생성 근거가 아니다).
+ *    🔴 `matchTruth` 는 이 술어의 입력이 아니다(집계 근거 계산에서만 쓴다).
  *    🔴 입력은 **서버가 계산한 값** 만 받는다(클라이언트 판정·근거 위조 경로 없음).
  */
-export function isPermanentLinkAllowed(input: { crossSellerVerdict: string | null; matchTruth: string | null }): boolean {
-  if (input.crossSellerVerdict === "CONFLICT" || input.matchTruth === "CONFLICT") return false;
-  if (input.crossSellerVerdict === "SAME") return true;
-  return input.matchTruth === "EXACT_IDENTIFIER" || input.matchTruth === "STRONG_IDENTIFIER";
+export function isPermanentLinkAllowed(input: { crossSellerVerdict: string | null }): boolean {
+  return input.crossSellerVerdict === "SAME";
 }
 
 export function qualifiesForDomesticPriceAggregation(basis: DomesticAggregationBasis): boolean {

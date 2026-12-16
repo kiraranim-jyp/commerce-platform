@@ -2693,7 +2693,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
      * ══════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 CORE SPRINT 3 STEP 4-G — **정식 링크 저장 경계**(CPO 확정 · 결정 C)
      * ══════════════════════════════════════════════════════════════════════════
-     *    정식 링크(`domestic_product_links`)는 **서버 판정이 SAME** 이거나 **실제 품번 근거(EXACT/STRONG)** 가 있을 때만 만든다.
+     *    정식 링크(`domestic_product_links`)는 **서버의 최종 판정이 SAME** 일 때만 만든다(품번 근거만으로 우회 금지 · CPO 4-G 검수).
      *    🔴 HOLD(PRESUMED_SAME·SIMILAR·UNKNOWN)는 저장하지 않고 「판매자 확인 필요」 임시 후보로 보낸다.
      *    🔴 EXCLUDE(CONFLICT)는 저장하지 않는다(진단 구역 weak 로만 남긴다).
      *    🔴 셀러가 이미 SAME 이라 했어도 **이번 재수집·재판정이 SAME 이 아니면** 링크를 만들지 않는다(1-4).
@@ -2732,9 +2732,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       sellerConfirmedSame: ceoConfirmedSameForShop,
       verifiedAt: new Date().toISOString(),
     });
-    const serverSame = best.crossSellerVerdict === "SAME";
-    const codeEvidence = finalMatchTruth === "EXACT_IDENTIFIER" || finalMatchTruth === "STRONG_IDENTIFIER";
-    if (!isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null, matchTruth: finalMatchTruth ?? null })) {
+    if (!isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null })) {
       if (best.crossSellerVerdict === "CONFLICT" || finalMatchTruth === "CONFLICT") {
         /** 🔴 진단 행은 WeakCandidateEvidence 칸만 싣는다 — 셀러 확인 칸(linkStatus 등)은 넣지 않는다. */
         const { linkStatus: _l, identityStatus: _i, exclusionReason: _e, brand: _b, modelCode: _m, sellerConfirmedSame: _s, verifiedAt: _v, ...weakOnly } =
@@ -2753,7 +2751,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       }
       continue;
     }
-    if (!qualifiesForDomesticPriceAggregation(aggregationProvenance.basis) && aggregationProvenance.basis !== "SELLER_DIFFERENT" && (serverSame || codeEvidence)) {
+    if (!qualifiesForDomesticPriceAggregation(aggregationProvenance.basis) && aggregationProvenance.basis !== "SELLER_DIFFERENT") {
       sellerConfirmationEvidence.push(
         confirmationRow("LINKED_PENDING_CONFIRMATION", "SAME", exclusionText(aggregationProvenance.basis)),
       );
