@@ -151,10 +151,12 @@ describe("AGE-LINE-01 M3/M4 — 🔴🔴 AB/AC 품번 차이의 «현재» 동�
    * 🔴🔴 **예외는 「MODEL_CODE 하나뿐일 때」만 발화한다.** 다른 충돌이 같이 있으면
    *    기존 조기 반환이 그대로 일어난다 — 그것이 보호가 살아 있는 방식이다.
    */
-  it("M3-c 🔴 색상 충돌이 같이 있으면 **예외가 발화하지 않는다**", () => {
+  /** 🔵 CPO 최종 판정 C(세션 5) — 「품번 불일치 + 색상 불일치 ⟹ 차단」 불승인: 브랜드+정확한 상품명이면 SAME 이고 두 차이는 각각 관측 근거로 보존한다. 🔴 연령 라인 «예외» 가 아니라 핵심 조합(브랜드+상품명)이 SAME 을 세운다 — 차이는 지워지지 않는다. */
+  it("M3-c 🔵 색상 충돌이 같이 있어도 브랜드+상품명이면 SAME · 색상·품번 충돌은 근거로 남는다", () => {
     const other = facts({ brandModelCode: "B226AB040", colorText: "red" });
     const m = compareCrossSellerProducts(ORIGIN, other);
-    expect(m.verdict).toBe("CONFLICT");
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
     expect(m.conflicts.map((c) => c.conflict)).toContain("COLOR");
     expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
   });

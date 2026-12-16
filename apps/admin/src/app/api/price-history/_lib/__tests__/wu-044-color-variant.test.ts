@@ -71,11 +71,15 @@ describe("A-조합. 🔵 세션 4 — 막는가 / 막지 않는가(CPO 최종 �
     expect(compareCrossSellerProducts(x, y).identityBasis ?? null).toBeNull();
     expect(onlyBlockers(x, y)).toContain("COLOR_VARIANT");
   });
-  it("🔴 상품명 조합 + 품번이 서로 다름 + 색상 이름 다름 ⟹ 색상만의 차이가 아니다 — 막는다", () => {
+  /** 🔵 CPO 최종 판정 C(세션 5) — 「품번 불일치 + 색상 불일치 ⟹ 차단」 불승인: 브랜드+정확한 상품명이면 SAME 이고 두 차이는 각각 관측 근거로 보존한다. */
+  it("🔵 상품명 조합 + 품번이 서로 다름 + 색상 이름 다름 ⟹ SAME · 두 차이는 각각 근거로 남는다", () => {
     const x = { ...base, colorText: "Grey Melange" };
     const y = { ...base, brandModelCode: "AW26MS199", colorText: "Graystone" };
     const m = compareCrossSellerProducts(x, y);
-    expect(m.verdict).not.toBe("SAME");
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+    expect((m.observedDifferences ?? []).map((o) => o.blocker)).toContain("COLOR_VARIANT");
+    expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
   });
 });
 

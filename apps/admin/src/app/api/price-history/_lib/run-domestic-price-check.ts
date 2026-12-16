@@ -113,6 +113,7 @@ import { reviewKey } from "./candidate-review";
 import {
   type DomesticAggregationBasis,
   resolveDomesticAggregationProvenance,
+  storableAggregationBasis,
 } from "./domestic-price-aggregation-basis";
 import type { DomesticPriceSource } from "../../domestic-price-sources/_lib/domestic-price-source";
 import { listDomesticPriceSources, recordDomesticSourceCheckAttempt } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -2684,7 +2685,11 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
        * 🔴 여기서 계산하지 않는다 — 위에서 **한 번** 구한 값 그대로다(transient 와 동일).
        * 🔴 084 미적용 환경에서는 저장 계층이 이 칸을 **빼고** 저장한다(폴백 · 링크 저장 우선).
        */
-      aggregationBasis: aggregationProvenance.basis,
+      /**
+       * 🔴🔴 세션 5 — **저장 경계**: `AXIS_SCORE` 는 084 check 에 없다 ⟹ `null` 로 적는다(위장 금지 · 낡은 CODE_CONFIRMED 를 남기지 않는다).
+       *    읽는 쪽(market-intelligence)은 `null` 이면 matchTruth 폴백 ⟹ TEXT_CONFIRMED ⟹ 집계 제외.
+       */
+      aggregationBasis: storableAggregationBasis(aggregationProvenance.basis),
       aggregationBasisSource: aggregationProvenance.source,
       /**
        * MATCHING-FIX-01 Phase C — 여기 세 칸은 지금까지 null 하드코딩이었다

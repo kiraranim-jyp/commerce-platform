@@ -329,3 +329,31 @@ wu-045(+핵심 조합 아니면 MATERIAL 보류 유지). 기준선 숫자 계약
 ### 10-5. 남은 작업(다음 세션)
 - 🔴 **4-G**(§8-5) 첫 작업 · 4-D(§8-6).
 - CPO 판정: Identity HOLD 여부(10-2) · `colorWithOtherModel` 보호 승인(10-1).
+
+---
+
+## 11. 세션 5 — CPO 최종 판정(축 점수 SAME · 보호 규칙 불승인) 반영
+
+### 11-1. 반영
+- **C 불승인 반영** — `colorWithOtherModel`(품번 불일치 + 색상 불일치 차단) **제거**. 두 차이는 관측 근거로 보존 · 브랜드+정확 상품명이면 SAME.
+  계약 4건(age-line M3-c · wu-143 M-2 · wu-044 · core-2an AN-0/AN-1)을 판정 C 로 갱신(차이 보존 단언 포함 · 되살아나면 AN-0 FAIL).
+- **A·B 근거 유형 `AXIS_SCORE`** — 어휘(`@commerce/shared`) · 해석기(판정 SAME + 핵심 조합 없음 ⟹ AXIS_SCORE) ·
+  자격(SELLER_CONFIRMATION_REQUIRED) · 제외 사유 문구 · 화면 선별기(국내 AXIS_SCORE SAME ⟹ 「SAME 이지만 제외」 별도 사유).
+- **저장 경계** — 084 check 에 없는 값은 `storableAggregationBasis` 가 **null** 로 바꿔 적는다(NOT_SAME 위장 제거 · 낡은 CODE_CONFIRMED 덮어쓰기).
+- **migration 085 초안** `docs/core-sprint-3/MIGRATION-085-AXIS-SCORE-DRAFT.sql` — **미적용**(제안만).
+
+### 11-2. 실측
+- same05 33쌍: Identity TP 8 / FN 10 / FP 1(불변) · 축 점수 SAME 5(C05 · C42 · S1-2 · S1-3 · S1-6) **전부 AXIS_SCORE** ·
+  국내 자동 집계 유입 **0** · CODE_CONFIRMED 7 → 1 보존 · S1-6(사람 DIFFERENT) 추적 사례로 고정(DR-4b).
+- 화면 ↔ 서버: 같은 근거 칸 · 국내 SAME 행의 화면 가격 반영 ⟺ 서버 집계 자격(AX-10).
+- **B226AC141 재평가(GT S1-5 · 실제 페이지 facts)** — 원상품 「Booty Ghosts **Long Sleeve** T-Shirt」(B226AC010 · Heather Grey) ↔
+  후보 「Booty Ghosts T-Shirt」(B226AC141 · Light Blue) ⟹ 정확한 상품명 **불일치** ⟹ 조합 없음 ⟹ **CONFLICT**(사람 DIFFERENT 와 일치).
+  🟢 불승인 규칙 없이도 실제 사례는 「정확한 상품명」 요건이 막는다 · wu-143 M-2 의 SAME 은 **상품명을 줄인 픽스처** 에서만 생긴다.
+  🔴 현재 페이지 재수집은 네트워크 정책(허용 목록 밖)으로 **미검증**.
+
+### 11-3. 결정 요청 · 남은 것
+1. **matchTruth**: 축 점수 SAME 은 아직 `TEXT_CONFIRMED`(030 check 에 축 점수 어휘 없음). CPO A-4 와 어긋난다 — 새 match_truth 값(마이그레이션 + priceTier·표시 소비처 재정의) 또는 현 상태 유지 결정.
+2. **085 적용 여부** — 4-G 이후 저장 빈도가 낮다(셀러 확인 전 후보는 정식 링크가 되지 않는다).
+3. 🔴 **4-G 미착수(용량 · 헌장 §4-C)** — 저장 차단만 먼저 넣으면 기존 화면에서 후보가 사라진다 ⟹ 저장 차단 · 임시 후보 응답 ·
+   「판매자 확인 필요」 일반 검토 구역 · 서버 재판정 · 보안/동시성 테스트를 **한 묶음** 으로 다음 세션 첫 작업(설계 §8-5 그대로 · 재조사 불필요).
+   🟢 재판정 경로는 **이미 있다**: candidate_reviews `human_verdict` SAME → `/check` 재수집·재판정 → `ceoConfirmedSameForShop` → SELLER_CONFIRMED(AX-3).

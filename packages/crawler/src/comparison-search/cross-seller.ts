@@ -1207,17 +1207,13 @@ export function compareCrossSellerProducts(
   const ageLineLegacySkip =
     ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
   /**
-   * 🔴 (세션 4) **색상은 «하나만의 차이» 일 때 막지 않는다** — CPO: 「품번 근거가 확인되고 D2 제외가 없다면 색상 차이만으로
-   *    SAME 을 막지 않는다」 · 「다른 디자인·상품 차이로 인한 오판은 별도 근거로 보호한다」.
-   *    ⟹ 품번이 확인되지 «않은» 조합(브랜드+상품명)에서 품번이 **서로 다르다고 확인됐고** 색상까지 다르면, 그것은 색상 하나가
-   *       아니라 **두 독립 차이** 다(실측: junioredition B226AC141 · Light Blue · 사람 DIFFERENT · wu-143 M-2) ⟹ 조합을 세우지 않는다.
+   * 🔴 (세션 5 · CPO 최종 판정 C) 「품번 불일치 + 색상 불일치 ⟹ 차단」 규칙은 **불승인** — 두 차이는 각각 관측 근거로 보존하고
+   *    브랜드+정확한 상품명이 확인되면 SAME 이다. 다른 디자인·그래픽 같은 독립 증거는 **별도 검토** 다(새 하드 제외를 만들지 않는다).
    */
-  const codeDiffers = conflicts.some((c) => c.conflict === "MODEL_CODE");
-  const colorWithOtherModel = !earlyCodeIdentity && codeDiffers;
   const comboConflictSkip =
     comboCandidate &&
     conflicts.length > 0 &&
-    conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict) && !(colorWithOtherModel && c.conflict === "COLOR"));
+    conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict));
   const skipConflictReturn = ageLineLegacySkip || comboConflictSkip;
   if (conflicts.length > 0 && !skipConflictReturn) {
     // 점수를 계산하지도, 보지도 않는다. 여기서 끝난다.
@@ -1569,10 +1565,7 @@ export function compareCrossSellerProducts(
   const observedDifferences: CrossSellerMatch["observedDifferences"] = [];
   if (comboBasis) {
     for (let i = blockers.length - 1; i >= 0; i -= 1) {
-      const kind = blockers[i]!.blocker;
-      /** 🔴 위 `colorWithOtherModel` 과 같은 이유 — 다른 품번 + 다른 색상 이름은 «색상만의 차이» 가 아니다. */
-      if (kind === "COLOR_VARIANT" && colorWithOtherModel) continue;
-      if (IDENTITY_COMBO_NON_BLOCKING.has(kind)) observedDifferences.unshift(...blockers.splice(i, 1));
+      if (IDENTITY_COMBO_NON_BLOCKING.has(blockers[i]!.blocker)) observedDifferences.unshift(...blockers.splice(i, 1));
     }
   }
   const comboSame = comboBasis !== null && blockers.length === 0;

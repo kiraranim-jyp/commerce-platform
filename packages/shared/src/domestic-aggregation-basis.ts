@@ -19,7 +19,12 @@
  *    공유 패키지에, 판단은 owner 에.
  */
 
-/** 🔵 전략 D1 표의 다섯 상태. 🔴 늘리지 않는다 — migration 084 의 check 제약과 1:1 이다. */
+/**
+ * 🔵 전략 D1 표의 다섯 상태 + 🔵 세션 5 `AXIS_SCORE`(CPO 최종 판정 A-5).
+ * 🔴🔴 `AXIS_SCORE` 는 migration 084 의 check 제약에 **없다** ⟹ `domestic_product_links` 에 **저장하지 않는다**
+ *    (저장 경계 `storableAggregationBasis` 가 막는다 · 085 제안: docs/core-sprint-3/MIGRATION-085-AXIS-SCORE-DRAFT.sql · 미적용).
+ *    🟢 판정·화면·집계 자격(파생)에서는 쓴다 — 셀러 확인 전 후보는 4-G 이후 정식 링크로 저장되지 않는다.
+ */
 export type DomesticAggregationBasis =
   /** 🟢 품번(제조사 품번) 근거가 **확인됐다** — D1 「브랜드+품번」·「브랜드+품번+상품명」. */
   | "CODE_CONFIRMED"
@@ -27,6 +32,11 @@ export type DomesticAggregationBasis =
   | "SELLER_CONFIRMED"
   /** 🔴 상품명 근거만 있다 — D1 「브랜드+상품명」 ⟹ **셀러 확인 전까지 집계 제외**. */
   | "NAME_ONLY"
+  /**
+   * 🔴 동일상품(SAME)이지만 근거가 **축 점수 합계뿐** 이다 — 실제 품번도 정확한 상품명도 확인되지 않았다
+   *    ⟹ 셀러 확인 전 국내 시장가 집계 제외(CPO 세션 5 · Identity 는 SAME 유지 · 헌장 §12).
+   */
+  | "AXIS_SCORE"
   /** 🔴 동일상품 근거 자체가 없다(유사·충돌·증거부족·미판정) ⟹ 집계 제외. */
   | "NOT_SAME"
   /** 🔴 사람이 **다른 상품이라 확정** 했다 ⟹ 집계 제외(자동 판정보다 우선). */

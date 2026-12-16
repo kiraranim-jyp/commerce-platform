@@ -94,6 +94,7 @@ export const DOMESTIC_AGGREGATION_EXCLUSION_REASON: Readonly<Record<DomesticAggr
   CODE_CONFIRMED: null,
   SELLER_CONFIRMED: null,
   NAME_ONLY: "상품명만 일치 — 품번 확인 또는 판매자 확정 전에는 가격 근거로 쓰지 않습니다",
+  AXIS_SCORE: "여러 특징이 일치(품번·정확한 상품명 미확인) — 판매자 확인 전에는 국내 시장가에 반영하지 않습니다",
   NOT_SAME: "동일상품 근거가 확인되지 않았습니다",
   SELLER_DIFFERENT: "판매자가 다른 상품으로 확정했습니다",
 };
@@ -220,6 +221,13 @@ export function resolveDomesticAggregationProvenance(
 
   /** ⑤ 🔴 상품명 근거만 — D1 「브랜드+상품명」 ⟹ 셀러 확인 전까지 제외. */
   if (nameOnlyIdentity) return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  /**
+   * ⑤-a 🔵 세션 5(CPO 최종 판정 A) — **판정 SAME · 핵심 조합 없음 = 축 점수 근거.** Identity 는 SAME 으로 두고(헌장 §12)
+   *    근거 유형만 `AXIS_SCORE` 로 가른다 ⟹ CODE_CONFIRMED·NAME_ONLY 어느 쪽도 아니다 · 셀러 확인 전 집계 제외.
+   */
+  if (input.crossSellerVerdict === "SAME" && input.identityBasis == null) {
+    return { basis: "AXIS_SCORE", source: "JUDGEMENT_EVIDENCE" };
+  }
   /** ⑤-b 🔵 세션 4 — 판정이 돌았는데 핵심 조합이 없다 ⟹ 「상품명만 일치」가 **아니다**(근거 부족 · 제외). */
   if (truth === "TEXT_CONFIRMED" && input.crossSellerVerdict == null) {
     return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
@@ -258,8 +266,25 @@ export type DomesticAggregationEligibility = "INCLUDED" | "EXCLUDED" | "SELLER_C
 
 export function domesticAggregationEligibility(basis: DomesticAggregationBasis): DomesticAggregationEligibility {
   if (qualifiesForDomesticPriceAggregation(basis)) return "INCLUDED";
-  if (basis === "NAME_ONLY") return "SELLER_CONFIRMATION_REQUIRED";
+  if (basis === "NAME_ONLY" || basis === "AXIS_SCORE") return "SELLER_CONFIRMATION_REQUIRED";
   return "EXCLUDED";
+}
+
+/**
+ * 🔴🔴 **저장 경계** — migration 084 check 제약에 있는 값만 `domestic_product_links.aggregation_basis` 에 쓴다.
+ *    `AXIS_SCORE` 는 그 집합에 없다 ⟹ **`null` 을 돌려주고 호출부가 그 칸을 쓰지 않게** 한다(다른 값으로 위장하지 않는다 ·
+ *    NOT_SAME/NAME_ONLY 로 바꿔 적지 않는다). 근거 문장(`match_reasons` 「관측: 축 합계 SAME …」)은 행에 그대로 남는다.
+ *    🔵 085 적용 뒤 이 함수에서 `AXIS_SCORE` 를 허용하면 된다(제안만 · 미적용).
+ */
+export const STORABLE_AGGREGATION_BASES: ReadonlySet<DomesticAggregationBasis> = new Set<DomesticAggregationBasis>([
+  "CODE_CONFIRMED",
+  "SELLER_CONFIRMED",
+  "NAME_ONLY",
+  "NOT_SAME",
+  "SELLER_DIFFERENT",
+]);
+export function storableAggregationBasis(basis: DomesticAggregationBasis): DomesticAggregationBasis | null {
+  return STORABLE_AGGREGATION_BASES.has(basis) ? basis : null;
 }
 
 export function qualifiesForDomesticPriceAggregation(basis: DomesticAggregationBasis): boolean {

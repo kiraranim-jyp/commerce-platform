@@ -121,14 +121,25 @@ describe("Delta Report — 과거 기준선 대비 변화(정책 변화로 기�
     expect(misclassified.filter((r) => r.human === "DIFFERENT").map((r) => r.id)).toEqual(["S1-6"]);
   });
 
-  it("DR-4 축 합계 SAME 은 근거 TEXT_CONFIRMED · 집계 근거 NOT_SAME(자동 포함 금지 · 상품명만 일치도 아니다)", () => {
+  /**
+   * 🔵 세션 5(CPO 최종 판정 A) — Identity 는 SAME 유지 · 근거 유형 `AXIS_SCORE` · 셀러 확인 전 집계 제외.
+   *    🔴 matchTruth 는 아직 `TEXT_CONFIRMED` 다 — 030 check 에 축 점수 어휘가 없다(근거 문서 §11 · 결정 요청).
+   */
+  it("DR-4 축 합계 SAME 은 Identity SAME · 근거 AXIS_SCORE · 셀러 확인 전 제외(CODE_CONFIRMED·NAME_ONLY 아님)", () => {
     const axis = rows.filter((r) => r.c.cross.axisSumOnly === true);
     expect(axis.map((r) => r.id)).toEqual(["C05", "C42", "S1-2", "S1-3", "S1-6"]);
     for (const r of axis) {
+      expect(r.c.cross.verdict, r.id).toBe("SAME");
       expect(r.c.truth, r.id).toBe("TEXT_CONFIRMED");
-      expect(r.c.basis, r.id).toBe("NOT_SAME");
-      expect(domesticAggregationEligibility(r.c.basis), r.id).toBe("EXCLUDED");
+      expect(r.c.basis, r.id).toBe("AXIS_SCORE");
+      expect(domesticAggregationEligibility(r.c.basis), r.id).toBe("SELLER_CONFIRMATION_REQUIRED");
     }
+  });
+
+  it("DR-4b 🔴 축 합계 SAME 의 국내 자동 집계 유입 0 · 사람 DIFFERENT S1-6 은 추적 사례로 남는다", () => {
+    const axis = rows.filter((r) => r.c.cross.axisSumOnly === true);
+    expect(axis.filter((r) => r.c.basis === "CODE_CONFIRMED" || r.c.basis === "SELLER_CONFIRMED")).toEqual([]);
+    expect(axis.filter((r) => r.human === "DIFFERENT").map((r) => r.id)).toEqual(["S1-6"]);
   });
 
   it("DR-5 브랜드+상품명 SAME 은 셀러 확인 전 국내 집계에서 제외된다(NAME_ONLY)", () => {

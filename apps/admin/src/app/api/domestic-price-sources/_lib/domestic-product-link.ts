@@ -271,7 +271,8 @@ export interface UpsertDomesticProductLinkInput {
    *    칸과 같은 원칙).
    * 🔴 `undefined` 면 칸 자체를 **넣지 않는다** — 기존 값을 덮지 않는다.
    */
-  aggregationBasis?: DomesticAggregationBasis;
+  /** 🔵 세션 5 — `null` = 해석기가 봤으나 084 check 에 저장할 어휘가 없다(`AXIS_SCORE`) · 낡은 값을 덮어 지운다. */
+  aggregationBasis?: DomesticAggregationBasis | null;
   aggregationBasisSource?: DomesticAggregationBasisSource;
   /** P0-A.8 — 측정 전용. 🔴 «실제 근거가 있을 때만» 넘긴다. 호출부가 교차판매처
    *  판정을 돌리지 않았으면 undefined 로 두고, 여기서 UNKNOWN 으로 메우지 않는다. */

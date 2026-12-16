@@ -1026,7 +1026,13 @@ export const HUMAN_NOTE_OPTIONS = [
 ] as const;
 
 /** 🔴 왜 그 후보가 가격비교에서 빠졌는가. 🟢 **조용히 버리지 않는다**(한 줄로 적는다). */
-export type MiSameExclusion = "NOT_SAME" | "SOLD_OUT" | "PRICE_UNCONFIRMED" | "SELLER_CONFIRMATION_REQUIRED";
+export type MiSameExclusion =
+  | "NOT_SAME"
+  | "SOLD_OUT"
+  | "PRICE_UNCONFIRMED"
+  | "SELLER_CONFIRMATION_REQUIRED"
+  /** 🔵 세션 5 — 동일상품(SAME)이지만 근거가 축 점수뿐(`AXIS_SCORE`) · 셀러 확인 전 제외. */
+  | "AXIS_SCORE_SELLER_CONFIRMATION_REQUIRED";
 
 export interface MiSameSelection {
   /** 🟢 가격비교에 올릴 후보 — 세 축을 **전부** 통과한 것만. */
@@ -1084,6 +1090,15 @@ export function selectMiSameCandidates(
      */
     if (market === "KR" && row.domesticAggregationBasis === "NAME_ONLY" && !isCeoConfirmedSame(row)) {
       out.sameButExcluded.push({ row, reason: "SELLER_CONFIRMATION_REQUIRED" });
+      continue;
+    }
+    /**
+     * 🔵🔵 세션 5(CPO 최종 판정 A-6·A-8) — **축 점수 근거 SAME** 도 셀러 확인 전 국내 시장가에 넣지 않는다.
+     *    서버 집계(`qualifiesForDomesticPriceAggregation`)와 같은 근거 칸을 읽는다 — 화면 ↔ 서버 결과 일치(D).
+     *    🔴 행은 SAME 으로 남는다 — 사유만 «축 점수» 로 가른다(SAME 과 제외 사유를 구분 표시).
+     */
+    if (market === "KR" && row.domesticAggregationBasis === "AXIS_SCORE" && !isCeoConfirmedSame(row)) {
+      out.sameButExcluded.push({ row, reason: "AXIS_SCORE_SELLER_CONFIRMATION_REQUIRED" });
       continue;
     }
     if (!isNotSoldOut(row)) {
@@ -1181,6 +1196,8 @@ export const MI_SAME_EXCLUSION_TEXT: Record<Exclude<MiSameExclusion, "NOT_SAME">
   PRICE_UNCONFIRMED: "가격 확인 필요 — 상세 페이지에서 현재가를 확인하지 못했습니다",
   SELLER_CONFIRMATION_REQUIRED:
     "동일상품(브랜드+상품명 일치) — 품번 근거가 없어 판매자 확인 후 국내 시장가에 반영합니다",
+  AXIS_SCORE_SELLER_CONFIRMATION_REQUIRED:
+    "동일상품(여러 특징 일치) — 품번·정확한 상품명이 확인되지 않아 판매자 확인 후 국내 시장가에 반영합니다",
 };
 
 /* ───────────── 🔴🔴 WU-136 화면 문구 — **셀러의 말** 로만 적는다 ─────────────

@@ -219,9 +219,17 @@ describe("③ 🔴 MODEL_CODE 충돌은 전면 해제하지 않는다 (C2 금지
       colorText: "light blue",
     });
     const m = compareCrossSellerProducts(ORIGIN, otherModelOtherColor);
-    expect(m.verdict).toBe("CONFLICT");
-    const said = [...m.conflicts.map((c) => c.conflict), ...m.blockers.map((b) => b.blocker)];
-    /** 🟢 품번이 풀려도 **색상이 남는다**(이중 방어 · C2 를 열 때의 전제다). */
+    /**
+     * 🔵 CPO 최종 판정 C(세션 5) — 「품번 불일치 + 색상 불일치 ⟹ 차단」 불승인: 브랜드+정확한 상품명이면 SAME 이고 두 차이는 각각 관측 근거로 보존한다.
+     * 🔴🔴 **추적 사례** — 이 쌍은 사람 DIFFERENT 인데 정책상 SAME 이다(브랜드+상품명 「booty ghosts」 일치).
+     *    CPO: 새 하드 제외로 막지 말고 **실제 페이지 근거(상품명·디자인)로 재평가** 한다 ⟹ 근거 확보 전까지 이 기대를 «현재 정책» 으로 고정한다.
+     *    🟢 브랜드+상품명 SAME 은 NAME_ONLY ⟹ 셀러 확인 전 국내 시장가 집계에 들어가지 않는다(오염 경로 없음).
+     */
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+    const said = [...m.conflicts.map((c) => c.conflict), ...(m.observedDifferences ?? []).map((b) => b.blocker)];
+    /** 🟢 품번·색상 차이는 **지워지지 않는다** — 근거로 보존된다. */
     expect(said.some((s) => String(s).startsWith("COLOR"))).toBe(true);
+    expect(said).toContain("MODEL_CODE");
   });
 });
