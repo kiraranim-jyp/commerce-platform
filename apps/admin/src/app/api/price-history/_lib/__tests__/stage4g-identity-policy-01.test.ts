@@ -294,6 +294,12 @@ describe("STAGE4-G · C — MODEL CODE 정의(구현됨 · 동작 변경 0)", ()
     expect(r.axes.map((a) => a.axis), "🔴 품번 축이 서지 않았다 — 이 케이스가 C-3 을 측정하지 못한다").toContain(
       "MODEL_CODE",
     );
-    expect(String(r.verdict)).not.toBe("SAME");
+    /**
+     * 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 브랜드+품번 / 브랜드+상품명 핵심 조합이면 SAME(제외 조건 우선). 🔴 차이는 지우지 않고 observedDifferences·conflicts 에 보존한다.
+     *    「품번 일치 하나로는 SAME 에 닿지 못한다」는 **과거 정의** 다 — 지금은 브랜드+품번이 SAME 이다
+     *    (제목 표기가 달라도). 🔴 가격 집계는 품번 근거라 포함된다(D1 CODE_CONFIRMED).
+     */
+    expect(String(r.verdict)).toBe("SAME");
+    expect((r as unknown as { identityBasis?: string }).identityBasis).toBe("BRAND_CODE");
   });
 });

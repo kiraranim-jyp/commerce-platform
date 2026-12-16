@@ -691,6 +691,8 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
             /* 🔵 D-SAME-02 ②③ — 근거축도 «값» 으로. 🔴 새로 계산하지 않고
                `compareCrossSellerProducts` 가 낸 `axes` 에서 **axis·points 만** 서 실는다(detail 문자열 제외). */
             crossSellerAxes: cross.axes.map((a) => ({ axis: a.axis, points: a.points })),
+            /* 🔵 CORE SPRINT 3 STEP 4-E — 핵심 조합 근거도 «값» 으로(새로 계산하지 않는다). */
+            crossSellerIdentityBasis: cross.identityBasis,
           }
         : withMatch;
       return { ...withCross, ...derivePriceStatus(withCross) };

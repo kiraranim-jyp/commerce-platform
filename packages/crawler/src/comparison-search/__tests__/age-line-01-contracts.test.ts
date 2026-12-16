@@ -56,10 +56,12 @@ describe("AGE-LINE-01 M1 — 연령 표현 «차이만» 으로 DIFFERENT 가 �
       audienceSignals: ["baby"],
     });
     const m = compareCrossSellerProducts(ORIGIN, baby);
-    expect(m.verdict, `실측과 다르다: ${JSON.stringify(m.reasons)}`).toBe("PRESUMED_SAME");
+    /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 이 계약이 「정책이 열리면 FAIL 로 뒤집힌다」고 적어 둔 그 정책이 열렸다: 브랜드+상품명(연령 어휘 제외 · 집합 동일)이 확인되면 품번이 달라도 SAME. 🔴 차이는 지우지 않고 `observedDifferences`·`conflicts` 에 보존한다. */
+    expect(m.verdict, `실측과 다르다: ${JSON.stringify(m.reasons)}`).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
     expect(m.verdict).not.toBe("CONFLICT");
-    /** 🔴 보류의 «이유» 가 연령 라인이라고 **적혀 있어야** 한다(숨은 탈락 금지). */
-    expect(m.blockers.map((b) => b.blocker)).toContain("AUDIENCE_LINE");
+    /** 🔴 연령 라인 차이라는 «사실» 은 **관측으로 적혀 있어야** 한다(숨은 탈락·숨은 승격 금지). */
+    expect((m.observedDifferences ?? []).map((b) => b.blocker)).toContain("AUDIENCE_LINE");
   });
 
   /**
@@ -133,12 +135,12 @@ describe("AGE-LINE-01 M3/M4 — 🔴🔴 AB/AC 품번 차이의 «현재» 동�
     const m = compareCrossSellerProducts(ORIGIN, ab);
     /** 🟢 CONFLICT 로 즉시 끝나지 않는다 — 나머지 Evidence 가 판단에 참여한다. */
     expect(m.verdict).not.toBe("CONFLICT");
-    /** 🔴🔴 **그래도 SAME 은 아니다** — 「AB/AC 를 SAME 으로 만드는 규칙이 아니다」(CPO). */
-    expect(m.verdict).not.toBe("SAME");
-    expect(m.verdict).toBe("PRESUMED_SAME");
+    /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 이 계약이 「정책이 열리면 FAIL 로 뒤집힌다」고 적어 둔 그 정책이 열렸다: 브랜드+상품명(연령 어휘 제외 · 집합 동일)이 확인되면 품번이 달라도 SAME. 🔴 차이는 지우지 않고 `observedDifferences`·`conflicts` 에 보존한다. */
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
     /** 🔴 품번이 달랐다는 **사실은 그대로 적힌다** — 셀러가 사유를 잃지 않는다. */
     expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
-    expect(m.blockers.map((b) => b.blocker)).toContain("MODEL_CODE_AGE_LINE");
+    expect((m.observedDifferences ?? []).map((b) => b.blocker)).toContain("MODEL_CODE_AGE_LINE");
     /** 🟢🟢 그리고 **일치하는 축이 이제 세어진다** — 그것이 이 정책의 목적이다. */
     expect(m.reasons.filter((r) => r.startsWith("근거")).length, JSON.stringify(m.reasons)).toBeGreaterThan(0);
     /** 🔴 품번으로 점수를 주지 않는다 — MODEL_CODE 축은 0점이다. */
@@ -181,7 +183,8 @@ describe("AGE-LINE-01 M3/M4 — 🔴🔴 AB/AC 품번 차이의 «현재» 동�
     });
     const m = compareCrossSellerProducts(ORIGIN, babyWord);
     expect(m.verdict, JSON.stringify(m.reasons)).not.toBe("CONFLICT");
-    expect(m.blockers.map((b) => b.blocker)).toContain("MODEL_CODE_AGE_LINE");
+    /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 이 계약이 「정책이 열리면 FAIL 로 뒤집힌다」고 적어 둔 그 정책이 열렸다: 브랜드+상품명(연령 어휘 제외 · 집합 동일)이 확인되면 품번이 달라도 SAME. 🔴 차이는 지우지 않고 `observedDifferences`·`conflicts` 에 보존한다. */
+    expect((m.observedDifferences ?? []).map((b) => b.blocker)).toContain("MODEL_CODE_AGE_LINE");
   });
 
   /** 🟢 M4 — 품번이 다르고 **실제로 다른 상품** 이면 당연히 낮은 등급이 유지된다. */

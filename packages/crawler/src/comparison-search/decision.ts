@@ -92,6 +92,8 @@ export interface CandidateEvidenceInput {
    * 🔴 없으면(undefined) 예전과 똑같이 동작한다.
    */
   colorUnverified?: boolean;
+  /** 🔵 CORE SPRINT 3 STEP 4-E — 교차판매처 SAME 의 핵심 조합(없으면 예전과 같다). */
+  crossSellerIdentityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null;
 }
 
 export interface CandidateEvidenceDecision {
@@ -131,6 +133,21 @@ export function decideCandidateEvidence(input: CandidateEvidenceInput): Candidat
         : `교차판매처 반증(대상·색상·상품군·품번 중 하나 이상이 어긋남, 기존 매칭 level=${input.match.level}) — 자동확정 금지, 검토 필요로 전환`,
     );
     return { decision: "review_required", reasons, truth };
+  }
+
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-E/4-F(CPO 결정 A·B) — **브랜드+상품명 SAME 은 자동확정하지 않는다.**
+   *    동일상품 판정(SAME)은 그대로 두고(`truth` 불변 · 화면 SAME), `verified` 만 세우지 않는다 —
+   *    D1: 「브랜드+상품명은 셀러 확인 전 국내 시장가 집계 제외」. 셀러 확인이 그 자격을 연다.
+   */
+  if (
+    input.crossSellerIdentityBasis === "BRAND_NAME" &&
+    (truth === "EXACT_IDENTIFIER" || truth === "STRONG_IDENTIFIER")
+  ) {
+    reasons.push(
+      `교차판매처 판정 동일상품(브랜드+상품명 일치) + 기존 매칭 level=${input.match.level} — 품번 근거가 없어 셀러 확인 전에는 자동확정하지 않는다`,
+    );
+    return { decision: "unchanged", reasons, truth };
   }
 
   if (truth === "EXACT_IDENTIFIER" || truth === "STRONG_IDENTIFIER") {

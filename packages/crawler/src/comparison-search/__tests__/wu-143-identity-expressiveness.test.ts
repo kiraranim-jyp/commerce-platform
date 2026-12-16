@@ -149,17 +149,28 @@ describe("② 🔴🔴 AUDIENCE_LINE 보류는 유지된다 (C1 NO-GO · false S
    *    「연령 라인이 달라도 **핵심 상품명 토큰이 사실상 동일** 할 때만 비차단」 —
    *    위 넷은 그래픽 이름이 **서로 다르다**. 🔴 새 규칙이고 표본 설계가 선행이다.
    */
-  it("A-1 🔴 BABY↔CHILD 는 **여전히 보류다** — 없애면 다른 그래픽이 샌다", () => {
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 이 계약이 「정책이 열리면 FAIL 로 뒤집힌다」고 적어 둔 그 정책이 열렸다: 브랜드+상품명(연령 어휘 제외 · 집합 동일)이 확인되면 품번이 달라도 SAME. 🔴 차이는 지우지 않고 `observedDifferences`·`conflicts` 에 보존한다.
+   *    위 주석이 제안한 «좁힌 범위» 그대로다 — 연령 라인 차이는 **핵심 상품명 토큰이 동일할 때만**
+   *    비차단이고, 다른 그래픽 4쌍(cross-seller-matching.test.ts 의 negative 13건)은 그대로 막힌다.
+   */
+  it("A-1 🟢 **같은 그래픽** 의 BABY↔CHILD 는 브랜드+상품명 SAME 이다(연령 라인은 관측)", () => {
     const m = compareCrossSellerProducts(ORIGIN, babySameGraphic);
-    expect(m.blockers.map((b) => b.blocker)).toContain("AUDIENCE_LINE");
-    expect(m.verdict).not.toBe("SAME");
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+    expect((m.observedDifferences ?? []).map((b) => b.blocker)).toContain("AUDIENCE_LINE");
   });
 
-  it("A-2 🟢 그 사실은 `reasons` 에 **보류로** 적힌다(관측으로 내리지 않았다)", () => {
+  it("A-2 🟢 그 사실은 `reasons` 에 **관측으로** 적힌다(핵심 조합 판정에서만 · 지우지 않는다)", () => {
     const m = compareCrossSellerProducts(ORIGIN, babySameGraphic);
-    expect(m.reasons.some((r) => r.startsWith("보류: 연령 라인"))).toBe(true);
-    /** 🔴 「관측:」으로 내려가 있으면 C1 이 되돌아온 것이다 — 여기서 FAIL 로 잡는다. */
-    expect(m.reasons.some((r) => r.startsWith("관측: 연령 라인"))).toBe(false);
+    expect(m.reasons.some((r) => r.startsWith("관측: 연령 라인"))).toBe(true);
+    expect(m.reasons.some((r) => r.startsWith("보류: 연령 라인"))).toBe(false);
+  });
+
+  it("A-2b 🔴 그래픽 이름이 **하나라도 다르면** 연령 라인 보류가 그대로 선다(C1 전면 해제가 아니다)", () => {
+    const otherGraphic = facts({ ...babySameGraphic, coreTitleTokens: ["juicy", "tomatoes"], title: "Bobo Choses Baby Juicy Tomatoes T-Shirt" });
+    const m = compareCrossSellerProducts(ORIGIN, otherGraphic);
+    expect(m.verdict).not.toBe("SAME");
   });
 
   it("A-3 🟢 **그리고 그 보류 하나에만 의존하지 않는다** — 상품 형태도 따로 막는다", () => {

@@ -174,7 +174,16 @@ export function deriveMatchTruth(
   // 반증하면 텍스트 점수가 얼마든 상관없다.
   if (crossSeller === "CONFLICT") return "CONFLICT";
 
-  if (modelCode === "conflict") return "CONFLICT";
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A) — 교차판매처 판정기가 **품번 충돌을 스스로 보고도**
+   *    브랜드+상품명 핵심 조합으로 SAME 을 낸 경우에만 이 줄을 지나간다(품번 차이는 conflicts 에 보존).
+   * 🔴 판정기가 품번 충돌을 «보지 못한» SAME(호출부가 따로 읽은 품번과 다른 경우)은 그대로 CONFLICT 다.
+   * 🔴 이 경로의 가격 집계 자격은 **여기서 정하지 않는다** — 품번 축이 없으므로
+   *    `domestic-price-aggregation-basis.ts` 가 NAME_ONLY(셀러 확인 전 제외)로 가른다.
+   */
+  const brandNameOverCodeConflict =
+    crossSeller === "SAME" && conflicts != null && conflicts.some((c) => c.conflict === "MODEL_CODE");
+  if (modelCode === "conflict" && !brandNameOverCodeConflict) return "CONFLICT";
 
   // exact/partial(=식별자 증거가 있음)은 텍스트 등급이 low여도 승격한다 — CPO 지시
   // 원문 "텍스트 점수가 낮아도(medium 이하) 식별자가 없는 후보보다 항상 위에 온다"의

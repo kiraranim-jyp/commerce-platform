@@ -82,6 +82,11 @@ export interface GeminiTransientRow {
   discoveredUrl: string;
   /** 🟢 교차판매처 판정. 서버가 낸 값 그대로(SAME / PRESUMED_SAME / SIMILAR / …). */
   crossSellerVerdict?: string | null;
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-F — 서버 `GeminiTransientEvidence.domesticAggregationBasis`(같은 이름 칸 · 선언만).
+   *    🔴 `NAME_ONLY`(브랜드+상품명 SAME)는 셀러 확인 전 국내 가격 집계에 넣지 않는다.
+   */
+  domesticAggregationBasis?: string | null;
   matchTruth?: string | null;
   /**
    * 🔵🔵 MI-KR-PRICE-TIER-01 — **CEO 가 직접 확정한 동일상품** 신호(CPO 승인 2026-11-24).

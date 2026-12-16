@@ -216,9 +216,47 @@ export interface CrossSellerMatch {
    * 강한 축 하나로 점수에 들어갈 뿐이고, 등급은 언제나 보류·브랜드·축 합계로
    * 정해진다. 보고/디버깅용 사실 기록이다. */
   identifierConfirmed: boolean;
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-E — **SAME 이 «어느 핵심 조합» 으로 섰는가.**
+   *    `BRAND_CODE` 브랜드+품번 · `BRAND_NAME` 브랜드+상품명 · `BRAND_CODE_NAME` 셋 다.
+   *    🔴 null = 핵심 조합이 아니다(기존 축 합계로 선 SAME 이거나 SAME 이 아니다).
+   *    🔴 이 값은 **동일상품 판정의 근거** 이고 **가격 집계 자격이 아니다** — 자격은
+   *       `domestic-price-aggregation-basis.ts` 가 따로 정한다(브랜드+상품명은 셀러 확인 전 제외).
+   */
+  identityBasis?: CrossSellerIdentityBasis | null;
+  /**
+   * 🔵 핵심 조합 SAME 에서 **보류가 아니라 «관측» 으로 내린 차이**(소재·핏·연령 라인·품번 다름).
+   *    🔴 지우지 않는다 — 근거로 보존한다(CPO: 「소재 정보는 Evidence 로 보존」).
+   *    🔴 선택 칸인 이유 — 이 타입을 직접 만드는 기존 소비자(테스트 하니스)를 깨지 않는다. 생산자는 항상 채운다.
+   */
+  observedDifferences?: { blocker: CrossSellerBlocker; detail: string }[];
   /** 사람이 읽는 한 줄 근거 목록(화면/로그용). */
   reasons: string[];
 }
+
+/**
+ * 🔵🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — **핵심 식별 조합**.
+ *    전략 §3·§9 D1·D2: 키즈↔성인 · 단품↔세트/N팩 제외를 먼저 보고, 그 다음
+ *    「브랜드+품번」 또는 「브랜드+상품명」 중 하나가 실제 페이지 근거로 확인되면 SAME.
+ */
+export type CrossSellerIdentityBasis = "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME";
+
+/**
+ * 🔵 핵심 조합이 확인됐을 때 **SAME 을 막지 않는** 보류.
+ *    전략: 소재 차이 단독 제외 금지 · 품번이 없거나 달라도 브랜드+상품명이면 자동 HOLD 금지 ·
+ *    아동 연령 라인(아기↔아동)은 키즈↔성인 제외가 아니다 · 브랜드+품번이면 제목 표기(언어) 차이로 막지 않는다.
+ * 🔴 여기 없는 보류는 **그대로 SAME 을 막는다** — `COLOR_VARIANT` 는 WU-071 12건 재검증 전이라
+ *    유지한다(CPO: 「컬러 차단 일괄 해제 금지」) · `SAME_SELLER_DISTINCT_LISTING` · `GARMENT_FORM`.
+ * 🔴 `FIT` 은 **넣지 않는다** — 핏에는 CPO 가 따로 승인한 정책(R1: loose↔relaxed 만 접는다 · fit-normalization ·
+ *    stage7-6 계약)이 있고 이번 결정(A)은 소재만 지목했다. 실측(사람 GT): FIT 보류가 사람 SAME 2건
+ *    (kolkid.ca S1-4 · bobochoses.com S2-3)을 막고 있다 ⟹ **CPO 판정 사안으로 보고**.
+ */
+const IDENTITY_COMBO_NON_BLOCKING: ReadonlySet<CrossSellerBlocker> = new Set<CrossSellerBlocker>([
+  "MATERIAL",
+  "AUDIENCE_LINE",
+  "MODEL_CODE_AGE_LINE",
+  "NO_TITLE_OVERLAP",
+]);
 
 /** 이미지 증거는 호출부가 미리 계산해서 넣어준다 — 이 함수는 네트워크를 모른다
  * (순수 함수여야 같은 입력에 늘 같은 답이 나오고, 테스트가 고정된다). */
@@ -418,6 +456,34 @@ function sameDesignIgnoringAgeWords(a: ProductFacts, b: ProductFacts): boolean {
   if (left.size !== right.size) return false;
   for (const t of left) if (!right.has(t)) return false;
   return true;
+}
+
+/**
+ * 🔵🔵 CORE SPRINT 3 STEP 4-E — **「상품명 일치」 비교 함수**(브랜드+상품명 조합 전용).
+ *
+ * 🟢 `sameDesignIgnoringAgeWords`(엄격 · 집합 동일 · 연령 어휘 제외)를 **그대로 쓴다** — 그 앞에서
+ *    상품명이 아닌 토큰만 걷어낸다: ① 양쪽 브랜드명 · 등록 별칭(「보보쇼즈」) ② 품번 모양 토큰
+ *    (`226ac009` · 양쪽 품번). 🔴 부분 일치 ❌ · 유사도 threshold ❌ · fuzzy ❌.
+ * 🔴 상품명으로 볼 말이 남아야 한다 — 상품군 낱말(「티셔츠」)·연령 어휘만 남으면 **상품명이 확인된
+ *    것이 아니다**(브랜드의 모든 티셔츠가 같아진다). 새 필수조건이 아니라 「상품명 확인」의 정의다.
+ */
+const CODE_LIKE_TOKEN_RE = /^(?:(?=[a-z0-9]*\d)(?=[a-z0-9]*[a-z])[a-z0-9]{5,}|\d{5,})$/;
+function productNameTokens(f: ProductFacts, brands: readonly (string | null)[]): string[] {
+  const drop = new Set<string>();
+  for (const b of brands) if (b) for (const t of tokenizeFactText(b)) drop.add(t);
+  if (f.brandModelCode) for (const t of tokenizeFactText(f.brandModelCode)) drop.add(t);
+  return f.coreTitleTokens.filter(
+    (t) => !drop.has(t) && !CODE_LIKE_TOKEN_RE.test(t) && lookupBrandByAliasInTitle(t) === undefined,
+  );
+}
+export function sameProductNameForIdentity(a: ProductFacts, b: ProductFacts): boolean {
+  const brands = [a.brand, b.brand];
+  const left = productNameTokens(a, brands);
+  const right = productNameTokens(b, brands);
+  const named = (tokens: string[]) =>
+    tokens.some((t) => extractCategoryTaxon(t) === null && resolveAudienceLine([t]) === null);
+  if (!named(left) || !named(right)) return false;
+  return sameDesignIgnoringAgeWords({ ...a, coreTitleTokens: left }, { ...b, coreTitleTokens: right });
 }
 
 function orderPair(a: ProductFacts, b: ProductFacts): [ProductFacts, ProductFacts] {
@@ -1105,8 +1171,14 @@ export function compareCrossSellerProducts(
    * 🔴 그리고 건너뛰어도 위에서 `MODEL_CODE_AGE_LINE` blocker 를 세웠으므로
    *    **SAME 에는 닿지 못한다**(보류 이하).
    */
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-E — 브랜드+상품명이 확인되면 **품번 충돌 «하나만» 으로는** 후보를 죽이지
+   *    않는다(CPO: 「품번이 달라도 브랜드+상품명이면 SAME」 · 품번 차이는 conflicts 에 그대로 보존).
+   * 🔴 대상(키즈↔성인)·성별·상품군·색상·구성(세트/N팩) 충돌이 하나라도 있으면 **그대로 CONFLICT** 다.
+   */
+  const brandNameMatch = brandOk && sameProductNameForIdentity(x, y);
   const skipConflictReturn =
-    ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
+    (ageLineDesignMatch || brandNameMatch) && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
   if (conflicts.length > 0 && !skipConflictReturn) {
     // 점수를 계산하지도, 보지도 않는다. 여기서 끝난다.
     return {
@@ -1115,6 +1187,8 @@ export function compareCrossSellerProducts(
       conflicts,
       blockers,
       identifierConfirmed: false,
+      identityBasis: null,
+      observedDifferences: [],
       reasons: conflicts.map((c) => `충돌: ${c.detail}`),
     };
   }
@@ -1439,7 +1513,38 @@ export function compareCrossSellerProducts(
 
   // 품번이 일치해도 여기를 지나간다. 예외가 없다 — 그 예외가 MATCHING-3.1이
   // 폐기한 것이고, 폐기했다는 사실이 코드에서 보여야 한다.
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-E — **핵심 식별 조합.** 제외 조건(대상·구성 충돌)은 위에서 이미 걸렀다.
+   * 🔴 색상 «미확인»(한쪽만 색상이 있다)이면 조합을 세우지 않는다 — 기존 색상 보호
+   *    (`isColorUnverified` · match-truth)를 이 경로가 **우회하지 않게** 한다. WU-071 12건 재검증 전이다.
+   *    실측 근거: luxboy(품번 같음 · 색상 다름 · 사람 DIFFERENT)와 donokids(품번 같음 · 색상 미기재)가
+   *    현재 증거로는 **구별되지 않는다**.
+   */
+  const colorOneSided = Boolean(x.colorText?.trim()) !== Boolean(y.colorText?.trim());
+  const codeIdentity = brandOk && identifierConfirmed;
+  const comboBasis: CrossSellerIdentityBasis | null = colorOneSided
+    ? null
+    : codeIdentity && brandNameMatch
+      ? "BRAND_CODE_NAME"
+      : codeIdentity
+        ? "BRAND_CODE"
+        : brandNameMatch
+          ? "BRAND_NAME"
+          : null;
+  const observedDifferences: CrossSellerMatch["observedDifferences"] = [];
+  if (comboBasis) {
+    for (let i = blockers.length - 1; i >= 0; i -= 1) {
+      if (IDENTITY_COMBO_NON_BLOCKING.has(blockers[i]!.blocker)) observedDifferences.unshift(...blockers.splice(i, 1));
+    }
+  }
+  const comboSame = comboBasis !== null && blockers.length === 0;
+  /** 🔴 조합이 SAME 을 못 세웠으면 내렸던 보류를 **되돌린다** — 기존 경로의 결과는 한 글자도 바뀌지 않는다. */
+  if (!comboSame && observedDifferences.length > 0) {
+    blockers.push(...observedDifferences.splice(0));
+  }
+
   const verdict = ((): CrossSellerVerdict => {
+    if (comboSame) return "SAME";
     const blocked = blockers.length > 0;
     if (!blocked && brandOk && corePoints >= SAME_MIN_AXES) return "SAME";
     if (totalPoints >= PRESUMED_SAME_MIN_AXES && !sameSellerWithoutIdentity) return "PRESUMED_SAME";
@@ -1450,6 +1555,15 @@ export function compareCrossSellerProducts(
   const reasons = [
     ...axes.map((axis) => `근거: ${axis.detail}`),
     ...blockers.map((blocker) => `보류: ${blocker.detail}`),
+    ...(comboSame
+      ? [
+          `근거: 핵심 조합 ${comboBasis === "BRAND_NAME" ? "브랜드+상품명" : comboBasis === "BRAND_CODE" ? "브랜드+품번" : "브랜드+품번+상품명"} 일치`,
+          ...(modelCode === "conflict"
+            ? [`관측: 품번 ${x.brandModelCode} ↔ ${y.brandModelCode} — 브랜드+상품명 일치로 판정(품번 차이는 근거로 보존)`]
+            : []),
+        ]
+      : []),
+    ...observedDifferences.map((o) => `관측: ${o.detail} — 핵심 조합 판정에서 보류로 쓰지 않는다`),
     /** 🔴 WU-045 — 사이즈 라인 차이는 **막지 않지만 보이게 둔다**(CPO 정책). */
     ...(sizeLineNote ? [`관측: ${sizeLineNote} — 사이즈 라인 차이이고 같은 모델로 본다`] : []),
     /**
@@ -1461,7 +1575,16 @@ export function compareCrossSellerProducts(
       : []),
   ];
 
-  return { verdict, axes, conflicts, blockers, identifierConfirmed, reasons };
+  return {
+    verdict,
+    axes,
+    conflicts,
+    blockers,
+    identifierConfirmed,
+    identityBasis: comboSame ? comboBasis : null,
+    observedDifferences,
+    reasons,
+  };
 }
 
 /**

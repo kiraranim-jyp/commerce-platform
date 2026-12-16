@@ -140,6 +140,11 @@ export interface ComparisonCandidate {
    */
   crossSellerAxes?: { axis: CrossSellerAxis; points: number }[];
   /**
+   * 🔵 CORE SPRINT 3 STEP 4-E — SAME 이 선 **핵심 조합**(`compareCrossSellerProducts` 가 낸 값 그대로).
+   *    🔴 동일상품 «근거» 이고 가격 집계 자격이 아니다 — 자격은 D1 해석기가 이 값을 읽어 가른다.
+   */
+  crossSellerIdentityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null;
+  /**
    * 🔵 MI-STOCK-CODE-01 STEP 2 — 품번 «표기» 정규화가 적용됐을 때만 선다.
    *    원본 품번과 후보에서 실제로 본 토큰을 **둘 다** 보존한다(CPO 조건 ⑤⑥).
    */

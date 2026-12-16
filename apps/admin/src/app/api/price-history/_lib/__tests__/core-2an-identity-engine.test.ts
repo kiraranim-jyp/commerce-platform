@@ -226,7 +226,8 @@ describe("CORE-2AN 계약 — 네 단계의 경계를 고정한다(네트워크 
       base({ sourceUrl: "https://b.example/products/y", urlSlug: "y", brandModelCode: "B226AB040" }),
     );
     expect(codeOnly.codeOnlyConflict, "🔴 품번 충돌 단독 케이스가 아니다").toBe(true);
-    expect(codeOnly.c0, "🔵 AGE-LINE-POLICY-01(CPO GO) — 품번 단독 충돌은 보류로 내려온다(tier 는 EXCLUDED 유지)").toBe("PRESUMED_SAME");
+    /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 브랜드+품번 / 브랜드+상품명 핵심 조합이면 SAME(제외 조건 우선). 🔴 차이는 지우지 않고 observedDifferences·conflicts 에 보존한다. 브랜드+상품명이 같고 품번만 다르다 ⟹ SAME(집계 자격은 D1 이 NAME_ONLY 로 가른다). */
+    expect(codeOnly.c0, "🔵 CORE SPRINT 3 — 품번 단독 충돌 + 브랜드+상품명 일치 ⟹ SAME").toBe("SAME");
     expect(codeOnly.c1, "🔴 C1 이 내려가지 않았다 — 조기 반환이 그대로다").not.toBe("CONFLICT");
     expect(codeOnly.axes.length, "🟢 내려가면 TITLE/DETAIL 축이 계산된다").toBeGreaterThan(0);
 
@@ -328,7 +329,8 @@ describe("CORE-2AN 계약 — 네 단계의 경계를 고정한다(네트워크 
           'if (conflicts.length > 0 && !skipConflictReturn) { return { verdict: "CONFLICT", axes: [],',
         );
         /** 🔴 예외 조건이 **넓어지면** 여기서 멈춘다 — 셋 다 있어야 한다. */
-        expect(CROSS).toContain('ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE"');
+        /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 브랜드+품번 / 브랜드+상품명 핵심 조합이면 SAME(제외 조건 우선). 🔴 차이는 지우지 않고 observedDifferences·conflicts 에 보존한다. 예외는 여전히 **품번 충돌 하나뿐** 일 때만이다(대상·색상·상품군·구성 충돌이 있으면 그대로 CONFLICT). */
+        expect(CROSS).toContain('(ageLineDesignMatch || brandNameMatch) && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE"');
         expect(CROSS).toContain('modelCode === "conflict" && sameDesignIgnoringAgeWords(x, y)');
         expect(CROSS).toContain('blocker: "MODEL_CODE_AGE_LINE"');
     expect(CROSS, "🔴 SAME 게이트에 조건이 더해졌다").toContain(
@@ -340,7 +342,12 @@ describe("CORE-2AN 계약 — 네 단계의 경계를 고정한다(네트워크 
         "utf8",
       ),
     );
-    expect(TRUTH, "🔴 품번 충돌이 다시 조건부가 됐다").toContain('if (modelCode === "conflict") return "CONFLICT";');
+    /**
+     * 🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 품번 충돌의 CONFLICT 는 **조건 하나** 만 갖는다:
+     *    판정기가 그 충돌을 «스스로 보고도» 브랜드+상품명으로 SAME 을 낸 경우. 조건이 넓어지면 여기서 멈춘다.
+     */
+    expect(TRUTH, "🔴 품번 충돌 예외가 넓어졌다").toContain('if (modelCode === "conflict" && !brandNameOverCodeConflict) return "CONFLICT";');
+    expect(TRUTH).toContain('crossSeller === "SAME" && conflicts != null && conflicts.some((c) => c.conflict === "MODEL_CODE")');
   });
 
   it("AN-5 🟢 §9 GT 34건 baseline 이 유지된다", () => {

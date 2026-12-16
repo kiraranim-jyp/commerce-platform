@@ -169,3 +169,67 @@ FORM/COLOR/MATERIAL)가 이미 있고, `product-evidence.ts`(`attachProductEvide
 - 전수 회귀(`regression-safe`) 57 failed / 11,897 passed · 실패 20파일은 전부 네트워크·외부 fixture 의존.
   🟢 `product-url-facts` 를 HEAD 로 되돌려도 p54b·p52·p53·mi-origin-verify-locale 19건이 **같이 실패** (원래 있던 실패 · 이번 변경과 무관).
 - typecheck admin 0(빌드 뒤 `.next` 재생성 기준) · build exit 0.
+
+---
+
+## 8. STEP 4 세션 2 — CPO 결정 A·B·C 이후 (2026-12-16)
+
+### 8-1. 🟢 구현 — 4-E 핵심 식별 조합 SAME (`cross-seller.ts`)
+- 판정 순서: 대상(키즈↔성인)·성별·상품군·색상·구성(세트/N팩) 충돌 → **그대로 CONFLICT** →
+  브랜드+품번(`identifierConfirmed`) 또는 브랜드+상품명(`sameProductNameForIdentity`) → SAME.
+- 상품명 비교 = 기존 `sameDesignIgnoringAgeWords`(집합 동일 · 연령 어휘 제외) **그대로** + 앞에서 브랜드명·
+  등록 별칭·품번 모양 토큰만 걷어낸다. 상품군 낱말만 남으면 상품명 확인이 아니다.
+- 조합 SAME 에서 **보류가 아니라 관측** 으로 내리는 것: MATERIAL · AUDIENCE_LINE · MODEL_CODE_AGE_LINE ·
+  NO_TITLE_OVERLAP(`observedDifferences` 에 보존 · reasons 「관측:」). 조합이 SAME 을 못 세우면 **원복**.
+- 🔴 유지(컬러 일괄 해제 금지 · WU-071 재검증 전): COLOR conflict · COLOR_VARIANT · **색상 한쪽 미확인이면 조합
+  미발화**(기존 `isColorUnverified` 보호를 우회하지 않게) · SAME_SELLER_DISTINCT_LISTING · GARMENT_FORM.
+- 🔴 FIT 은 **유지**(비차단으로 했다가 되돌렸다) — 핏에는 CPO 가 따로 승인한 R1 정책(loose↔relaxed 만 접는다)이 있고
+  계약 14건(fit-normalization · stage7-6)이 FAIL 했다. 사람 SAME 2건(S1-4·S2-3)이 FIT 보류로 막혀 있다 ⟹ **CPO 판정 사안**.
+- `CrossSellerMatch.identityBasis`(BRAND_CODE/BRAND_NAME/BRAND_CODE_NAME) · 후보 `crossSellerIdentityBasis` 로 운반.
+- `match-truth.ts`: 판정기가 품번 충돌을 **스스로 보고** 브랜드+상품명 SAME 을 낸 경우만 CONFLICT 를 건너뛴다.
+
+### 8-2. 🟢 구현 — 4-F Identity ↔ 근거 ↔ 집계 자격 분리 (migration **0**)
+| 개념 | 기존 칸(스키마) | 값 |
+|---|---|---|
+| Identity verdict | `domestic_product_links.cross_seller_verdict`(055 · CHECK 에 SAME 있음) | SAME / PRESUMED_SAME / … |
+| Match basis | `aggregation_basis`(084) | CODE_CONFIRMED / NAME_ONLY / SELLER_CONFIRMED … |
+| Aggregation eligibility | 저장 안 함 · `domesticAggregationEligibility(basis)` 파생 | INCLUDED / EXCLUDED / SELLER_CONFIRMATION_REQUIRED |
+- 브랜드+상품명 SAME: matchTruth **STRONG_IDENTIFIER**(화면 SAME · HOLD 처럼 표현하지 않음) · `decision.ts` 자동확정 안 함
+  (verified=false) · D1 해석기 `identityBasis === "BRAND_NAME"` ⟹ **NAME_ONLY**(셀러 확인 시 SELLER_CONFIRMED).
+- 화면 가격 선별기(`selectMiSameCandidates`) — 국내 NAME_ONLY SAME 은 `SELLER_CONFIRMATION_REQUIRED` 로 빠진다(행은 SAME 유지).
+- 🔴 084 migration 의 운영 적용 여부는 **이 세션에서 확인 불가**(DB 접근 없음).
+- 🔴 잔여: 품번·정확한 상품명 없이 «축 합계» 로 선 기존 SAME 은 여전히 STRONG_IDENTIFIER→CODE_CONFIRMED 다(이번에 안 건드림 · CPO 판정).
+
+### 8-3. GT 전후 (사람 라벨 33쌍 · wu-059 14 + wu-068 19 · 운영 함수 직접)
+- 판정 변화 **0건**(SAME 7 → 7 · 사람 DIFFERENT→SAME 증가 **0**). C06(기존 오판)이 근거 `BRAND_CODE` 를 달게 된 것뿐이다.
+- 🔴 FIT 을 비차단으로 했을 때는 S2-3(사람 SAME · AB040↔AC009)이 회수됐다(TP 6→7 · FP 불변) — FIT 원복으로 그 회수도 없다.
+- 🔴 그래서 이 GT 에서 브랜드+상품명 조합의 효과는 **측정되지 않는다**(색상 한쪽 미확인·FIT 보류가 먼저 막는다).
+- 🔴 donokids 34 — 오프라인 사슬: `<title>` 브랜드 → B-prefix 품번 확인까지 된다. **그러나 운영 원상품(B226AC009)은 색상
+  「Light Blue」가 있고 donokids 제목에는 색상이 없어** 조합이 발화하지 않는다(색상 보호 유지) ⟹ 오프라인 기준 SAME 승격 **0**,
+  국내 집계 포함 **0**(PRESUMED→TEXT_CONFIRMED→NAME_ONLY). 실페이지 **미검증**.
+
+### 8-4. 계약 갱신(정책 변경으로 뒤집힌 것 · 단언 완화 0 · 음성 계약 추가)
+age-line-01 M1-a·M3·M3-e · wu-143 A-1·A-2(+A-2b 다른 그래픽은 여전히 SAME 아님) · core-2an AN-1·AN-0 · stage4g C-3 ·
+wu-045(+핵심 조합 아니면 MATERIAL 보류 유지). 기준선 숫자 계약(SAME05 6/18)은 **변하지 않아 손대지 않았다**.
+
+### 8-5. 🔴 4-G HOLD 정식 링크 차단 — **미구현** · 조사 결과(다음 세션은 조사 없이 구현)
+- 셀러 확인 경로는 **둘** 이다: ⒜ `PATCH /api/domestic-price-sources/links/[id]`(verified · 저장 행 필요 · Panel `confirmSameProduct`)
+  ⒝ **`candidate_reviews` human_verdict(URL 키)** → 다음 `/check` 에서 `verifiedSameUrlKeys`/`ceoSameUrlKeys` →
+  `ceoConfirmedSameForShop` → D1 SELLER_CONFIRMED. 🟢 ⒝ 는 **저장 링크 없이** 동작하고 `/check` 가 후보를 **재수집·재판정** 한다
+  ⟹ CPO 7-2 의 「서버 재검증」을 **신규 API 없이** 충족할 수 있다.
+- 구현안: `run-domestic-price-check.ts` upsert(약 :2660) 앞 — 비transient 등록부 후보가 `truth ∉ {EXACT,STRONG}` 이고 셀러 SAME 이
+  아니면 **upsert 하지 않고** `weakCandidateEvidence` 로(dropGate `HOLD_NOT_LINKED`); 셀러 SAME 이어도 재판정이 CONFLICT 또는
+  브랜드 미확인이면 저장 안 함 + 사유. 🔴 출처 배지: transient union 에 `DOMESTIC_REGISTRY` 추가 필요(079 CHECK 는 이미 허용) +
+  `SOURCE_LABEL`. 🔴 `weak` 구역은 `diagnostic` 접힘 안이다 — 셀러 노출 위치는 CPO 판정.
+- 기존 HOLD 행·PATCH 경로는 **건드리지 않는다**(보존).
+
+### 8-6. 🔴 4-D Evidence 영역 확장 — 세션 1 의 `<title>`/H1 브랜드 외 **미구현**
+`#품번` 제목 토큰은 판정 단계 정규화(`confirmBrandCodeInEvidenceNormalized`)가 이미 처리 → 중복 구현하지 않았다.
+남은 것: 상세설명 본문·breadcrumb·img alt·embedded JSON·variant 를 `product-evidence.ts`(ProductFacts.evidence)의 **선택 칸** 으로.
+
+### 8-7. 검증 (세션 2)
+- 신규 `core-sprint3-identity-same.test.ts` 22건 통과 · 변이 7종(M1 색상 한쪽 가드 · M2 제외 우선 · M3 D1 분리 · M4 자동확정 ·
+  M5 품번 충돌 예외 확대 · M6 화면 선별기 · M7 소재 관측) **전부 FAIL → 원복 확인**.
+- 전수 회귀(`regression-safe`) 58 failed / 11,920 passed — 세션 1 기준(57) 대비 **+1 = `mdcp-01` A-2**(위 8-4 · 완화하지 않음).
+  나머지 실패 파일 목록은 세션 1 과 **동일**.
+- typecheck admin 0 · listing 5 / category 3 / pricing 4(기존 그대로) · build exit 0.

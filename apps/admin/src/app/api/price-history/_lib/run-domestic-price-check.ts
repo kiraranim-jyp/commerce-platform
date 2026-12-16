@@ -1291,6 +1291,8 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
     crossSellerBlockers: best.crossSellerBlockers,
     crossSellerConflicts: best.crossSellerConflicts,
     colorUnverified: isColorUnverified(input.foreignColor, best.facts?.colorText),
+    /** 🔵 CORE SPRINT 3 STEP 4-E — 브랜드+상품명 SAME 은 자동확정하지 않는다(decision.ts). */
+    crossSellerIdentityBasis: best.crossSellerIdentityBasis ?? null,
   });
 
   const { verified, matchReasons: evidenceMatchReasons } = applyEvidenceDecision(
@@ -2421,6 +2423,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       axes: best.crossSellerAxes,
       /** 🔴 MI-STOCK-CODE-01 — 브랜드 미확인/불일치면 품번이 맞아도 집계 자격 없음(후보는 유지). */
       judgementBlockers: best.crossSellerBlockers,
+      /** 🔵 CORE SPRINT 3 STEP 4-F — 브랜드+상품명 SAME ⟹ 셀러 확인 전 NAME_ONLY. */
+      identityBasis: best.crossSellerIdentityBasis ?? null,
     });
 
     /* 🔴🔴 MI-GEMINI-005 ⑤ — **여기서 멈춘다.** Gemini 후보는 판정까지만 쓰고
