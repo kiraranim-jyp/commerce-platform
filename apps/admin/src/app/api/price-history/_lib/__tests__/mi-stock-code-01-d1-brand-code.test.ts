@@ -80,7 +80,8 @@ describe("CPO §3-A 네 조건", () => {
 describe("CPO 최종 보완 — 이미 배포된 D1 의 «브랜드 미확인 + 품번 완전 일치» 경로 차단", () => {
   it("⑤ 🔴 브랜드 미확인 + 품번 완전 일치 → 집계 제외(전에는 CODE_CONFIRMED 였다)", () => {
     const r = d1("B226AC009", "Hug Hairy Monster T-shirt", "[보보쇼즈] Hug Hairy Monster T-shirt B226AC009", null);
-    expect(r.blockers).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(r.blockers).toContain("CANDIDATE_BRAND_UNCONFIRMED");
     /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 보류(PRESUMED)의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 위장 제거) · 식별자 등급이 아니다. */
     expect(r.truth).toBe("SIMILAR");
     expect(["EXACT_IDENTIFIER", "STRONG_IDENTIFIER"]).not.toContain(r.truth);

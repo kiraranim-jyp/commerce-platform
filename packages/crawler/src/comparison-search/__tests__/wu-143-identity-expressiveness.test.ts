@@ -84,7 +84,8 @@ describe("① 🔴 품번 exact 만으로 브랜드를 확인하지 않는다 (C
    */
   it("C3-1 후보 brand 가 비면 `BRAND_UNCONFIRMED` 가 **그대로 선다**", () => {
     const m = compareCrossSellerProducts(ORIGIN, brandBlank);
-    expect(m.blockers.map((b) => b.blocker)).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(m.blockers.map((b) => b.blocker)).toContain("CANDIDATE_BRAND_UNCONFIRMED");
     expect(m.verdict).not.toBe("SAME");
     /** 🟢 그런데 **품번은 축으로 이미 세어진다** — 증거가 없는 게 아니라 브랜드만 모른다. */
     expect(m.axes.map((a) => a.axis)).toContain("MODEL_CODE");

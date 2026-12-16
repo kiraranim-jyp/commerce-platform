@@ -117,7 +117,12 @@ export type { MarketEvidence } from "./market-evidence";
  * 🔴 `OBSERVED_DIFFERENCE_BLOCKERS` 자체는 **Identity 정책** 이라 고치지 않는다 —
  *    내보내는 것은 **읽는 함수** 뿐이다.
  */
-export { hasObservedDifference, OBSERVED_DIFFERENCE_BLOCKER_LIST } from "./cross-seller";
+export {
+  hasObservedDifference,
+  OBSERVED_DIFFERENCE_BLOCKER_LIST,
+  BRAND_UNCONFIRMED_BLOCKERS,
+  isBrandUnconfirmedBlocker,
+} from "./cross-seller";
 export { extractLooxlooOptions } from "./looxloo";
 export { extractDeuxbebeOptions } from "./deuxbebe";
 /** N-4.18-Q3 PART H-3-4 — dHash 이미지 교차비교(Evidence 저장까지만, confidence/

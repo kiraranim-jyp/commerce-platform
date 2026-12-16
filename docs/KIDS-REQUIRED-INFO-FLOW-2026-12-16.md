@@ -120,3 +120,55 @@ C27(beaumonde)은 구조화 데이터가 없는 JS 렌더 사이트라 HTML 목�
   - M1 「일치 근거가 없어도 일치로 분류」 → **2 FAIL**
   - M2 「원본 PASS 조건 제거」 → **2 FAIL**
 - 운영 코드 변경 0. 회귀 · typecheck · build 결과는 커밋 보고에 적는다.
+
+## 7. 후속 — 원본/후보 브랜드 미확인 사유 분리(CPO 승인 2026-12-16)
+
+CPO 결정: A(사유 분리) 승인 · B(원본 PASS 운영화) 보류 · C(DIFFERENT 신설) 불승인.
+이번 구현은 **A 하나** 다. B·C 와 품번·상품명 사유 분리는 하지 않았다.
+
+### 무엇이 바뀌었나
+
+| | 전 | 후 |
+|---|---|---|
+| 원본 브랜드 없음(C50·C51·C14) | `BRAND_UNCONFIRMED` | `SOURCE_BRAND_UNCONFIRMED` — 화면 「원본 브랜드 미확인」 |
+| 후보 브랜드 없음(C27·C11·C37) | `BRAND_UNCONFIRMED` | `CANDIDATE_BRAND_UNCONFIRMED` — 화면 「후보 브랜드 미확인」 |
+| 둘 다 없음 | `BRAND_UNCONFIRMED` | `SOURCE_BRAND_UNCONFIRMED` 하나(흐름 1단계가 먼저) · 후보 상태는 detail 에 남김 |
+
+- 생산자: `packages/crawler/src/comparison-search/cross-seller.ts`.
+  - 원본/후보는 정렬된 `x`/`y` 가 아니라 **호출 인자 순서**(`a` = 원본, `b` = 후보)로 가른다.
+- 부류 술어 owner: `packages/crawler/src/comparison-search/brand-unconfirmed.ts`(의존성 0).
+  - `isBrandUnconfirmedBlocker` 는 옛 이름까지 셋을 같은 부류로 읽는다. 저장된 과거 기록·fixture 와 호환된다.
+- 소비자 셋을 그 술어로 바꿨다.
+  - 집계 근거: `domestic-price-aggregation-basis.ts`
+  - 셀러 확률: `seller-probability.ts` — 상태는 UNKNOWN 그대로, 문장만 「원본/후보 브랜드를 확인하지 못했습니다」.
+  - 화면 말: `blocker-text.ts` — 라벨 두 개 추가, 둘 다 브랜드 축.
+- 로그: 운영 로그(`[C06R-row] … blk=`)는 토큰을 그대로 찍으므로 별도 수정 없이 새 이름이 나온다.
+
+### 결과가 바뀌지 않았다는 증거
+
+- `kids-brand-unconfirmed-split.test.ts` U-2: 활성 쌍 전부(라벨 + 파생)에서 새 토큰을 옛 이름으로 되돌린 판정과 비교했다.
+  - 비교 칸: verdict · matchTruth · identityBasis · evidenceClass · 집계 근거 · 집계 자격.
+  - 결과: **모든 칸이 같다.**
+  - 분리 토큰이 붙은 쌍이 0 이면 실패하도록 해서 공허한 통과를 막았다.
+- U-4: 셋 모두 「관측된 차이」가 아니고, 집계 근거상 「브랜드 미검증」이고, 해외 금액 제외 사유가 아니다(옛 이름과 같음).
+- 변이 4종 전부 실패 → 복구:
+  - M1 옛 이름으로 되돌림
+  - M2 원본/후보 뒤바꿈
+  - M3 집계 집합에서 새 이름 누락
+  - M4 셀러 확률이 옛 이름만 읽음
+
+### 기존 계약 갱신(정책 변경에 따른 것)
+
+- 「브랜드 미확인」 토큰을 글자로 단언하던 계약 14개 파일이 실패했다.
+  - 전부 **어느 쪽인지까지** 단언하도록 바꿨다(약화가 아니라 강화).
+  - verdict·tier·집계 단언은 한 줄도 바꾸지 않았다.
+- `stage7-2 C-3` 가드(관측된 차이 분류표 구간에 「브랜드 미확인」 금지)가 내 re-export 를 잡았다.
+  - 가드를 풀지 않고 re-export 를 그 구간 밖으로 옮겼다.
+- 보존 산출물 `preserved/kids-identity-strategy-stabilization.json` 의 blocker 어휘가 새 두 이름을 반영한다.
+
+### 남은 것
+
+- 저장된 과거 기록에는 옛 이름이 그대로 있다. 화면에는 「브랜드 미확인」으로 나온다. 소급 수정하지 않는다.
+- 품번·상품명의 원본/후보 누락 구분은 이번 범위가 아니다.
+  - 구조상 같은 방식(생산자에서 인자 순서로 가르고, 부류 술어 하나로 소비)으로 확장할 수 있다.
+- HTML 캡처가 없는 7건(C11·C37·C14·S1-1·S2-1·S3-1·C14 원본)은 여전히 **미측정** 이다.

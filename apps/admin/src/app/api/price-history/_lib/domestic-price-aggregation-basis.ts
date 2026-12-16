@@ -1,4 +1,5 @@
 import { type CrossSellerAxis, type MatchTruth } from "@commerce/crawler";
+import { BRAND_UNCONFIRMED_BLOCKERS } from "@commerce/crawler/src/comparison-search/brand-unconfirmed";
 import type {
   DomesticAggregationBasis,
   DomesticAggregationBasisSource,
@@ -156,7 +157,11 @@ export interface DomesticAggregationBasisInput {
   crossSellerVerdict?: string | null;
 }
 
-const BRAND_NOT_VERIFIED_BLOCKERS: ReadonlySet<string> = new Set(["BRAND_UNCONFIRMED", "BRAND_MISMATCH"]);
+/**
+ * 🔵 KIDS 필수정보 흐름 — 「브랜드 미확인」 부류(원본 누락 · 후보 누락 · 옛 이름)는
+ *    `BRAND_UNCONFIRMED_BLOCKERS` 가 owner 다. 🔴 집계 자격은 셋 모두 **같다**(진단만 갈렸다).
+ */
+const BRAND_NOT_VERIFIED_BLOCKERS: ReadonlySet<string> = new Set([...BRAND_UNCONFIRMED_BLOCKERS, "BRAND_MISMATCH"]);
 
 /** 🔵 판정 사유 목록에 «브랜드 미확인/불일치» 가 있는가(문자열·객체 둘 다 읽는다). */
 export function hasBrandNotVerifiedBlocker(blockers: readonly unknown[] | null | undefined): boolean {

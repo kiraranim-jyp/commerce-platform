@@ -139,7 +139,8 @@ describe("B. 제외 우선 · 보호 유지(Negative)", () => {
   it("B-5 브랜드 미확인 ⟹ 조합 불가(검색 스니펫·추정 브랜드를 쓰지 않는다)", () => {
     const m = compareCrossSellerProducts(ORIGIN, cand({ brand: null }));
     expect(m.verdict).not.toBe("SAME");
-    expect(kinds(m.blockers)).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(kinds(m.blockers)).toContain("CANDIDATE_BRAND_UNCONFIRMED");
   });
 
   /**

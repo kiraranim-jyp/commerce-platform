@@ -87,10 +87,13 @@ function holdCauseOf(r: Pick<Row, "verdict" | "blockers" | "identityBasis">, ori
   if (r.verdict === "SAME") return r.identityBasis ? `SAME(${r.identityBasis})` : "SAME(축 합계)";
   if (r.verdict === "CONFLICT") return "CONFLICT(관측 차이)";
   const parts: string[] = [];
+  /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
   if (r.blockers.includes("BRAND_UNCONFIRMED")) parts.push(origin.brand ? "BRAND_UNCONFIRMED(후보 브랜드 공백)" : "BRAND_UNCONFIRMED(원상품 브랜드 공백)");
+  if (r.blockers.includes("CANDIDATE_BRAND_UNCONFIRMED")) parts.push("CANDIDATE_BRAND_UNCONFIRMED(후보 브랜드 공백)");
+  if (r.blockers.includes("SOURCE_BRAND_UNCONFIRMED")) parts.push("SOURCE_BRAND_UNCONFIRMED(원상품 브랜드 공백)");
   if (r.blockers.includes("BRAND_MISMATCH")) parts.push("BRAND_MISMATCH");
   if (r.blockers.includes("NO_TITLE_OVERLAP") || cand.coreTitleTokens.length === 0) parts.push("PRODUCT_NAME_MISSING");
-  for (const b of r.blockers) if (!["BRAND_UNCONFIRMED", "BRAND_MISMATCH", "NO_TITLE_OVERLAP"].includes(b)) parts.push(b);
+  for (const b of r.blockers) if (!["BRAND_UNCONFIRMED", "SOURCE_BRAND_UNCONFIRMED", "CANDIDATE_BRAND_UNCONFIRMED", "BRAND_MISMATCH", "NO_TITLE_OVERLAP"].includes(b)) parts.push(b);
   if (!origin.brandModelCode || !cand.brandModelCode) parts.push("CODE_MISSING");
   return parts.join("+") || `${r.verdict}(근거 축 부족)`;
 }
@@ -219,8 +222,8 @@ describe("③ 사례", () => {
     expect(byId(after, "S1-6")).toMatchObject({ verdict: "SAME", basis: "AXIS_SCORE", eligibility: "SELLER_CONFIRMATION_REQUIRED", gt: "DIFFERENT" });
   });
   it("K-3 S3 보류 원인 = 후보(bobochoses.co.jp) 브랜드 공백 · S6 보류 원인 = 원상품 브랜드 공백", () => {
-    for (const id of ["C11", "C37"]) expect(byId(after, id).holdCause, id).toBe("BRAND_UNCONFIRMED(후보 브랜드 공백)");
-    for (const id of ["C14", "C50", "C51"]) expect(byId(after, id).holdCause, id).toMatch(/^BRAND_UNCONFIRMED\(원상품 브랜드 공백\)/);
+    for (const id of ["C11", "C37"]) expect(byId(after, id).holdCause, id).toBe("CANDIDATE_BRAND_UNCONFIRMED(후보 브랜드 공백)");
+    for (const id of ["C14", "C50", "C51"]) expect(byId(after, id).holdCause, id).toMatch(/^SOURCE_BRAND_UNCONFIRMED\(원상품 브랜드 공백\)/);
   });
   it("K-5 🔵 trenbe C06 canonical GT = SAME(CEO 재판정 2026-10-27 · CPO 확정) · WU-059 원본 DIFFERENT 는 보존 · 자동 집계 자격은 품번 근거로 «따로» 판정", () => {
     const FIX = join(__dirname, "fixtures");

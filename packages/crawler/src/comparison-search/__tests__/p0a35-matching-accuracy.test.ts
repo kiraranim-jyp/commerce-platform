@@ -160,7 +160,8 @@ describe("④ 🔴 「다르다」와 「확인 못 했다」를 같이 말하�
     );
     const names = r.blockers.map((b) => b.blocker);
     expect(names).toContain("BRAND_MISMATCH");
-    expect(names).not.toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    for (const u of ["BRAND_UNCONFIRMED", "SOURCE_BRAND_UNCONFIRMED", "CANDIDATE_BRAND_UNCONFIRMED"]) expect(names).not.toContain(u);
   });
 
   it("한쪽이라도 브랜드를 못 읽었을 때만 BRAND_UNCONFIRMED 다", () => {
@@ -169,7 +170,8 @@ describe("④ 🔴 「다르다」와 「확인 못 했다」를 같이 말하�
       facts({ title: "Coco Dress", brand: "Angulus", sourceUrl: "https://b.com/products/y" }),
     );
     const names = r.blockers.map((b) => b.blocker);
-    expect(names).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(names).toContain("SOURCE_BRAND_UNCONFIRMED");
     expect(names).not.toContain("BRAND_MISMATCH");
   });
 });

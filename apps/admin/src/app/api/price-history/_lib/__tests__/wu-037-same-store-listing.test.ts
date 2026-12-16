@@ -194,7 +194,8 @@ describe("B. withConfidence — 같은 스토어 listing 이면 브랜드가 «�
   it("🔴 양쪽 brand 가 없으면 브랜드를 지어내지 않는다", () => {
     const out = runCross(ORIGIN_C48, { ...candidateFactsC48, brand: null });
     const blockers = out.crossSellerBlockers?.map((b) => (typeof b === "string" ? b : b.blocker)) ?? [];
-    expect(blockers).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. 양쪽이 다 비면 원본 누락(흐름 1단계)으로 적는다. */
+    expect(blockers).toContain("SOURCE_BRAND_UNCONFIRMED");
   });
 });
 

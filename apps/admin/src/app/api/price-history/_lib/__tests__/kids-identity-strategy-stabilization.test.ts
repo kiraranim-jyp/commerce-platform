@@ -103,7 +103,8 @@ describe("로드맵 ② — 핵심 식별 전략 검증(평가 전용)", () => {
       "SIZE_SYSTEM",
     );
 
-    for (const notADifference of ["BRAND_UNCONFIRMED", "COLOR_VARIANT"]) {
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    for (const notADifference of ["SOURCE_BRAND_UNCONFIRMED", "CANDIDATE_BRAND_UNCONFIRMED", "COLOR_VARIANT"]) {
       expect(s.blockers, `🔴 ${notADifference} 는 blocker 어휘에 있어야 한다`).toContain(notADifference);
       expect(
         s.observed,

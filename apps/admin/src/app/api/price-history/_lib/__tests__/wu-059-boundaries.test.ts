@@ -102,7 +102,8 @@ describe("§1 EXACT 게이트", () => {
     const r = judge("C27");
     expect(r.human).toBe("SAME");
     expect(r.modelCode).toBe("exact");
-    expect(r.blockers).toEqual(["BRAND_UNCONFIRMED"]);
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(r.blockers).toEqual(["CANDIDATE_BRAND_UNCONFIRMED"]);
     expect(r.verdict).toBe("PRESUMED_SAME");
     /** 🔴 품번이 맞는데도 EXACT 가 아니다 — 이것이 「국내 EXACT 0」의 직접 원인이다. */
     expect(r.tier).not.toBe("EXACT");
@@ -123,7 +124,8 @@ describe("§1 EXACT 게이트", () => {
   it.each([["C50"], ["C51"]])("🔴 %s — Human DIFFERENT 인데 BRAND_UNCONFIRMED 단독이다 (FP 분모가 있다)", (id) => {
     const r = judge(id);
     expect(r.human).toBe("DIFFERENT");
-    expect(r.blockers).toEqual(["BRAND_UNCONFIRMED"]);
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(r.blockers).toEqual(["SOURCE_BRAND_UNCONFIRMED"]);
     /** 🔴 품번이 **없다** — CF-3 가 이 둘을 건드리지 않는 유일한 이유다. */
     expect(r.modelCode).toBe("unavailable");
     expect(r.tier).not.toBe("EXACT");

@@ -25,6 +25,7 @@
  *    `matchReasons`(「근거:」/「보류:」 줄). 🟢 `pendingNote` 가 쓰는 그 방식이다.
  */
 import type { SplitEvidence } from "./blocker-text";
+import { isBrandUnconfirmedBlocker } from "@commerce/crawler/src/comparison-search/brand-unconfirmed";
 
 /** CPO §3 의 **핵심 식별 항목 셋**. 🔴 이 셋을 늘리지 않는다(가산 근거는 별도다). */
 export type CoreIdentityAxis = "BRAND" | "PRODUCT_NAME" | "DETAIL_IDENTIFIER";
@@ -112,8 +113,19 @@ function brandAxis(input: SellerProbabilityInput): CoreAxisFinding {
   if (has(input.crossSellerBlockers, "BRAND_MISMATCH")) {
     return { axis: "BRAND", state: "MISMATCHED", basis: "브랜드가 서로 다릅니다" };
   }
-  if (has(input.crossSellerBlockers, "BRAND_UNCONFIRMED")) {
-    return { axis: "BRAND", state: "UNKNOWN", basis: "브랜드를 확인하지 못했습니다" };
+  /**
+   * 🔵 KIDS 필수정보 흐름 — 「브랜드 미확인」은 원본 누락 · 후보 누락 · 옛 이름 셋 다 같은 상태다.
+   *    🔴 상태(UNKNOWN)는 같고 **어느 쪽이 비었는지만** 문장에 적는다.
+   */
+  const unconfirmed = (input.crossSellerBlockers ?? []).find(isBrandUnconfirmedBlocker);
+  if (unconfirmed) {
+    const basis =
+      unconfirmed === "SOURCE_BRAND_UNCONFIRMED"
+        ? "원본 브랜드를 확인하지 못했습니다"
+        : unconfirmed === "CANDIDATE_BRAND_UNCONFIRMED"
+          ? "후보 브랜드를 확인하지 못했습니다"
+          : "브랜드를 확인하지 못했습니다";
+    return { axis: "BRAND", state: "UNKNOWN", basis };
   }
   return { axis: "BRAND", state: "MATCHED", basis: "브랜드가 일치합니다" };
 }

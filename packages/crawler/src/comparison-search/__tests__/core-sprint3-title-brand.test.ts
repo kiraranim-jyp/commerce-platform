@@ -83,7 +83,8 @@ describe("B. 사슬 — 브랜드가 잡히면 기존 품번 정규화가 작동
   it("B-1 🔴 브랜드가 없으면(수정 전 상태) 보류에 머문다", () => {
     const [c] = withConfidence(query as never, [cand(null)]);
     expect(c.crossSellerVerdict).not.toBe("SAME");
-    expect((c.crossSellerBlockers ?? []).map((b) => b.blocker)).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect((c.crossSellerBlockers ?? []).map((b) => b.blocker)).toContain("CANDIDATE_BRAND_UNCONFIRMED");
     expect(c.facts?.brandModelCode ?? null).toBeNull();
   });
 

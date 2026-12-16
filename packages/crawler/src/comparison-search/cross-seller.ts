@@ -114,6 +114,18 @@ export type CrossSellerBlocker =
   | "FIT"
   | "SIZE_SYSTEM"
   | "BRAND_UNCONFIRMED"
+  /**
+   * 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」을 **어느 쪽이 비었는가** 로 가른다.
+   *
+   * 🔴 「원본 누락」(입력 문제)과 「후보 누락」(증거 문제)은 원인과 책임 단계가 다르다.
+   *    한 토큰으로 합치면 화면과 로그가 둘을 구분할 수 없다(C50·C51·C14 ↔ C27·C11·C37 실측).
+   * 🔴 **진단 정보만 바뀐다** — 둘 다 「확인 못 했다」라서 관측된 차이 표에 넣지 않고,
+   *    verdict(보류)·가격 집계 자격은 `BRAND_UNCONFIRMED` 와 **같다**.
+   *    소비자는 `isBrandUnconfirmedBlocker` 하나로 셋을 같은 부류로 읽는다.
+   * 🟢 `BRAND_UNCONFIRMED` 는 **지우지 않는다** — 저장된 과거 기록·fixture 가 그 이름을 쓴다.
+   */
+  | "SOURCE_BRAND_UNCONFIRMED"
+  | "CANDIDATE_BRAND_UNCONFIRMED"
   | "NO_TITLE_OVERLAP"
   | "GARMENT_FORM"
   /** P0-A.29-A — 양쪽 브랜드를 «읽었는데 서로 달랐다». 확인 못 한 것
@@ -192,6 +204,12 @@ export function hasObservedDifference(
 export const OBSERVED_DIFFERENCE_BLOCKER_LIST: readonly CrossSellerBlocker[] = [
   ...OBSERVED_DIFFERENCE_BLOCKERS,
 ];
+
+/**
+ * 🔵 KIDS 필수정보 흐름 — 「브랜드 미확인」 부류 술어(owner: `brand-unconfirmed.ts`).
+ * 🔴 관측된 차이 분류표 «밖» 에 둔다 — 「모른다」는 차이가 아니다(stage7-2 C-3 가 그 구간을 지킨다).
+ */
+export { BRAND_UNCONFIRMED_BLOCKERS, isBrandUnconfirmedBlocker } from "./brand-unconfirmed";
 
 export type CrossSellerAxis =
   | "TITLE"
@@ -1472,7 +1490,23 @@ export function compareCrossSellerProducts(
    * COCO 쌍에서 둘 다 발생). 두 상태는 배타적이다 — 읽었으면 확인한 것이다.
    */
   if (!brandKnown) {
-    blockers.push({ blocker: "BRAND_UNCONFIRMED", detail: "양쪽 브랜드를 확인하지 못했다" });
+    /**
+     * 🔵 KIDS 필수정보 흐름 — **어느 쪽이 비었는가** 를 적는다.
+     * 🔴 `x`/`y` 는 `orderPair` 로 정렬된 값이라 원본/후보를 말하지 않는다 ⟹
+     *    **호출 인자 순서**(`a` = 원본 · `b` = 후보 · match.ts 운영 호출부)로 가른다.
+     * 🔴 둘 다 비었으면 **원본 누락** 으로 적는다 — 흐름의 1단계(원본 필수정보)가 먼저다.
+     *    후보 쪽 상태는 detail 에 남긴다. 토큰은 하나만 쌓는다(사유 건수가 늘지 않는다).
+     */
+    if (!a.brand) {
+      blockers.push({
+        blocker: "SOURCE_BRAND_UNCONFIRMED",
+        detail: b.brand
+          ? "원본 브랜드를 확인하지 못했다"
+          : "원본 브랜드를 확인하지 못했다(후보 브랜드도 확인하지 못했다)",
+      });
+    } else {
+      blockers.push({ blocker: "CANDIDATE_BRAND_UNCONFIRMED", detail: "후보 브랜드를 확인하지 못했다" });
+    }
   }
 
   /* ── 4. 등급 ── */

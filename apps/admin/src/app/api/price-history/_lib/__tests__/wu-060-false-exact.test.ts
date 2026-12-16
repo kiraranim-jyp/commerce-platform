@@ -10,6 +10,7 @@ import {
 } from "@commerce/crawler";
 import { backfillCanonicalProduct, buildProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
 import { priceTierFromLink } from "../../../domestic-price-sources/_lib/domestic-product-link";
+import { isBrandUnconfirmedBlocker } from "@commerce/crawler/src/comparison-search/brand-unconfirmed";
 import { classifyCandidateMarket } from "../candidate-market";
 
 /**
@@ -165,7 +166,8 @@ describe("① C06 원인 확정", () => {
 /* ════════ ⑤ CF-3 에서 품번 재사용이 어떻게 보호되는가 ════════ */
 
 describe("⑤ 품번 재사용 사례의 보호 메커니즘", () => {
-  const solo = (b: string[]) => b.length === 1 && b[0] === "BRAND_UNCONFIRMED";
+  /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+  const solo = (b: string[]) => b.length === 1 && isBrandUnconfirmedBlocker(b[0]);
 
   /** 🟢 junioredition 재사용 2건은 `SAME_SELLER_DISTINCT_LISTING` 이 **단독 조건을 깬다**. */
   it.each([["C19"], ["C20"]])("🟢 %s — 같은 판매처가 둘로 진열 → CF-3 조건 밖", (id) => {
