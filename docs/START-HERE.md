@@ -2644,6 +2644,7 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 > - 🔵 **KIDS 의류가 첫 검증 대상(CPO 정정 2026-12-16 · WOMEN_FASHION 우선 철회)** — 기존 KIDS 작업 전수 정리 `docs/MI-KIDS-STATUS-2026-12-16.md`. 🔴 CEO 판정 GT 원상품 6개가 **전부 Bobo Choses**(다양한 브랜드 검증 자료 없음) · KIDS 안정화 진입 = **CANNOT_ENTER_YET**(G5 CEO 1회 · G6 가격 동결 · G7 GT · G8 입력 13쌍) · CPO 안건 R1~R5(2026-11-16 제출) **미결정** · 국내 확정 SAME 0 / PRESUMED 34.
 > - 🔵 **KIDS MI ACCURACY SPRINT 결정 자료·계획(2026-12-16)** — `docs/MI-KIDS-SPRINT-PLAN-2026-12-16.md`. G6 가격 동결 **해제**(판정 완화 없음) · R4 보류 — 🔴 WU-066 의 91.7%→55.6% 는 Main Story 제외·C06 재라벨·CORE SPRINT 3 **이전** 측정이라 재측정 제안. 🔴 국내 PRESUMED 40행 = **고유 URL 5개**(donokids 접두 없는 품번·괄호 한글 브랜드 · vividvia · miniboutique) · G8 13쌍 중 **6쌍은 기록 facts 로 오프라인 판정 가능**, 원문 필요 7 · 비-Bobo KIDS 브랜드 기록 URL 10종.
 > - 🔵 **KIDS 0~3단계 결과(2026-12-16)** — `docs/KIDS-MI-0TO3-RESULTS-2026-12-16.md`. R4 재측정(현재 코드·활성 범위): 보류 우회 시 사람 SAME 재현 **8→13/17** · 거짓 SAME **+4**(C50·C51·파생 2) · 🟢 국내 가격 오염 **0 유지**(D1). G8 6쌍 baseline 확정. 운영 기록 381행 × 현재 집계 owner — 국내·해외 모두 사람 DIFFERENT 금액 진입 **0**. 국내 확정 SAME 0 의 원인 = 「제목 브랜드 ≠ 페이지 확인」 정책 + 사람 판정 부재(추출 결함 아님). CASE 는 여전히 1상품(원가 관측 데이터 필요).
+> - 🔵 **KIDS 필수정보 흐름 재분석(2026-12-16)** — `docs/KIDS-REQUIRED-INFO-FLOW-2026-12-16.md`. R4 거짓 SAME 4건 = 원본 브랜드 누락 2(C50·C51) + 후보 품번 누락·상품명 불일치 2(파생) · AI 추정값 사용 **0**. 놓친 사람 SAME 9 = 후보 누락 7 · 원본 PASS 1(C14) · 품번 불일치 1(S1-7). 새 흐름은 거짓 SAME 을 막지만 재현율은 8/17 그대로 — 개선 지점은 **원본·후보 필수정보 확보**(Sprint 3 HTML 7건과 겹친다). 운영 코드 변경 0.
 
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)
