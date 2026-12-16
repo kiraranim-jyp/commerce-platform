@@ -400,3 +400,48 @@ core-2r4 D-7 은 호출부 2→3 으로 갱신하고 «셋 전부 marketEvidence
 typecheck admin 0 · shared 0 · listing 5 / category 3 / pricing 4 / crawler 5(기준선) · build exit 0.
 
 🔵 **다음 한 수** — 4-D(`product-evidence.ts`/`ProductFacts.evidence` 확장 · `page-evidence.ts` 신설 금지).
+
+## 13. 세션 7 — 대형 스프린트「4-D + MI 데이터 계약 완성」(CPO 지시 2026-12-16 · 기준 `7c2776b2`)
+
+### 13-1. 4-G 저장 조건 정정(CPO 검수)
+- `isPermanentLinkAllowed` 입력을 **`crossSellerVerdict` 하나** 로 — **최종 verdict SAME 일 때만** 정식 링크.
+  🔴 품번 근거(EXACT/STRONG)만으로 HOLD/EXCLUDE 우회 0(계약 V-1~V-3).
+
+### 13-2. Migration 085(AXIS_SCORE) — 정식화 · 🔴 Production 미적용
+- `migrations_manual/085_domestic_product_links_aggregation_basis_axis_score.sql` — 기존 다섯 값 보존 + AXIS_SCORE ·
+  멱등(이미 허용이면 변경 0) · 트랜잭션 · 084 없으면 `TJ085` 중단 · backfill 0.
+- 되돌리기 `docs/core-sprint-3/MIGRATION-085-ROLLBACK.sql` — AXIS_SCORE 행이 있으면 `TJ086` 중단(데이터 변경 0).
+- 격리 **PostgreSQL 17.6** 19/19(`scripts/core-sprint3-migration-085-pg176.mjs` · 결과 `MIGRATION-085-PG176-RESULT.json`).
+  재현: 스크래치에 `@embedded-postgres/linux-x64@17.6.0-beta.15` + `pg` 설치 → 비-root 계정으로 initdb/pg_ctl(포트 55176 루프백).
+- 코드: 저장 경계 STORABLE 에 AXIS_SCORE · **085 미적용 DB 폴백**(제약 이름으로 판별 → 그 칸만 null 재시도 = 085 이전 동작).
+
+### 13-3. 4-D 공통 Evidence(`product-evidence.ts` 확장 · 새 계층 0)
+- `extractPageEvidence(html,url)` — title·H1·og:title/description·meta description/brand·JSON-LD(`extractFromJsonLd` 재사용)·
+  breadcrumb(JSON-LD + nav)·img alt(앞 5)·`application/json`·select option·URL. `extractOptionEvidence`(Shopify JSON 옵션·변형 SKU).
+- `EvidenceItem` optional: `location`·`method`·`raw`·`origin`(PAGE/SEARCH_SNIPPET/AI_ESTIMATE). 🔴 `source` 3값 불변(계약).
+  🔴 **항목별 시각 없음** — 관측 시각은 수집 스냅샷에 하나(`PageEvidenceSnapshot.observedAt` · 계약 uied02 A-3).
+- `resolveEvidenceStatus` 7상태(PRESENT · AMBIGUOUS · SOURCE_ABSENT · COLLECTOR_MISSED · NOT_FETCHED · SNIPPET_ONLY · AI_ESTIMATED) →
+  `ProductFacts.evidenceStatus`. 상충은 지우지 않는다. 옵션 색상/사이즈 목록은 상충 아님.
+- 관측 축 +3(SIZE·AUDIENCE·CATEGORY · PROBE). 변형 SKU 는 OPTION_SKU, 승인 품번 패턴만 MODEL_CODE.
+- 배선: 후보 HTML·JSON 경로 · 원상품 **Playwright 경로** → `CanonicalProduct.pageEvidence`(SOURCE 층) → DNA → `originFactsFromIdentityDna`.
+  🔴 원상품 **Shopify 빠른 경로는 HTML 이 없어 미기록**(상태 칸 없음 = 「계산한 적 없다」) · 과거 스냅샷 backfill 0.
+- 🔴 **판정 입력 아님**(P2) · 기존 칸 불변(P3) — 헌장 §5-D(추출 ↔ 판정 반영 분리) 유지.
+
+### 13-4. GT(운영 경로) — 66쌍 · `core-sprint3-mi-parity-gt.test.ts`
+| 세트 | N | 링크(SAME) | 자동포함 | 판매자확인 | 근거 분포 |
+|---|---|---|---|---|---|
+| WU-059 | 14 | 3 | 1(C06 · BRAND_CODE) | 2 | AXIS 2 · CODE 1 |
+| WU-068 | 19 | 6 | 0 | 6 | AXIS 3 · NAME 3 |
+| same05 | 33 | 9 | 1(C06) | 8 | AXIS 5 · CODE 1 · NAME 3 |
+- 과거(db00dee4) → 현재 verdict 변화: **S2-3 · S2-4 PRESUMED → SAME(BRAND_NAME · human SAME)** 뿐. B226AC141(S1-5) CONFLICT 유지(human DIFFERENT).
+- C06 사람 라벨 **충돌**(WU-059 DIFFERENT ↔ same05 SAME) — 기록만.
+- donokids 34 = **사람 라벨 0**(전부 null · 같은 후보 34 스냅샷) ⟹ 측정불가. WU-071 원본 = 저장소 밖 ⟹ 측정불가.
+- 🔴 하니스 교훈: `same05Judge` 는 `identityBasis` 를 `deriveMatchTruth` 에 넘기지 않아 축 합계 SAME 을 STRONG 으로 읽는다 —
+  그 헬퍼로 집계 자격을 재면 «거짓 CODE_CONFIRMED»(S1-6)가 나온다. 운영(`attach-match-truth.ts:118`·`decision.ts:124`)은 넘긴다.
+
+### 13-5. 🔴 열린 계약 충돌 — matchTruth(CPO 결정 필요)
+- CPO 4-2 「TEXT_CONFIRMED 는 정확한 상품명에만 · 축 점수 SAME 을 TEXT_CONFIRMED 로 위장 금지 · matchTruth 에 축 값 금지」.
+- 현재 축 합계 SAME → `TEXT_CONFIRMED`(세션 5). 그리고 **레거시 PRESUMED_SAME → TEXT_CONFIRMED 도 같은 원칙 위반** 이다.
+- 030 어휘 안의 대안: `INSUFFICIENT_EVIDENCE`(tier EXCLUDED). 🔴 축 합계 SAME 만 바꾸면 **PRESUMED(약) > SAME(강)** 등급 역전.
+  🔴 최종값이 텍스트 등급(`textOnly`)과 max 라 한 줄 변경으로 닫히지 않는다 ⟹ **tier·표시·참고집계 소비 재정의** 가 필요.
+- 🟢 지금 보장되는 것은 **집계층**: AXIS_SCORE·NAME_ONLY 자동 집계 0 · CODE_CONFIRMED = 실제 품번 근거만(G-2~G-4).
