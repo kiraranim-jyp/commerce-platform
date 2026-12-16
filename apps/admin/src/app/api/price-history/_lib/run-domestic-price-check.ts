@@ -2425,6 +2425,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       judgementBlockers: best.crossSellerBlockers,
       /** 🔵 CORE SPRINT 3 STEP 4-F — 브랜드+상품명 SAME ⟹ 셀러 확인 전 NAME_ONLY. */
       identityBasis: best.crossSellerIdentityBasis ?? null,
+      /** 🔵 세션 4 — 판정이 돌았으면 NAME_ONLY 는 정확한 상품명 근거(BRAND_NAME)일 때만. */
+      crossSellerVerdict: best.crossSellerVerdict ?? null,
     });
 
     /* 🔴🔴 MI-GEMINI-005 ⑤ — **여기서 멈춘다.** Gemini 후보는 판정까지만 쓰고

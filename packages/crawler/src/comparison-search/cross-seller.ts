@@ -230,6 +230,8 @@ export interface CrossSellerMatch {
    *    🔴 선택 칸인 이유 — 이 타입을 직접 만드는 기존 소비자(테스트 하니스)를 깨지 않는다. 생산자는 항상 채운다.
    */
   observedDifferences?: { blocker: CrossSellerBlocker; detail: string }[];
+  /** 🔵 세션 4 — 축 합계(`SAME_MIN_AXES`)는 채웠으나 핵심 조합이 없어 HOLD 로 재평가된 쌍. */
+  axisSumOnly?: true;
   /** 사람이 읽는 한 줄 근거 목록(화면/로그용). */
   reasons: string[];
 }
@@ -245,21 +247,26 @@ export type CrossSellerIdentityBasis = "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE
  * 🔵 핵심 조합이 확인됐을 때 **SAME 을 막지 않는** 보류.
  *    전략: 소재 차이 단독 제외 금지 · 품번이 없거나 달라도 브랜드+상품명이면 자동 HOLD 금지 ·
  *    아동 연령 라인(아기↔아동)은 키즈↔성인 제외가 아니다 · 브랜드+품번이면 제목 표기(언어) 차이로 막지 않는다.
- * 🔴 여기 없는 보류는 **그대로 SAME 을 막는다** — `COLOR_VARIANT` 는 WU-071 12건 재검증 전이라
- *    유지한다(CPO: 「컬러 차단 일괄 해제 금지」) · `SAME_SELLER_DISTINCT_LISTING` · `GARMENT_FORM`.
+ * 🔵🔵 `COLOR_VARIANT` — CPO 최종 판정(세션 4): **색상은 필수 동일성 조건이 아니다.** 핵심 조합이 확인되면
+ *    색상 이름 차이는 옵션 차이로 관측에 남기고 SAME 을 막지 않는다. WU-071 사람 DIFFERENT 는 «정책 충돌 사례» 로
+ *    보존한다(테스트 데이터이지 정책 근거가 아니다).
+ * 🔴 여기 없는 보류는 **그대로 SAME 을 막는다** — `SAME_SELLER_DISTINCT_LISTING` · `GARMENT_FORM`
+ *    (색상 외의 «다른 디자인·상품» 차이는 별도 근거로 계속 보호한다).
  * 🔵 `FIT` — CPO 판정(세션 3): 핵심 조합이 확인되면 핏 차이만으로 SAME 을 막지 않는다. 🔴 핏 «비교» 는
  *    그대로다(R1 loose↔relaxed 동등성 · 다른 핏은 다른 핏으로 기록) — 결과가 보류가 아니라 관측으로 남을 뿐이다.
  */
 /**
- * 🔵 핵심 조합이어도 **그대로 CONFLICT** 인 충돌 — D2 하드 제외 둘 + WU-071 색상 보호(재검증 전 유지).
+ * 🔵 핵심 조합이어도 **그대로 CONFLICT** 인 충돌 — D2 하드 제외 **둘뿐** 이다(대상 키즈↔성인 · 구성 단품↔세트/N팩).
+ * 🔴🔴 CPO 최종 판정(세션 4) — `COLOR` 는 **하드 제외가 아니다.** 핵심 조합이면 색상 충돌은 옵션 차이로 근거에 남는다.
+ *    🔴 이 집합에 무엇을 더하는 것은 **CPO 승인 사안** 이다.
  */
-const COMBO_HARD_CONFLICTS: ReadonlySet<CrossSellerConflict> = new Set<CrossSellerConflict>([
+export const COMBO_HARD_CONFLICTS: ReadonlySet<CrossSellerConflict> = new Set<CrossSellerConflict>([
   "AUDIENCE",
   "COMPOSITION",
-  "COLOR",
 ]);
 
 const IDENTITY_COMBO_NON_BLOCKING: ReadonlySet<CrossSellerBlocker> = new Set<CrossSellerBlocker>([
+  "COLOR_VARIANT",
   "MATERIAL",
   "FIT",
   "AUDIENCE_LINE",
@@ -1183,15 +1190,15 @@ export function compareCrossSellerProducts(
   /**
    * 🔵 CORE SPRINT 3 STEP 4-E — 브랜드+상품명이 확인되면 **품번 충돌 «하나만» 으로는** 후보를 죽이지
    *    않는다(CPO: 「품번이 달라도 브랜드+상품명이면 SAME」 · 품번 차이는 conflicts 에 그대로 보존).
-   * 🔴 (세션 3) 하드 제외는 D2(대상·구성) + 색상(WU-071 유지)뿐이다 — 아래 `COMBO_HARD_CONFLICTS`.
+   * 🔴 (세션 4) 하드 제외는 D2(대상·구성) 둘뿐이다 — 아래 `COMBO_HARD_CONFLICTS`(색상 제외 해제).
    */
   const brandNameMatch = brandOk && sameProductNameForIdentity(x, y);
   /**
    * 🔵🔵 CORE SPRINT 3 세션 3(CPO 판정) — **핵심 조합보다 먼저 적용하는 하드 제외는 D2 둘뿐이다**
    *    (대상 키즈↔성인 `AUDIENCE` · 구성 단품↔세트/N팩 `COMPOSITION`). 핵심 조합(브랜드+품번 / 브랜드+상품명)이
    *    확인되면 성별·상품군·품번 충돌은 **CONFLICT 로 끝내지 않고** conflicts 에 근거로 남긴다.
-   * 🔴 `COLOR` 충돌은 **예외로 유지** 한다 — WU-071 원본 재검증 전이고 사람 DIFFERENT 실측(luxboy C08:
-   *    품번 같음 · 색상 다름)을 막는 축이다. 정책(「색상 차이만으로 막지 않는다」)과의 충돌은 보고서에 올렸다.
+   * 🔵 (세션 4 · CPO 최종) `COLOR` 충돌도 핵심 조합이면 **CONFLICT 로 끝내지 않는다** — 옵션 차이로 근거에 남긴다.
+   *    luxboy C08(품번 같음 · 색상 다름 · 사람 DIFFERENT)은 정책 충돌 사례로 기록한다.
    * 🔴 조합이 끝내 SAME 을 못 세우면 아래에서 **원래대로 CONFLICT** 를 돌려준다(기존 경로 불변).
    */
   const earlyCodeIdentity =
@@ -1540,16 +1547,11 @@ export function compareCrossSellerProducts(
   // 폐기한 것이고, 폐기했다는 사실이 코드에서 보여야 한다.
   /**
    * 🔵🔵 CORE SPRINT 3 STEP 4-E — **핵심 식별 조합.** 제외 조건(대상·구성 충돌)은 위에서 이미 걸렀다.
-   * 🔴 색상 «미확인»(한쪽만 색상이 있다)이면 조합을 세우지 않는다 — 기존 색상 보호
-   *    (`isColorUnverified` · match-truth)를 이 경로가 **우회하지 않게** 한다. WU-071 12건 재검증 전이다.
-   *    실측 근거: luxboy(품번 같음 · 색상 다름 · 사람 DIFFERENT)와 donokids(품번 같음 · 색상 미기재)가
-   *    현재 증거로는 **구별되지 않는다**.
+   * 🔵🔵 (세션 4 · CPO 최종) 색상은 필수 동일성 조건이 아니다 ⟹ 색상이 **한쪽에만** 있어도 조합을 막지 않는다.
+   *    🔴 색상 차이는 `COLOR_VARIANT` 관측 · `COLOR` 충돌 근거로 **보존** 된다(옵션 정보) — 지우지 않는다.
    */
-  const colorOneSided = Boolean(x.colorText?.trim()) !== Boolean(y.colorText?.trim());
   const codeIdentity = brandOk && identifierConfirmed;
-  const comboBasis: CrossSellerIdentityBasis | null = colorOneSided
-    ? null
-    : codeIdentity && brandNameMatch
+  const comboBasis: CrossSellerIdentityBasis | null = codeIdentity && brandNameMatch
       ? "BRAND_CODE_NAME"
       : codeIdentity
         ? "BRAND_CODE"
@@ -1581,10 +1583,16 @@ export function compareCrossSellerProducts(
     };
   }
 
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — **축 합계만으로는 SAME 을 세우지 않는다.**
+   *    품번·정확한 상품명 근거(핵심 조합) 없이 `SAME_MIN_AXES` 를 채운 쌍은 **HOLD(PRESUMED_SAME)** 로 재평가한다.
+   *    🔴 그 결과를 `STRONG_IDENTIFIER`(=CODE_CONFIRMED)로 보내던 경로가 이것으로 닫힌다(match-truth fromCross).
+   *    🔴 임계값(`SAME_MIN_AXES`)·축 점수는 **바꾸지 않았다** — 바뀐 것은 «그 결과의 등급» 하나다.
+   */
+  const axisSumOnly = !comboSame && blockers.length === 0 && brandOk && corePoints >= SAME_MIN_AXES;
   const verdict = ((): CrossSellerVerdict => {
     if (comboSame) return "SAME";
-    const blocked = blockers.length > 0;
-    if (!blocked && brandOk && corePoints >= SAME_MIN_AXES) return "SAME";
+    if (axisSumOnly) return "PRESUMED_SAME";
     if (totalPoints >= PRESUMED_SAME_MIN_AXES && !sameSellerWithoutIdentity) return "PRESUMED_SAME";
     if (totalPoints >= 1) return "SIMILAR";
     return "UNKNOWN";
@@ -1605,6 +1613,9 @@ export function compareCrossSellerProducts(
         ]
       : []),
     ...observedDifferences.map((o) => `관측: ${o.detail} — 핵심 조합 판정에서 보류로 쓰지 않는다`),
+    ...(axisSumOnly
+      ? [`보류: 축 합계만 일치 — 핵심 조합(브랜드+품번 · 브랜드+상품명)이 확인되지 않아 동일상품으로 확정하지 않는다`]
+      : []),
     /** 🔴 WU-045 — 사이즈 라인 차이는 **막지 않지만 보이게 둔다**(CPO 정책). */
     ...(sizeLineNote ? [`관측: ${sizeLineNote} — 사이즈 라인 차이이고 같은 모델로 본다`] : []),
     /**
@@ -1624,6 +1635,7 @@ export function compareCrossSellerProducts(
     identifierConfirmed,
     identityBasis: comboSame ? comboBasis : null,
     observedDifferences,
+    ...(axisSumOnly ? { axisSumOnly: true } : {}),
     reasons,
   };
 }

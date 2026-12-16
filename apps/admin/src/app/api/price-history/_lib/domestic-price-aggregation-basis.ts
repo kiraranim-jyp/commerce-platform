@@ -146,6 +146,13 @@ export interface DomesticAggregationBasisInput {
    *    엔진 자동확정 자격 금지 ⟹ 셀러 확인 전에는 NAME_ONLY. 🔴 없으면(null/undefined) 예전과 같다.
    */
   identityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null;
+  /**
+   * 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 교차판매처 판정이 «실제로 돌았다» 는 표지(그 verdict 그대로).
+   *    🔴 이 칸이 있으면 `NAME_ONLY` 는 **정확한 상품명 근거(identityBasis BRAND_NAME)** 가 있을 때만 준다 —
+   *       축 합계 HOLD · 텍스트 점수만의 `TEXT_CONFIRMED` 를 「상품명만 일치」로 적지 않는다.
+   *    🔴 `undefined`(판정 산출을 받지 못한 호출부 · 저장분 복원)는 **기존 매핑 그대로** 다.
+   */
+  crossSellerVerdict?: string | null;
 }
 
 const BRAND_NOT_VERIFIED_BLOCKERS: ReadonlySet<string> = new Set(["BRAND_UNCONFIRMED", "BRAND_MISMATCH"]);
@@ -212,7 +219,11 @@ export function resolveDomesticAggregationProvenance(
   }
 
   /** ⑤ 🔴 상품명 근거만 — D1 「브랜드+상품명」 ⟹ 셀러 확인 전까지 제외. */
-  if (truth === "TEXT_CONFIRMED" || nameOnlyIdentity) return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  if (nameOnlyIdentity) return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  /** ⑤-b 🔵 세션 4 — 판정이 돌았는데 핵심 조합이 없다 ⟹ 「상품명만 일치」가 **아니다**(근거 부족 · 제외). */
+  if (truth === "TEXT_CONFIRMED" && input.crossSellerVerdict == null) {
+    return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  }
 
   /**
    * ⑥ 🔴 SIMILAR · CONFLICT · INSUFFICIENT_EVIDENCE · null 은 근거가 없다.
