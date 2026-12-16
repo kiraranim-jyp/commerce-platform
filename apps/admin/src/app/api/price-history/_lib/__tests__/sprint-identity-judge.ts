@@ -23,10 +23,21 @@ export type PairJudgement = {
   eligibility: string;
 };
 
-export async function judge(origin: ProductFacts, cand: ProductFacts, domain: string): Promise<PairJudgement> {
+/**
+ * `counterfactual` — **반사실 측정 전용**(운영에 없는 경로). 점수화 직후·matchTruth 부착 직전의 후보를 바꾼다.
+ * 예: KIDS 0단계 CF-3 = 교차판매처 PRESUMED_SAME 을 SAME 으로 바꿔 보류 게이트를 우회한다(구현 금지 반사실).
+ * 🔴 생략하면 동작이 한 글자도 바뀌지 않는다.
+ */
+export async function judge(
+  origin: ProductFacts,
+  cand: ProductFacts,
+  domain: string,
+  counterfactual?: (scored: ComparisonCandidate & Record<string, unknown>) => ComparisonCandidate,
+): Promise<PairJudgement> {
   const query: ComparisonQuery = { title: origin.title, brand: origin.brand ?? undefined, sourceUrl: origin.sourceUrl, facts: origin };
   const c: ComparisonCandidate = { title: cand.title, url: cand.sourceUrl, price: null, imageUrl: null, confidence: 0, facts: cand } as ComparisonCandidate;
-  const [scored] = withConfidence(query, [c]);
+  const [scored0] = withConfidence(query, [c]);
+  const scored = counterfactual ? counterfactual(scored0 as ComparisonCandidate & Record<string, unknown>) : scored0;
   const [res] = await attachMatchTruth(
     [{ shopId: "s", shopName: domain, domain, status: "ok", candidates: [scored] }] as never,
     origin.brandModelCode ?? null,
