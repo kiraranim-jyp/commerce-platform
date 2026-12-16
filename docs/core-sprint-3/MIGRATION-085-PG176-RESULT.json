@@ -1,0 +1,129 @@
+{
+  "server": {
+    "version": "17.6",
+    "versionNum": "170006",
+    "encoding": "UTF8"
+  },
+  "bootstrap": {
+    "total": 84,
+    "failed": []
+  },
+  "checks": [
+    {
+      "id": "B-1",
+      "title": "084 가 bootstrap 에서 적용됐다(085 의 전제)",
+      "pass": true,
+      "detail": "적용"
+    },
+    {
+      "id": "S-0",
+      "title": "기존 행 기준선(084 다섯 값 + null 셋)",
+      "pass": true,
+      "detail": "8행"
+    },
+    {
+      "id": "P-1",
+      "title": "085 이전 AXIS_SCORE 는 check 위반(23514)이고 메시지가 제약 이름을 담는다(앱 폴백 판별식)",
+      "pass": true,
+      "detail": "23514 new row for relation \"domestic_product_links\" violates check constraint \"domestic_product_links_aggregation_basis_check\""
+    },
+    {
+      "id": "A-1",
+      "title": "중간 실패 시 전체가 되돌아간다(check 불변)",
+      "pass": true,
+      "detail": "22012 · check 불변=true"
+    },
+    {
+      "id": "1",
+      "title": "PostgreSQL 17.6 격리 DB 적용",
+      "pass": true,
+      "detail": "PG 17.6"
+    },
+    {
+      "id": "1-b",
+      "title": "check 가 AXIS_SCORE 를 포함하고 기존 다섯 값을 보존한다",
+      "pass": true,
+      "detail": "CHECK (((aggregation_basis IS NULL) OR (aggregation_basis = ANY (ARRAY['CODE_CONFIRMED'::text, 'SELLER_CONFIRMED'::text, 'NAME_ONLY'::text, 'AXIS_SCORE'::text, 'NOT_SAME'::text, 'SELLER_DIFFERENT'::text]))))"
+    },
+    {
+      "id": "2",
+      "title": "재적용 멱등(두 번째 실행 성공 · check 동일)",
+      "pass": true,
+      "detail": "변경 없음"
+    },
+    {
+      "id": "3",
+      "title": "기존 행 불변(backfill 0 · 값 변경 0)",
+      "pass": true,
+      "detail": "8행 · 지문 동일=true"
+    },
+    {
+      "id": "3-b",
+      "title": "기존 null 은 null 그대로",
+      "pass": true,
+      "detail": "null 3"
+    },
+    {
+      "id": "4",
+      "title": "AXIS_SCORE 가 저장된다",
+      "pass": true,
+      "detail": "1행"
+    },
+    {
+      "id": "4-b",
+      "title": "재조회 값이 AXIS_SCORE 다(위장 0)",
+      "pass": true,
+      "detail": "{\"b\":\"AXIS_SCORE\"}"
+    },
+    {
+      "id": "5",
+      "title": "기존 다섯 값도 여전히 들어간다",
+      "pass": true,
+      "detail": "5종"
+    },
+    {
+      "id": "6",
+      "title": "허용되지 않은 값은 거부된다",
+      "pass": true,
+      "detail": "6종 전부 거부(23514)"
+    },
+    {
+      "id": "7",
+      "title": "AXIS_SCORE 행이 있으면 롤백이 **스스로 중단**(TJ086) · 데이터·check 불변",
+      "pass": true,
+      "detail": "TJ086 085 rollback 중단: AXIS_SCORE 행 1건이 있다 — 데이터를 바꾸지 않는다(사람이 처리 방침을 정한다)"
+    },
+    {
+      "id": "8",
+      "title": "AXIS_SCORE 행이 없으면 check 가 084 모양으로 돌아간다",
+      "pass": true,
+      "detail": "084 모양"
+    },
+    {
+      "id": "9",
+      "title": "롤백 재실행 멱등",
+      "pass": true,
+      "detail": "변경 없음"
+    },
+    {
+      "id": "10",
+      "title": "롤백 뒤 재적용",
+      "pass": true,
+      "detail": "성공"
+    },
+    {
+      "id": "11",
+      "title": "084 check 가 없으면 085 가 스스로 중단(TJ085) · 아무것도 만들지 않는다",
+      "pass": true,
+      "detail": "TJ085 085: domestic_product_links_aggregation_basis_check 가 없다 — 084 를 먼저 적용하라"
+    },
+    {
+      "id": "12",
+      "title": "SQL 여섯 값 == 운영 코드 저장 가능 집합 == shared 어휘",
+      "pass": true,
+      "detail": "CODE_CONFIRMED,SELLER_CONFIRMED,NAME_ONLY,AXIS_SCORE,NOT_SAME,SELLER_DIFFERENT"
+    }
+  ],
+  "passed": 19,
+  "note": "격리 인스턴스(루프백) 검증이다 — 운영 DB 의 데이터·RLS·동시성은 다르다. Production 미적용."
+}

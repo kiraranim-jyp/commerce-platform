@@ -406,6 +406,20 @@ export async function upsertDomesticProductLink(
       delete row.aggregation_basis_source;
       continue;
     }
+    /**
+     * 🔵🔵 CORE SPRINT 3 — **085 미적용 환경 폴백**. 084 check 에는 `AXIS_SCORE` 가 없다 ⟹ 23514.
+     * 🔴 **그 칸만** null 로 바꾼다(085 이전 동작과 같다) — 다른 값으로 위장하지 않는다(NAME_ONLY 금지).
+     * 🔴 판별은 **제약 이름** 으로 한다 — 관계없는 check 위반을 이 폴백이 삼키지 않게.
+     */
+    if (
+      attempt <= 2 &&
+      row.aggregation_basis === "AXIS_SCORE" &&
+      /domestic_product_links_aggregation_basis_check/.test(error.message)
+    ) {
+      console.warn("[domestic-product-link] 085 미적용 — AXIS_SCORE 를 null 로 바꿔 재시도:", error.message);
+      row.aggregation_basis = null;
+      continue;
+    }
     if (attempt <= 2 && isMissingColumnError(error.message) && "cross_seller_verdict" in row) {
       console.warn("[domestic-product-link] cross_seller_verdict 칸이 없어 빼고 재시도:", error.message);
       delete row.cross_seller_verdict;

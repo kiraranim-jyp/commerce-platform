@@ -21,9 +21,9 @@
 
 /**
  * 🔵 전략 D1 표의 다섯 상태 + 🔵 세션 5 `AXIS_SCORE`(CPO 최종 판정 A-5).
- * 🔴🔴 `AXIS_SCORE` 는 migration 084 의 check 제약에 **없다** ⟹ `domestic_product_links` 에 **저장하지 않는다**
- *    (저장 경계 `storableAggregationBasis` 가 막는다 · 085 제안: docs/core-sprint-3/MIGRATION-085-AXIS-SCORE-DRAFT.sql · 미적용).
- *    🟢 판정·화면·집계 자격(파생)에서는 쓴다 — 셀러 확인 전 후보는 4-G 이후 정식 링크로 저장되지 않는다.
+ * 🔵 `AXIS_SCORE` 는 migration **085**(`migrations_manual/085_domestic_product_links_aggregation_basis_axis_score.sql`)
+ *    가 check 에 더한다 — 그 이름 그대로 저장한다(위장 0). 🔴 085 미적용 DB 에서는 저장 계층이 그 칸만 null 로 폴백한다.
+ *    🟢 집계 자격은 판매자 확인 전 제외(SELLER_CONFIRMATION_REQUIRED) — NAME_ONLY 와 같고 사유만 다르다.
  */
 export type DomesticAggregationBasis =
   /** 🟢 품번(제조사 품번) 근거가 **확인됐다** — D1 「브랜드+품번」·「브랜드+품번+상품명」. */

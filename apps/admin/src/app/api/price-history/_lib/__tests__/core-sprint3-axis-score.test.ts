@@ -65,20 +65,29 @@ describe("AX-A 근거 해석 — 축 점수 SAME 은 AXIS_SCORE", () => {
   });
 });
 
-describe("AX-B 저장 경계 — 084 check 밖 값은 저장하지 않는다(위장 금지)", () => {
-  const SQL = readFileSync(
-    join(__dirname, "../../../../../../../../packages/database/prisma/migrations_manual/084_domestic_product_links_aggregation_basis.sql"),
-    "utf8",
-  );
-  const checkValues = (SQL.match(/aggregation_basis in \(([^)]*)\)/)?.[1] ?? "").match(/'([A-Z_]+)'/g)!.map((v) => v.slice(1, -1));
+/**
+ * 🔵 CPO 확정(2026-12-16) — 085 를 정식 저장 계약으로 포함한다 ⟹ 저장 경계의 기준이 084 → **085** check 로 옮겨졌다.
+ *    🔴 계약의 성질(「check 밖 값을 저장하지 않는다 · 다른 값으로 위장하지 않는다」)은 그대로다 —
+ *       기준 SQL 과 기대 집합만 085 로 바뀌었고, 084 다섯 값이 085 에 전부 남는지까지 더 단언한다.
+ */
+describe("AX-B 저장 경계 — 085 check 밖 값은 저장하지 않는다(위장 금지)", () => {
+  const MDIR = join(__dirname, "../../../../../../../../packages/database/prisma/migrations_manual");
+  const checkOf = (file: string) =>
+    (readFileSync(join(MDIR, file), "utf8").match(/aggregation_basis in \(([^)]*)\)/)?.[1] ?? "")
+      .match(/'([A-Z_]+)'/g)!
+      .map((v) => v.slice(1, -1));
+  const checkValues = checkOf("085_domestic_product_links_aggregation_basis_axis_score.sql");
+  const values084 = checkOf("084_domestic_product_links_aggregation_basis.sql");
 
-  it("AX-7 저장 가능한 값 집합 == 084 check 값(1:1)", () => {
+  it("AX-7 저장 가능한 값 집합 == 085 check 값(1:1) · 084 다섯 값 전부 보존", () => {
     expect([...STORABLE_AGGREGATION_BASES].sort()).toEqual([...checkValues].sort());
-    expect(checkValues).not.toContain("AXIS_SCORE");
+    expect(checkValues).toContain("AXIS_SCORE");
+    for (const v of values084) expect(checkValues).toContain(v);
+    expect(checkValues).toHaveLength(values084.length + 1);
   });
 
-  it("AX-8 🔴 AXIS_SCORE 는 null 로 저장된다 — NOT_SAME·NAME_ONLY 로 위장하지 않는다", () => {
-    expect(storableAggregationBasis("AXIS_SCORE")).toBeNull();
+  it("AX-8 🔴 AXIS_SCORE 는 AXIS_SCORE 로 저장된다 — NOT_SAME·NAME_ONLY 로 위장하지 않는다", () => {
+    expect(storableAggregationBasis("AXIS_SCORE")).toBe("AXIS_SCORE");
     for (const v of checkValues) expect(storableAggregationBasis(v as DomesticAggregationBasis)).toBe(v);
   });
 

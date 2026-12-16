@@ -271,15 +271,16 @@ export function domesticAggregationEligibility(basis: DomesticAggregationBasis):
 }
 
 /**
- * 🔴🔴 **저장 경계** — migration 084 check 제약에 있는 값만 `domestic_product_links.aggregation_basis` 에 쓴다.
- *    `AXIS_SCORE` 는 그 집합에 없다 ⟹ **`null` 을 돌려주고 호출부가 그 칸을 쓰지 않게** 한다(다른 값으로 위장하지 않는다 ·
- *    NOT_SAME/NAME_ONLY 로 바꿔 적지 않는다). 근거 문장(`match_reasons` 「관측: 축 합계 SAME …」)은 행에 그대로 남는다.
- *    🔵 085 적용 뒤 이 함수에서 `AXIS_SCORE` 를 허용하면 된다(제안만 · 미적용).
+ * 🔴🔴 **저장 경계** — migration **085** check 제약에 있는 여섯 값만 `domestic_product_links.aggregation_basis` 에 쓴다
+ *    (CPO 확정 2026-12-16 · 085 를 정식 저장 계약으로 포함). 🔴 다른 값으로 위장하지 않는다(NOT_SAME/NAME_ONLY 로 바꿔 적지 않는다).
+ *    🟢 085 가 **아직 적용되지 않은 DB** 에서는 저장 계층(`domestic-product-link.ts`)이 check 위반을 보고
+ *       그 칸만 `null` 로 바꿔 재시도한다 — 결과는 085 이전 동작과 같다(가격 공급 경로를 끊지 않는다).
  */
 export const STORABLE_AGGREGATION_BASES: ReadonlySet<DomesticAggregationBasis> = new Set<DomesticAggregationBasis>([
   "CODE_CONFIRMED",
   "SELLER_CONFIRMED",
   "NAME_ONLY",
+  "AXIS_SCORE",
   "NOT_SAME",
   "SELLER_DIFFERENT",
 ]);
