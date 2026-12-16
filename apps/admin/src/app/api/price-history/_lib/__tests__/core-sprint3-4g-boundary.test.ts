@@ -255,6 +255,9 @@ describe("4-G ① 정식 링크 저장 경계 — HOLD·EXCLUDE 차단 · SAME �
     const weak = (r as unknown as { weakCandidateEvidence?: { dropGate?: string; discoveredUrl?: string }[] })
       .weakCandidateEvidence ?? [];
     expect(weak.some((w) => w.dropGate === "EXCLUDE_NOT_LINKED" && w.discoveredUrl === PRODUCT_URL)).toBe(true);
+    // 🔴 진단 행에 셀러 확인/판정 칸이 실리지 않는다
+    const ex = weak.find((w) => w.dropGate === "EXCLUDE_NOT_LINKED") as unknown as Record<string, unknown>;
+    for (const k of ["linkStatus", "matchTruth", "aggregationBasis", "priceTier", "verified"]) expect(k in ex).toBe(false);
   });
 
   it("G-4 🔴 기존 HOLD 링크 행은 삭제·백필되지 않는다(이번 실행이 HOLD 여도)", async () => {
@@ -312,7 +315,10 @@ describe("4-G ② 서버 재검증 — 셀러 확인은 링크 근거가 아니�
     hit({ crossSellerVerdict: "PRESUMED_SAME", matchTruth: "EXACT_IDENTIFIER", aggregationBasis: "CODE_CONFIRMED", verified: true });
     const r = await run();
     expect(hoisted.upsertCalls).toHaveLength(0);
-    expect(r.sellerConfirmationEvidence?.[0].aggregationBasis).not.toBe("CODE_CONFIRMED");
+    // 🔴 위조 칸이 셀러 행으로 새어 나오지도 않는다(판정 칸을 싣지 않는다 — DIP-01 경계)
+    const sc = r.sellerConfirmationEvidence?.[0] as unknown as Record<string, unknown>;
+    expect(sc.linkStatus).toBe("NOT_LINKED");
+    for (const k of ["matchTruth", "aggregationBasis", "verified", "priceTier"]) expect(k in sc).toBe(false);
   });
 });
 

@@ -548,8 +548,10 @@ export interface SellerConfirmationEvidence extends WeakCandidateEvidence {
   linkStatus: "NOT_LINKED" | "LINKED_PENDING_CONFIRMATION";
   /** 서버 Identity — SAME / HOLD(EXCLUDE 는 이 배열에 오지 않는다). */
   identityStatus: "SAME" | "HOLD";
-  matchTruth: string | null;
-  aggregationBasis: string;
+  /**
+   * 🔴 DIP-01 경계 — 판정/가격 자격 칸(matchTruth·aggregationBasis·priceTier·verified)을 **싣지 않는다**.
+   *    화면은 셀러의 말(exclusionReason)만 쓰고, 이 배열은 MI·가격 집계 입력이 아니다.
+   */
   /** 🔴 셀러의 말 — 내부 토큰 노출 금지. */
   exclusionReason: string;
   brand: string | null;
@@ -2724,8 +2726,6 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       }),
       linkStatus,
       identityStatus,
-      matchTruth: finalMatchTruth ?? null,
-      aggregationBasis: aggregationProvenance.basis,
       exclusionReason: reason,
       brand: best.facts?.brand ?? null,
       modelCode: best.facts?.brandModelCode ?? null,
@@ -2736,7 +2736,10 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
     const codeEvidence = finalMatchTruth === "EXACT_IDENTIFIER" || finalMatchTruth === "STRONG_IDENTIFIER";
     if (!isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null, matchTruth: finalMatchTruth ?? null })) {
       if (best.crossSellerVerdict === "CONFLICT" || finalMatchTruth === "CONFLICT") {
-        weakCandidateEvidence.push({ ...confirmationRow("NOT_LINKED", "HOLD", ""), dropGate: "EXCLUDE_NOT_LINKED" });
+        /** 🔴 진단 행은 WeakCandidateEvidence 칸만 싣는다 — 셀러 확인 칸(linkStatus 등)은 넣지 않는다. */
+        const { linkStatus: _l, identityStatus: _i, exclusionReason: _e, brand: _b, modelCode: _m, sellerConfirmedSame: _s, verifiedAt: _v, ...weakOnly } =
+          confirmationRow("NOT_LINKED", "HOLD", "");
+        weakCandidateEvidence.push({ ...weakOnly, dropGate: "EXCLUDE_NOT_LINKED" });
       } else {
         sellerConfirmationEvidence.push(
           confirmationRow(
