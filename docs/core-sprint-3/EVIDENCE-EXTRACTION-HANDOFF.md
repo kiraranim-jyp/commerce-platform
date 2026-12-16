@@ -115,3 +115,57 @@ interface ResolvedAttribute { attribute; value: string | null; status: Attribute
 6. 회귀(`node scripts/regression-safe.mjs`) · typecheck · build · push
 
 🔴 실페이지 검증(donokids `og:title` 유무 · NO_FACTS 3건)은 **쇼핑몰 접속 가능한 환경** 에서만 닫힌다.
+
+---
+
+## 7. STEP 4 실행 기록 (2026-12-16 · 세션 1)
+
+### 7-1. 🔴 위 §3-1 정정 — Evidence 층은 «이미 있다» · 신규 파일을 만들지 않는다
+§1·§3-1 에서 「증거 구조는 `CandidateIdentifierEvidence` 뿐」이라 적었다. **틀렸다.**
+`@commerce/shared` 의 `ProductFacts.evidence`(`EvidenceItem` · 축 BRAND/MODEL_CODE/PRODUCT_NAME/
+FORM/COLOR/MATERIAL)가 이미 있고, `product-evidence.ts`(`attachProductEvidence`)가 **원상품
+(`origin-facts.ts:44`)과 후보(`product-url-facts.ts` 두 출구)에 «같은 함수로»** 붙는다.
+⟹ `page-evidence.ts` 신설안은 **폐기**. 영역 확장은 그 층에 **선택 칸만 추가** 한다.
+🔴 그 층은 계약상 matcher 가 읽지 않는다(P2) — 판정 입력은 여전히 `facts.brand` 등이다.
+
+### 7-2. 🟢 구현 완료 — 후보 브랜드: 상품명 세 자리(og:title → `<title>` → 첫 `<h1>`)
+- `product-url-facts.ts` `brandFromHtml` 끝의 별칭 조회가 og:title **하나** 만 봤다 →
+  세 자리를 순서대로 본다. 🔴 **등록 별칭만** · 구조화 자리(JSON-LD/og:brand)가 먼저 ·
+  🔴 본문은 여전히 읽지 않는다(wu-151 B-4 유지).
+- 🟢 사슬 증명(오프라인 · 운영 `withConfidence`): `<title>[보보쇼즈] Hug Hairy Monster T-shirt #226AC009`
+  → brand `Bobo Choses` → 기존 MI-STOCK-CODE-01 정규화가 `#226AC009` 를 **B226AC009** 로 확인 ·
+  `BRAND_UNCONFIRMED` 소거. 브랜드 없으면 그대로 보류(대조).
+- 🔴 실제 donokids 페이지에 og:title 이 «없는지» 는 **미확인**(네트워크 차단) — 「34건이 풀린다」로 적지 않는다.
+- 테스트 `core-sprint3-title-brand.test.ts`(11) · 기존 `wu-080-brand-producer` 두 건은 fixture 제목에
+  「보보쇼즈」가 있어 «도메인만/본문만» 성질을 격리하지 못하게 돼 **별칭 없는 제목**(`neutralPage`)으로
+  대상만 격리했다(단언 완화 0).
+
+### 7-3. 🔴 구현하지 않음 — 4-E 브랜드+상품명 SAME (계약 충돌 · CPO 보고)
+- 막는 것은 **계약** 이다(코드 위치):
+  `match-truth.ts:284` crossSeller `SAME` → **`STRONG_IDENTIFIER`** →
+  `domestic-price-aggregation-basis.ts:190` → **`CODE_CONFIRMED`(집계 포함)**.
+  ⟹ 판정기만 SAME 으로 바꾸면 **D1 「브랜드+상품명은 셀러 확인 전 집계 제외」를 위반** 한다.
+- 새 MatchTruth 값은 `domestic_product_links.match_truth` CHECK(migration 030) 때문에 **migration 필요 = 금지**.
+- 🟡 최소 변경안(migration 0): 교차판정 결과에 근거 표지(`basis: "BRAND_NAME"`)를 두고
+  `deriveMatchTruth` 가 그 경우만 **`TEXT_CONFIRMED`** 로 매핑 → D1 이 **`NAME_ONLY`(저장·비집계)**.
+  🔴 부작용: 화면 tier 가 matchTruth 우선(`transientDisplayTier`)이라 «SAME» 이 아니라 보류처럼 보인다 →
+  표시 owner 도 같이 바뀌어야 한다. 🔴 **기존 공백** — 품번 없는 축 SAME 이 이미 STRONG_IDENTIFIER 로
+  집계되고 있다(같은 수정으로 닫을지 CPO 판정).
+- 🔴 재측정 필요 — WU-071 12건(사용자 PC) · human 라벨 39건 반사실. 측정 전 구현하지 않는다.
+
+### 7-4. 🔴 구현하지 않음 — 4-G HOLD 링크 저장 차단 (기존 계약 충돌 · CPO 보고)
+- 셀러 「동일상품 확인」은 **이미 저장된 링크 행** 을 `PATCH /api/domestic-price-sources/links/[id]`
+  (`verified`)로 승격한다. HOLD 를 저장하지 않으면 **확정할 대상 행이 사라진다**
+  (D1 `SELLER_CONFIRMED` 경로 · NAME_ONLY 의 「셀러 확인 후 집계」가 같이 죽는다).
+- 🟡 대안: 저장은 유지하고 상태로 가른다(이미 D1 이 비집계) — 또는 HOLD 를 일시 후보로 돌리고 확인 시
+  그때 링크 생성(새 API = 범위 확장). 🔴 CPO 판정.
+
+### 7-5. 남은 것 (다음 세션 · 조사 없이)
+① 4-A 영역 확장(`#품번` 제목 토큰 · breadcrumb · img alt · 상태값)을 **기존 Evidence 층의 선택 칸** 으로
+② 7-3·7-4 CPO 판정 뒤 구현 ③ 상세설명 별칭 인식(본문 아님 — 상세설명 영역 특정이 선행)
+
+### 7-6. 검증 (세션 1)
+- 대상 3파일 38 passed · 변이 M1(`<title>` 제거) 3F · M2(h1 제거) 2F · M3(본문 읽기) 4F · M4(순서 뒤집기) 1F → 복원 확인.
+- 전수 회귀(`regression-safe`) 57 failed / 11,897 passed · 실패 20파일은 전부 네트워크·외부 fixture 의존.
+  🟢 `product-url-facts` 를 HEAD 로 되돌려도 p54b·p52·p53·mi-origin-verify-locale 19건이 **같이 실패** (원래 있던 실패 · 이번 변경과 무관).
+- typecheck admin 0(빌드 뒤 `.next` 재생성 기준) · build exit 0.

@@ -26,6 +26,14 @@ vi.mock("../../rate-limit/domain-rate-limiter", () => ({
 const { factsFromProductUrl } = await import("../product-url-facts");
 
 const U = "https://shop.example.co.kr/goods/goods_view.php?goodsNo=1";
+/**
+ * 🔵 CORE SPRINT 3 STEP 4 — 후보 브랜드는 이제 **`<title>`·첫 `<h1>` 의 등록 별칭** 도 읽는다(CPO 승인).
+ *    `page()` 의 `<title>` 에 「보보쇼즈」가 있어서 아래 «도메인만»·«본문만» 두 계약이 그 자리를
+ *    격리하지 못하게 됐다 ⟹ 그 둘은 **별칭 없는 제목** 의 `neutralPage()` 로 같은 성질을 단언한다
+ *    (단언 완화 0 · 대상 격리만). 제목 별칭이 읽히는 것은 core-sprint3-title-brand.test.ts 가 잠근다.
+ */
+const neutralPage = (head: string, body = "") =>
+  `<html><head><title>아동 반팔 티셔츠 B226AC010</title>${head}</head><body>${body}</body></html>`;
 const page = (head: string, body = "") =>
   `<html><head><title>보보쇼즈 티셔츠 B226AC010</title>${head}</head><body>${body}</body></html>`;
 
@@ -77,13 +85,13 @@ describe("WU-080 — 후보 브랜드 생산자 계약", () => {
   it("🔴 B5 **도메인만으로 브랜드를 만들지 않는다** — 증거가 없으면 null 이다", async () => {
     /** 🔴 호스트가 `bobochoses` 를 포함해도 브랜드가 생기면 안 된다. */
     const u2 = "https://bobochoses.co.kr/goods/goods_view.php?goodsNo=1";
-    router = () => ({ status: 200, finalUrl: u2, body: page("") });
+    router = () => ({ status: 200, finalUrl: u2, body: neutralPage("") });
     const f = await factsFromProductUrl(u2);
     expect(f.candidate?.facts?.brand ?? null).toBeNull();
   });
 
   it("🔴 **본문에 브랜드 글자가 있어도** 브랜드로 쓰지 않는다(명시 source 만)", async () => {
-    router = () => ({ status: 200, finalUrl: U, body: page("", "<p>브랜드 : Bobo Choses</p>") });
+    router = () => ({ status: 200, finalUrl: U, body: neutralPage("", "<p>브랜드 : Bobo Choses</p>") });
     expect((await factsFromProductUrl(U)).candidate?.facts?.brand ?? null).toBeNull();
   });
 

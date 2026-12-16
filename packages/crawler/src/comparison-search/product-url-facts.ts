@@ -196,6 +196,8 @@ export function shopifyVariantPrice(
 /** 🔴 상품명을 «지어내지 않는다» — 둘 중 실제로 있는 것만 읽고, 없으면 null 이다. */
 const OG_TITLE_RE = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i;
 const TITLE_RE = /<title[^>]*>([^<]+)<\/title>/i;
+/** 🔵 CORE SPRINT 3 — 첫 `<h1>` 의 텍스트(안쪽 태그 허용 · 브랜드 별칭 조회 전용). */
+const H1_RE = /<h1[^>]*>([\s\S]{1,400}?)<\/h1>/i;
 
 function titleFromHtml(html: string): string | null {
   const raw = OG_TITLE_RE.exec(html)?.[1] ?? TITLE_RE.exec(html)?.[1] ?? null;
@@ -257,9 +259,23 @@ export function brandFromHtml(html: string): string | null {
     const clean = decodeHtmlEntities(hit).replace(/\s+/g, " ").trim();
     if (clean) return clean;
   }
-  const ogTitle = OG_TITLE_RE.exec(html)?.[1];
-  if (ogTitle) {
-    const viaAlias = lookupBrandByAliasInTitle(decodeHtmlEntities(ogTitle).replace(/\s+/g, " ").trim());
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4 — 상품명 «자리» 를 og:title 하나에서 셋으로 넓힌다.
+   *
+   * 🔴 고친 결함(donokids 34건 · mmse01 2026-12-07): 제목이 `[보보쇼즈] … #226AC009` 로
+   *    브랜드·품번을 상품명 한 줄에 적는데, og:title 이 없는 페이지면 별칭 조회가 **돌지
+   *    않아** brand = null ⟹ `BRAND_UNCONFIRMED` ⟹ 후보 브랜드 칸이 비어 품번 B-접두 정규화
+   *    (MI-STOCK-CODE-01)도 막혔다. 🟢 같은 제목을 Evidence 층(`attachProductEvidence`)은
+   *    이미 BRAND 증거로 읽고 있었다 — 판정 입력(`facts.brand`)만 끊겨 있었다.
+   * 🟢 순서: og:title → `<title>` → 첫 `<h1>`. 셋 다 «상품명 자리» 다.
+   * 🔴 규칙은 그대로다 — **등록 별칭만** · 경계 조건 동일 · 본문(B-4)은 여전히 보지 않는다 ·
+   *    구조화 자리(위 루프)가 있으면 그쪽이 이긴다(추가 전용).
+   */
+  const titleSpots = [OG_TITLE_RE.exec(html)?.[1], TITLE_RE.exec(html)?.[1], H1_RE.exec(html)?.[1]];
+  for (const spot of titleSpots) {
+    if (!spot) continue;
+    const text = decodeHtmlEntities(spot.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    const viaAlias = lookupBrandByAliasInTitle(text);
     if (viaAlias) return viaAlias;
   }
   return null;
