@@ -1,4 +1,5 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
+import { matchEvidenceClass } from "@commerce/crawler/src/comparison-search/match-truth-rank";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -123,14 +124,17 @@ describe("Delta Report — 과거 기준선 대비 변화(정책 변화로 기�
 
   /**
    * 🔵 세션 5(CPO 최종 판정 A) — Identity 는 SAME 유지 · 근거 유형 `AXIS_SCORE` · 셀러 확인 전 집계 제외.
-   *    🔴 matchTruth 는 아직 `TEXT_CONFIRMED` 다 — 030 check 에 축 점수 어휘가 없다(근거 문서 §11 · 결정 요청).
+   *    🔵 CORE SPRINT 3 후속(CPO 확정 2026-12-16) — matchTruth 는 `SIMILAR` 다(TEXT_CONFIRMED 는 «정확한 상품명» 전용 ·
+   *       위장 제거 · enum 추가 0 · 030 check 그대로). 「축 합계 SAME」 은 verdict + 근거가 말하고 증거 등급 AXIS_SCORE 다.
    */
   it("DR-4 축 합계 SAME 은 Identity SAME · 근거 AXIS_SCORE · 셀러 확인 전 제외(CODE_CONFIRMED·NAME_ONLY 아님)", () => {
     const axis = rows.filter((r) => r.c.cross.axisSumOnly === true);
     expect(axis.map((r) => r.id)).toEqual(["C05", "C42", "S1-2", "S1-3", "S1-6"]);
     for (const r of axis) {
       expect(r.c.cross.verdict, r.id).toBe("SAME");
-      expect(r.c.truth, r.id).toBe("TEXT_CONFIRMED");
+      expect(r.c.truth, r.id).toBe("SIMILAR");
+      expect(r.c.truth, r.id).not.toBe("TEXT_CONFIRMED");
+      expect(matchEvidenceClass({ matchTruth: r.c.truth, crossSellerVerdict: r.c.cross.verdict }), r.id).toBe("AXIS_SCORE");
       expect(r.c.basis, r.id).toBe("AXIS_SCORE");
       expect(domesticAggregationEligibility(r.c.basis), r.id).toBe("SELLER_CONFIRMATION_REQUIRED");
     }

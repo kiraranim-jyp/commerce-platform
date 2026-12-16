@@ -72,7 +72,8 @@ describe("B. 🔴 새 판정 알고리즘을 만들지 않았다 (§3)", () => {
   it("🟢 tier 는 priceTierFromLink 를 «호출» 한다 — 복제 계산이 아니다", () => {
     const push = RUNNER.slice(RUNNER.indexOf("transientEvidenceSink.push("));
     const block = push.slice(0, push.indexOf("});"));
-    expect(block).toContain("priceTierFromLink({ matchTruth: finalMatchTruth, verified: finalVerified })");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — tier 는 증거 등급(verdict 포함)에서 파생 ⟹ 호출이 verdict 를 «추가로» 넘긴다(기존 두 인자는 그대로 단언). */
+    expect(block).toMatch(/priceTierFromLink\(\{\s*matchTruth: finalMatchTruth,\s*verified: finalVerified,\s*crossSellerVerdict: best\.crossSellerVerdict \?\? null,\s*\}\)/);
     /** 🔴 tier 문자열을 직접 쓰지 않는다 — 그러면 두 값이 갈라진다. */
     for (const literal of ['"EXACT"', '"COMPARISON"', '"REFERENCE"', '"EXCLUDED"']) {
       expect(block).not.toContain(literal);

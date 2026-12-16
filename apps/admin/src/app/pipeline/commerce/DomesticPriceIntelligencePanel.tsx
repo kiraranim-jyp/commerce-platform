@@ -14,6 +14,7 @@ import {
 // 루트로 import하면 Node 전용 모듈(tls/fs)이 브라우저 번들에 끌려 들어와
 // next build가 깨진다 — 순수 함수 파일만 직접 가리켜서 배럴을 우회한다.
 import { sortDomesticCandidatesByTrust } from "@commerce/crawler/src/comparison-search/display-priority";
+import { matchEvidenceClass } from "@commerce/crawler/src/comparison-search/match-truth-rank";
 import type { MatchTruth } from "@commerce/crawler/src/comparison-search/match-truth";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 /** 🔴 WU-022 — transient 후보 구역. 저장되지 않는 값만 다루는 **표시 전용** 컴포넌트다. */
@@ -69,7 +70,7 @@ import {
 import { useCandidateReview } from "./use-candidate-review";
 import type { SellerConfirmationRow } from "./SellerConfirmationSection";
 // MATCHING-UNIFY-1 — 국내 가격비교 표와 같은 라벨을 쓰기 위한 공통 매핑.
-import { domesticEvidenceNote, domesticMatchDisplay, identityMatchDisplay } from "./match-display";
+import { domesticMatchDisplay, matchEvidenceNote, identityMatchDisplay } from "./match-display";
 /**
  * 🔴🔴 WU-141-R3 §4 — **가격 판단 owner 는 「📊 시장 판매 판단」 하나다.**
  *    되물음 문구의 「해외 가격이 있는가」도 **그 함수들** 에서 읽는다(사본 0).
@@ -328,6 +329,8 @@ export interface DomesticCandidate {
   id: string;
   /** 🔵 CORE SPRINT 3 세션 3 — 저장 칸 `cross_seller_verdict`(Identity). 링크 API 가 이미 내려준다(선언만). */
   crossSellerVerdict?: string | null;
+  /** 🔵 CORE SPRINT 3 후속 — 저장 칸 `aggregation_basis`(CODE_CONFIRMED / NAME_ONLY / AXIS_SCORE …). 증거 등급의 1차 출처. */
+  aggregationBasis?: string | null;
   matchType: "EXACT" | "HIGH_CONFIDENCE" | "REVIEW_REQUIRED";
   matchConfidence: number;
   matchedTitle: string | null;
@@ -428,7 +431,8 @@ export function candidateLabel(c: DomesticCandidate): { icon: string; text: stri
     const base = { icon: d.icon, text: d.label };
     // 🔴 Phase D — 🟢 안에서도 «무슨 근거였는지»가 다르다. 등급(=가격 반영 여부)은
     // 그대로 두고 근거 문장만 붙인다(match-display.ts domesticEvidenceNote 주석 참고).
-    const evidence = domesticEvidenceNote(c.matchTruth);
+    /** 🔵 CORE SPRINT 3 후속 — 근거 문장도 증거 등급(verdict + 저장 근거)을 먼저 읽는다. */
+    const evidence = matchEvidenceNote(c.matchTruth, c.crossSellerVerdict, c.aggregationBasis);
     // 가격 반영 여부는 판정이 아니라 기존 정책의 결과를 그대로 옮긴 문구다
     // (EXACT/STRONG만 동일상품 가격, 나머지는 참고 또는 제외).
     const policy =
@@ -4133,6 +4137,7 @@ export function MiPanelView({
   // 계산하지 않는다(레이더가 자체 임계값을 만들지 않는 이유).
   const searchSignal = marketSignals.signals.find((s) => s.key === "searchInterest");
   const searchInterest: RadarSearchInterest = searchSignal?.level ?? "unknown";
+  const bestTruthCandidate = candidates.find((c) => c.matchTruth);
   const radar = computeRadar({
     // recommendation이 없으면(가격 근거 자체가 없는 상태) CASE도 없다 —
     // 없는 판정을 지어내지 않고 null을 넘겨 "확인 불가"로 떨어뜨린다.
@@ -4143,7 +4148,15 @@ export function MiPanelView({
     domesticAveragePriceKrw: domesticCompetition.averagePriceKrw,
     domesticBasis: domesticMarketSplit.basis,
     searchInterest,
-    bestMatchTruth: (candidates.find((c) => c.matchTruth)?.matchTruth ?? null) as RadarMatchTruth | null,
+    bestMatchTruth: (bestTruthCandidate?.matchTruth ?? null) as RadarMatchTruth | null,
+    /** 🔵 CORE SPRINT 3 후속 — 증거 등급(축 합계 SAME·PRESUMED 는 matchTruth 가 SIMILAR 다). */
+    bestEvidenceClass: bestTruthCandidate
+      ? matchEvidenceClass({
+          matchTruth: bestTruthCandidate.matchTruth,
+          crossSellerVerdict: bestTruthCandidate.crossSellerVerdict ?? null,
+          aggregationBasis: bestTruthCandidate.aggregationBasis ?? null,
+        })
+      : null,
   });
   /* MI-UX-FINAL-4(CEO 지시, 2026-09-13) — 여기 있던 radarNotes(레이더 옆 "판단
      요약" 두 줄)와 국내 가격 추세/이력 파생값들을 지웠다.

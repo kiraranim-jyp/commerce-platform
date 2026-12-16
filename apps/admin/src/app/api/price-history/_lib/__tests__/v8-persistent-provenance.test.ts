@@ -192,9 +192,8 @@ describe("V8 C. 영속 배선", () => {
 
   it("⑮ 🔵 읽는 쪽은 **저장값 우선 · null 이면 재계산**(backfill 0)", () => {
     const SRC = read(MI);
-    expect(SRC).toContain(
-      "l.aggregationBasis ?? resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified })",
-    );
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 읽기 쪽 재계산 owner 가 `resolveStoredLinkAggregationBasis` 로 옮겨졌다(저장 verdict SAME 을 함께 읽는다 · 판단은 여전히 `resolveDomesticAggregationProvenance` 하나). */
+    expect(SRC).toMatch(/l\.aggregationBasis \?\?\s*resolveStoredLinkAggregationBasis\(\{\s*matchTruth: l\.matchTruth,\s*verified: l\.verified,\s*crossSellerVerdict: l\.crossSellerVerdict,\s*\}\)/);
     /** 🔴 `null` 을 「자격 없음」으로 읽지 않는다 — 그러면 기존 90행이 전부 제외된다. */
     expect(SRC).not.toContain('l.aggregationBasis ?? "NOT_SAME"');
     expect(SRC).not.toContain("l.aggregationBasis === null ? \"NOT_SAME\"");

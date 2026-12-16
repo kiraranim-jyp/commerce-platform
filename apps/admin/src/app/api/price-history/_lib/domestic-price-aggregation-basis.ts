@@ -251,6 +251,35 @@ export function resolveDomesticAggregationBasis(input: DomesticAggregationBasisI
   return resolveDomesticAggregationProvenance(input).basis;
 }
 
+/**
+ * 🔵🔵 CORE SPRINT 3 후속 — **저장된 행(근거 칸 null)의 읽기 쪽 재계산.**
+ *
+ *    저장 칸에는 `identityBasis` 가 없다. 그런데 후속 계약으로 판정 SAME 의 matchTruth 가 뜻을 «하나씩» 갖게 됐다 —
+ *    `TEXT_CONFIRMED` = 브랜드+정확 상품명(BRAND_NAME) · 식별자 등급 = 품번 · `SIMILAR` = 축 합계. 그래서 저장된
+ *    `cross_seller_verdict === "SAME"` 만 넘기면 위 owner 가 같은 근거(NAME_ONLY / AXIS_SCORE / CODE_CONFIRMED)를 낸다.
+ *    🔴 SAME 이 아닌 저장 verdict(PRESUMED_SAME 등 · 4-G 이전 저장분)는 **넘기지 않는다** — 그 행들의 결과가 바뀌지 않는다.
+ *    🔴 저장 행을 고치지 않는다(읽는 쪽 재계산 · backfill 0). 🔴 판단은 위 owner 하나(사본 금지).
+ */
+export function resolveStoredLinkAggregationBasis(input: {
+  matchTruth: MatchTruth | null;
+  verified?: boolean;
+  crossSellerVerdict?: string | null;
+  judgementBlockers?: readonly unknown[] | null;
+}): DomesticAggregationBasis {
+  const judgedSame = input.crossSellerVerdict === "SAME";
+  return resolveDomesticAggregationBasis({
+    matchTruth: input.matchTruth,
+    verified: input.verified,
+    judgementBlockers: input.judgementBlockers,
+    ...(judgedSame
+      ? {
+          crossSellerVerdict: "SAME" as const,
+          identityBasis: input.matchTruth === "TEXT_CONFIRMED" ? ("BRAND_NAME" as const) : null,
+        }
+      : {}),
+  });
+}
+
 /** 🔵 **집계 자격** — 🔴 이 술어가 금액 집계 투입의 유일한 식별 근거 게이트다. */
 /**
  * 🔵🔵 CORE SPRINT 3 STEP 4-F(CPO 결정 B) — **국내 가격 집계 자격** 을 판정·근거와 «다른 칸» 으로 말한다.

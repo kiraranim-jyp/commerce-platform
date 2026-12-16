@@ -23,7 +23,7 @@ import {
 import {
   type DomesticAggregationBasis,
   qualifiesForDomesticPriceAggregation,
-  resolveDomesticAggregationBasis,
+  resolveStoredLinkAggregationBasis,
 } from "./domestic-price-aggregation-basis";
 import { backfillCanonicalProduct } from "@commerce/shared";
 import {
@@ -308,8 +308,10 @@ function savedCandidateRowsToEvidence(
        * 🔴 사람 확정(`ceoConfirmedSame`·`verified`)은 복원 매퍼가 **선택하지 않는다**
        *    ⟹ 여기서 지어내지 않고 넘기지 않는다(Known Unknown 으로 보고한다).
        */
-      domesticAggregationBasis: resolveDomesticAggregationBasis({
+      domesticAggregationBasis: resolveStoredLinkAggregationBasis({
         matchTruth: r.matchTruth as GeminiTransientEvidence["matchTruth"],
+        /** 🔵 CORE SPRINT 3 후속 — 저장 verdict SAME 만 함께 읽는다(그 외 verdict 는 결과 불변). */
+        crossSellerVerdict: r.crossSellerVerdict,
         /** 🔴 MI-STOCK-CODE-01 — 저장분 사유는 conflicts 칸에 합쳐져 있다(saved-candidate-rows). */
         judgementBlockers: [...(r.crossSellerBlockers ?? []), ...(r.crossSellerConflicts ?? [])],
       }),
@@ -413,7 +415,13 @@ export async function computeMarketIntelligence(
   const linkBasisBySourceId = new Map(
     domesticLinks.map((l) => [
       l.sourceId,
-      l.aggregationBasis ?? resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified }),
+      /** 🔵 CORE SPRINT 3 후속 — 저장 verdict SAME 을 함께 읽는다(축 합계 SAME 의 matchTruth 는 SIMILAR · owner 는 그 함수 하나). */
+      l.aggregationBasis ??
+        resolveStoredLinkAggregationBasis({
+          matchTruth: l.matchTruth,
+          verified: l.verified,
+          crossSellerVerdict: l.crossSellerVerdict,
+        }),
     ]),
   );
   const exactShopRecords: PriceObservationRecord[] = [];

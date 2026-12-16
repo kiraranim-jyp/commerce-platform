@@ -68,6 +68,12 @@ interface StoredLink {
   verified: boolean;
   status: "ACTIVE" | "PAUSED" | "BROKEN_LINK";
   updatedAt: string;
+  /**
+   * 🔵 CORE SPRINT 3 후속 — 실제 저장 계층(`upsertDomesticProductLink`)이 쓰는 두 칸(055 `cross_seller_verdict` ·
+   *    084/085 `aggregation_basis`)을 이 모형도 담는다. 🔴 전엔 빠져 있어 «운영보다 가난한 저장» 을 재고 있었다.
+   */
+  crossSellerVerdict: string | null;
+  aggregationBasis: string | null;
 }
 
 const hoisted = vi.hoisted(() => ({
@@ -133,6 +139,8 @@ vi.mock("../../../domestic-price-sources/_lib/domestic-product-link", async (imp
         verified: input.verified as boolean,
         status: "ACTIVE",
         updatedAt: "2026-09-16T00:00:00.000Z",
+        crossSellerVerdict: (input.crossSellerVerdict as string | null | undefined) ?? null,
+        aggregationBasis: (input.aggregationBasis as string | null | undefined) ?? null,
       };
       const existing = hoisted.storedLinks.findIndex((l) => l.id === link.id);
       if (existing >= 0) hoisted.storedLinks[existing] = link;
@@ -421,7 +429,11 @@ describe("MATCHING-FIX-01 ②: 매칭 근거가 링크 행에 적힌다", () => 
 
     const link = hoisted.storedLinks[0]!;
     // 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 축 합계 SAME 은 품번 근거가 아니다(matching-2.0-integration NOTE).
-    expect(link.matchTruth).toBe("TEXT_CONFIRMED");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(link.matchTruth).toBe("SIMILAR");
+    expect(link.crossSellerVerdict).toBe("SAME");
+    expect(link.aggregationBasis).toBe("AXIS_SCORE");
     expect(link.verified).toBe(false);
     expect(priceTierFromLink(link)).toBe("COMPARISON");
 
@@ -434,7 +446,9 @@ describe("MATCHING-FIX-01 ②: 매칭 근거가 링크 행에 적힌다", () => 
     expect(link.matchReasons.some((r) => r.includes("입력 텍스트등급="))).toBe(true);
     expect(link.matchReasons.some((r) => r.includes("품번증거=unavailable"))).toBe(true);
     expect(link.matchReasons.some((r) => r.includes("교차판매처=SAME"))).toBe(true);
-    expect(link.matchReasons.some((r) => r.includes("→ TEXT_CONFIRMED"))).toBe(true);
+    // 🔵 CORE SPRINT 3 후속 — 근거 기록 줄도 실제 matchTruth(SIMILAR)를 적는다 · 위장 값(TEXT_CONFIRMED)을 적지 않는다.
+    expect(link.matchReasons.some((r) => r.includes("→ SIMILAR"))).toBe(true);
+    expect(link.matchReasons.some((r) => r.includes("→ TEXT_CONFIRMED"))).toBe(false);
   });
 
   /**

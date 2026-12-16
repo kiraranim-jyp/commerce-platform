@@ -51,7 +51,8 @@ describe("MT-01 P1/P2 — 운영 owner 의 값을 그대로 기록한다", () =>
 
   /** 🔴 MT-P2 — `priceTier` 의 owner 는 `priceTierFromLink` 이고 runner 가 부른다. */
   it("MT-P2 🔴 `priceTier` 는 운영 반환값 그대로다", () => {
-    expect(RUNNER_CODE).toContain("priceTier: priceTierFromLink({ matchTruth: evidenceDecision.truth, verified })");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — tier 는 증거 등급(verdict 포함)에서 파생 ⟹ 호출이 verdict 를 «추가로» 넘긴다(기존 두 인자는 그대로 단언). */
+    expect(RUNNER_CODE).toMatch(/priceTier: priceTierFromLink\(\{\s*matchTruth: evidenceDecision\.truth,\s*verified,\s*crossSellerVerdict: best\.crossSellerVerdict \?\? null,\s*\}\)/);
     expect(CODE).toContain('tier: j.kind === "JUDGED" && isBest ? j.priceTier : null');
     /** 🔴 하니스가 스스로 만들지 않는다. */
     expect(CODE, "🔴 하니스가 tier 를 재계산한다").not.toContain("priceTierFromLink(");

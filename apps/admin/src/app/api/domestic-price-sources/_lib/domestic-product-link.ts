@@ -1,5 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { CrossSellerVerdict, MatchTruth } from "@commerce/crawler";
+import {
+  matchEvidenceClass,
+  type MatchEvidenceClass,
+} from "@commerce/crawler/src/comparison-search/match-truth-rank";
 import type {
   DomesticAggregationBasis,
   DomesticAggregationBasisSource,
@@ -87,11 +91,43 @@ export function toDomesticMatchType(matchLevel: "very_high" | "high" | "medium" 
  */
 export type DomesticPriceTier = "EXACT" | "COMPARISON" | "REFERENCE" | "EXCLUDED";
 
-export function priceTierFromLink(link: Pick<DomesticProductLink, "matchTruth" | "verified">): DomesticPriceTier {
-  if (link.matchTruth === "EXACT_IDENTIFIER" || link.matchTruth === "STRONG_IDENTIFIER") return "EXACT";
-  if (link.matchTruth === "TEXT_CONFIRMED") return "COMPARISON";
-  if (link.matchTruth === "SIMILAR") return "REFERENCE";
-  if (link.matchTruth === "CONFLICT" || link.matchTruth === "INSUFFICIENT_EVIDENCE") return "EXCLUDED";
+/**
+ * 🔵🔵🔵 CORE SPRINT 3 후속(CPO 확정 2026-12-16) — **Price Tier 는 «증거 등급» 에서 파생한다.**
+ *
+ *    CODE_CONFIRMED → EXACT · NAME_ONLY / AXIS_SCORE / PRESUMED_SAME / TEXT_SCORE → COMPARISON ·
+ *    SIMILAR → REFERENCE · INSUFFICIENT_EVIDENCE / CONFLICT → EXCLUDED · 레거시(matchTruth null) → verified ? EXACT : COMPARISON
+ *
+ * 🔴 왜 — matchTruth 가 축 합계 SAME·PRESUMED_SAME 을 더 이상 `TEXT_CONFIRMED` 로 위장하지 않는다(둘 다 `SIMILAR`).
+ *    matchTruth 만 보면 그 둘이 REFERENCE 로 떨어지므로 **verdict·저장 근거를 함께** 읽는다(`matchEvidenceClass` 단일 owner).
+ * 🟢 **기존 집계 보장 불변** — 등급→tier 결과가 변경 전 matchTruth→tier 와 같다(GT 계약이 잠근다).
+ *    국내 금액 투입은 여전히 `aggregation_basis` 자격 게이트가 결정한다(이 tier 가 아니다).
+ * 🔴 판정(verdict)은 이 tier 에 종속되지 않는다 — 여기는 읽기만 한다.
+ */
+export const PRICE_TIER_BY_EVIDENCE_CLASS: Readonly<Record<MatchEvidenceClass, DomesticPriceTier>> = {
+  CODE_CONFIRMED: "EXACT",
+  NAME_ONLY: "COMPARISON",
+  AXIS_SCORE: "COMPARISON",
+  PRESUMED_SAME: "COMPARISON",
+  TEXT_SCORE: "COMPARISON",
+  SIMILAR: "REFERENCE",
+  INSUFFICIENT_EVIDENCE: "EXCLUDED",
+  CONFLICT: "EXCLUDED",
+};
+
+export function priceTierFromLink(
+  link: Pick<DomesticProductLink, "matchTruth" | "verified"> & {
+    /** 저장 칸 `cross_seller_verdict` 또는 실시간 판정값(문자열 그대로 받는다). */
+    crossSellerVerdict?: string | null;
+    /** 저장 칸 `aggregation_basis`. */
+    aggregationBasis?: string | null;
+  },
+): DomesticPriceTier {
+  const evidenceClass = matchEvidenceClass({
+    matchTruth: link.matchTruth,
+    crossSellerVerdict: link.crossSellerVerdict ?? null,
+    aggregationBasis: link.aggregationBasis ?? null,
+  });
+  if (evidenceClass != null) return PRICE_TIER_BY_EVIDENCE_CLASS[evidenceClass];
   return link.verified ? "EXACT" : "COMPARISON";
 }
 

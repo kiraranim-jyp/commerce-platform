@@ -19,22 +19,28 @@ import { deriveMatchTruth } from "../match-truth";
  * 「확인 못 했다」의 취급이 그대로인지 여기서 센다.
  */
 
+/**
+ * 🔵 CORE SPRINT 3 후속(CPO 확정 2026-12-16) — PRESUMED_SAME 의 matchTruth 가 `TEXT_CONFIRMED` → `SIMILAR` 로 바뀌었다
+ *    (TEXT_CONFIRMED 는 «정확한 상품명» 전용). 🟢 이 파일이 지키는 성질 — 「식별자 단독 승격(EXACT/STRONG)이 막힌다」 — 은
+ *    그대로다(SIMILAR 도 식별자 등급이 아니다). tier COMPARISON 은 증거 등급 PRESUMED_SAME 이 지킨다
+ *    (core-sprint3-match-evidence-tier-contract B-1 이 전수로 잠근다).
+ */
 const b = (...list: CrossSellerBlocker[]) => list.map((blocker) => ({ blocker }));
 
 describe("① 🔴 품번 재사용 — 관측된 차이가 있으면 식별자 단독 승격을 막는다", () => {
   it("같은 판매처가 두 상품으로 진열했다 + 품번 exact → EXACT 아님", () => {
     /* 실측 7쌍의 구조 그대로다. 품번은 같고, 판매처가 스스로 둘로 진열했다. */
     expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", b("SAME_SELLER_DISTINCT_LISTING"))).toBe(
-      "TEXT_CONFIRMED",
+      "SIMILAR" /* 🔵 후속: PRESUMED → SIMILAR(TEXT_CONFIRMED 위장 제거) */,
     );
     expect(deriveMatchTruth("high", "exact", "PRESUMED_SAME", b("SAME_SELLER_DISTINCT_LISTING"))).toBe(
-      "TEXT_CONFIRMED",
+      "SIMILAR" /* 🔵 후속: PRESUMED → SIMILAR(TEXT_CONFIRMED 위장 제거) */,
     );
   });
 
   it("품번 partial 도 같다 — Misha&Puff 두 쌍의 구조", () => {
     expect(deriveMatchTruth("low", "partial", "PRESUMED_SAME", b("SAME_SELLER_DISTINCT_LISTING"))).toBe(
-      "TEXT_CONFIRMED",
+      "SIMILAR" /* 🔵 후속: PRESUMED → SIMILAR(TEXT_CONFIRMED 위장 제거) */,
     );
   });
 
@@ -82,7 +88,7 @@ describe("② 🔴 「확인 못 했다」로는 깎지 않는다", () => {
    */
   it("BRAND_UNCONFIRMED — SIMILAR 에서는 승격이 그대로, PRESUMED_SAME 에서는 막힌다", () => {
     // 🔴 좁아진 칸: PRESUMED_SAME 은 보류 사유가 「확인 못 함」뿐이어도 EXACT 가 아니다.
-    expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", b("BRAND_UNCONFIRMED"))).toBe("TEXT_CONFIRMED");
+    expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", b("BRAND_UNCONFIRMED"))).toBe("SIMILAR" /* 🔵 후속: PRESUMED → SIMILAR(TEXT_CONFIRMED 위장 제거) */);
     // 🟢 포레포레 골든케이스는 그대로 산다 — 모르는 것으로 식별자를 깎지 않는다.
     expect(deriveMatchTruth("low", "partial", "SIMILAR", b("BRAND_UNCONFIRMED"))).toBe("STRONG_IDENTIFIER");
     // 그리고 UNKNOWN 에서도 그대로다(CPO 범위 밖).
@@ -135,7 +141,7 @@ describe("③ 🔴 기존 정책이 그대로다", () => {
    *  않으므로 두 경로 모두에서 선다. */
   it("보류가 «없어도» PRESUMED_SAME 은 막히고, 그 밖의 식별자 승격은 예전과 같다", () => {
     // 🔴 결정 1 — blockers 가 비어 있어도 verdict 만으로 막는다.
-    expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", [])).toBe("TEXT_CONFIRMED");
+    expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", [])).toBe("SIMILAR" /* 🔵 후속: PRESUMED → SIMILAR(TEXT_CONFIRMED 위장 제거) */);
     // 🟢 나머지는 한 글자도 바뀌지 않았다 — 과잉 차단이 아니라는 대조군.
     expect(deriveMatchTruth("high", "exact", undefined, undefined)).toBe("EXACT_IDENTIFIER");
     expect(deriveMatchTruth("low", "exact")).toBe("STRONG_IDENTIFIER");
@@ -162,7 +168,7 @@ describe("③ 🔴 기존 정책이 그대로다", () => {
 
   it("교차판매처 SAME 의 승격은 그대로다 — Smallable 430701 ↔ Bobo B226AC114 경로", () => {
     expect(deriveMatchTruth("low", "unavailable", "SAME")).toBe("STRONG_IDENTIFIER");
-    expect(deriveMatchTruth("low", "unavailable", "PRESUMED_SAME")).toBe("TEXT_CONFIRMED");
+    expect(deriveMatchTruth("low", "unavailable", "PRESUMED_SAME")).toBe("SIMILAR" /* 🔵 후속: PRESUMED → SIMILAR(TEXT_CONFIRMED 위장 제거) */);
   });
 
   it("SIMILAR 로는 여전히 «올리지 않는다»(P0-A.29-F R1)", () => {

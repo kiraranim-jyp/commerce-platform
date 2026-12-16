@@ -445,3 +445,36 @@ typecheck admin 0 · shared 0 · listing 5 / category 3 / pricing 4 / crawler 5(
 - 030 어휘 안의 대안: `INSUFFICIENT_EVIDENCE`(tier EXCLUDED). 🔴 축 합계 SAME 만 바꾸면 **PRESUMED(약) > SAME(강)** 등급 역전.
   🔴 최종값이 텍스트 등급(`textOnly`)과 max 라 한 줄 변경으로 닫히지 않는다 ⟹ **tier·표시·참고집계 소비 재정의** 가 필요.
 - 🟢 지금 보장되는 것은 **집계층**: AXIS_SCORE·NAME_ONLY 자동 집계 0 · CODE_CONFIRMED = 실제 품번 근거만(G-2~G-4).
+
+## 14. 후속 — Identity / matchTruth / Price Tier 계약 정합성(CPO 확정 2026-12-16 · 기준 `a732fe50`)
+
+🟢 §13-5 의 열린 충돌을 **닫았다**. 🔴 migration 0 · enum 추가 0 · INSUFFICIENT 일괄 치환 0 · GT 변경 0 · Production 0.
+
+### 14-1. 다섯 축(한 칸 = 한 뜻)
+| 축 | 소유 | 값 |
+|---|---|---|
+| Identity Verdict | `compareCrossSellerProducts` | SAME / PRESUMED_SAME / SIMILAR / UNKNOWN / CONFLICT |
+| matchTruth | `deriveMatchTruth` | 식별자·상품명 **증거의 뜻** — 🔴 SAME·PRESUMED 판정에서 TEXT_CONFIRMED = 브랜드+정확 상품명 전용 |
+| aggregation_basis | `resolveDomesticAggregationProvenance` | CODE_CONFIRMED / NAME_ONLY / AXIS_SCORE / SELLER_* / NOT_SAME(불변) |
+| **증거 등급(신규 · 단일 owner)** | `matchEvidenceClass`(crawler leaf `match-truth-rank.ts`) | CODE_CONFIRMED > NAME_ONLY > AXIS_SCORE > PRESUMED_SAME > TEXT_SCORE > SIMILAR > INSUFFICIENT > CONFLICT |
+| Price Tier | `priceTierFromLink` → `PRICE_TIER_BY_EVIDENCE_CLASS` | CODE→EXACT · NAME/AXIS/PRESUMED/TEXT_SCORE→COMPARISON · SIMILAR→REFERENCE · 나머지 EXCLUDED |
+| Aggregation Eligibility | `domesticAggregationEligibility(basis)` | 불변(INCLUDED = CODE_CONFIRMED·SELLER_CONFIRMED) |
+
+### 14-2. 바뀐 것
+- `deriveMatchTruth` — 축 합계 SAME·PRESUMED_SAME: `TEXT_CONFIRMED` → **`SIMILAR`**(텍스트 high 도 상한). 그 외 칸 변화 0(그리드 2,688칸 계약 B-1b).
+- Price Tier — matchTruth 단독 → **증거 등급**(verdict·저장 근거 함께). 🟢 **그리드 2,688칸 · GT 66쌍 tier 변화 0**(B-1 · C-1).
+- 화면 — `identityMatchDisplay` PRESUMED(SIMILAR) → 🟡 유지 · 🔴 식별자 등급은 깎지 않는다(회귀가 잡은 결함 · E-1).
+  `matchEvidenceNote`(근거 문장) · 정렬 `compareDomesticCandidateTrust` 1차 키 = 증거 등급(역전 0 · E-3) · 레이더 `bestEvidenceClass`.
+- 🔴 **링크 API 가 `crossSellerVerdict` 를 화면에 싣지 않고 있었다**(Panel 타입 주석은 「이미 내려준다」였다 · 거짓) → `crossSellerVerdict`·`aggregationBasis` 추가.
+- 읽기 쪽 재계산 owner `resolveStoredLinkAggregationBasis`(저장 verdict SAME 만 함께 읽음 · 그 외 결과 불변 · D-2).
+- 하니스 — `same05Judge` 에 운영과 같은 7번째 인자(identityBasis) · 과거 기준선은 **고정 사본** `historical/match-truth-a732fe50.ts`.
+  테스트 저장 모형 2개가 `cross_seller_verdict`·`aggregation_basis` 를 담지 않던 결함 정정(운영보다 가난한 저장).
+
+### 14-3. 🟡 CPO 결정 사안(기존 승인 정책을 적용했다)
+- 판정 **SIMILAR·UNKNOWN + 텍스트 등급 high 이상** 은 여전히 `TEXT_CONFIRMED` 다 — 기존 승인 계약 **P0-A.29-F R1**
+  (「교차판매처는 텍스트 등급을 올리지도 내리지도 않는다」)과 충돌해 그 정책을 적용했다. 증거 등급은 **`TEXT_SCORE`** 로 따로
+  부른다(NAME_ONLY 아님 · 정렬 역전 방지). 바꾸면 그 칸 tier COMPARISON → REFERENCE(그리드 2칸 · 금액 영향 0).
+- 판정 없음(레거시 텍스트 등급) TEXT_CONFIRMED 도 불변(resolver ⑤-b 와 같은 분류 · NAME_ONLY).
+
+### 14-4. 계약
+`core-sprint3-match-evidence-tier-contract.test.ts`(A 판정 규칙 6 · B 그리드 parity · C GT 다섯 축 표 · D 저장/읽기 · E 화면 · F 배선).

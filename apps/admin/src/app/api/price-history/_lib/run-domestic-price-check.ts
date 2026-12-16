@@ -1369,7 +1369,12 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
     matchReasons,
     evidenceDecision,
     // 🔴 최종 owner. 새로 계산하지 않고 그 함수를 부른다.
-    priceTier: priceTierFromLink({ matchTruth: evidenceDecision.truth, verified }),
+    /** 🔵 CORE SPRINT 3 후속 — 증거 등급(verdict 포함)에서 파생한다(축 합계 SAME·PRESUMED 의 matchTruth 는 SIMILAR). */
+    priceTier: priceTierFromLink({
+      matchTruth: evidenceDecision.truth,
+      verified,
+      crossSellerVerdict: best.crossSellerVerdict ?? null,
+    }),
   };
 }
 
@@ -2609,7 +2614,12 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
          */
         priceTier: priceTierWithVerifiedSame({
           url: best.url,
-          autoTier: priceTierFromLink({ matchTruth: finalMatchTruth, verified: finalVerified }),
+          /** 🔵 CORE SPRINT 3 후속 — 증거 등급은 verdict 를 함께 읽는다(축 합계 SAME·PRESUMED 의 matchTruth 는 SIMILAR). */
+          autoTier: priceTierFromLink({
+            matchTruth: finalMatchTruth,
+            verified: finalVerified,
+            crossSellerVerdict: best.crossSellerVerdict ?? null,
+          }),
           verifiedSameUrlKeys: input.verifiedSameUrlKeys,
         }),
         /**

@@ -5,6 +5,10 @@ import { compareCrossSellerProducts } from "@commerce/crawler/src/comparison-sea
 /** 🔴 HISTORICAL CONTROL 전용(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — 과거 판정기 고정 사본(db00dee4). 운영 경로 사용 금지. */
 import { compareCrossSellerProducts as compareCrossSellerProductsHistorical } from "./historical/cross-seller-db00dee4";
 import { deriveMatchTruth } from "@commerce/crawler/src/comparison-search/match-truth";
+import {
+  deriveMatchTruth as deriveMatchTruthA732fe50,
+  priceTierFromLinkA732fe50,
+} from "./historical/match-truth-a732fe50";
 import type { ProductFacts } from "@commerce/shared";
 import { buildProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
 import { priceTierFromLink } from "../../../domestic-price-sources/_lib/domestic-product-link";
@@ -146,12 +150,18 @@ export function same05Judge(origin: ProductFacts, cand: ProductFacts) {
     cross.conflicts,
     /** 🔴 색상 미확인 술어를 **지어내지 않는다** — 후보 색상이 없으면 그 상태다. */
     !cand.colorText,
+    /**
+     * 🔵🔵 CORE SPRINT 3 후속 — **운영과 같은 7번째 인자**(`match.ts` → `attach-match-truth`/`decision` 이 넘긴다).
+     *    🔴 전엔 이 하니스만 빠뜨려 축 합계 SAME 을 레거시 경로(STRONG_IDENTIFIER)로 읽었다 — 하니스 ↔ 운영 인자 차이.
+     */
+    cross.identityBasis,
   );
   return {
     cross,
     code: String(code),
     truth: String(truth),
-    tier: priceTierFromLink({ matchTruth: truth, verified: false }),
+    /** 🔵 CORE SPRINT 3 후속 — 운영처럼 verdict 를 함께 넘긴다(Price Tier 는 증거 등급에서 파생). */
+    tier: priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: cross.verdict }),
   };
 }
 
@@ -163,12 +173,16 @@ export function same05Judge(origin: ProductFacts, cand: ProductFacts) {
 export function same05JudgeHistorical(origin: ProductFacts, cand: ProductFacts) {
   const cross = compareCrossSellerProductsHistorical(origin, cand);
   const code = compareModelCode(origin.brandModelCode, cand.brandModelCode);
-  const truth = deriveMatchTruth("low", code, cross.verdict, cross.blockers, cross.conflicts, !cand.colorText);
+  /**
+   * 🔵 CORE SPRINT 3 후속 — matchTruth·tier 도 **과거 고정 사본(a732fe50)** 으로 낸다. 후속 계약(TEXT_CONFIRMED = 정확 상품명 전용)이
+   *    과거 기준선의 matchTruth 문자열을 바꾸지 않게 하는 분리다(기대값 변경 0).
+   */
+  const truth = deriveMatchTruthA732fe50("low", code, cross.verdict, cross.blockers, cross.conflicts, !cand.colorText);
   return {
     cross,
     code: String(code),
     truth: String(truth),
-    tier: priceTierFromLink({ matchTruth: truth, verified: false }),
+    tier: priceTierFromLinkA732fe50({ matchTruth: truth, verified: false }),
   };
 }
 

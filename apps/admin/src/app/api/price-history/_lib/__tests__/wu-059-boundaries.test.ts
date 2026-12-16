@@ -86,7 +86,7 @@ function judge(candId: string, level: "very_high" | "low" = "very_high") {
     blockers: (cross.blockers ?? []).map((b) => b.blocker),
     modelCode,
     truth,
-    tier: priceTierFromLink({ matchTruth: truth, verified: false } as never),
+    tier: /* 🔵 CORE SPRINT 3 후속 — 운영처럼 verdict 를 함께 넘긴다(Price Tier = 증거 등급) */ priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: cross.verdict } as never),
   };
 }
 
@@ -305,7 +305,7 @@ describe("전수 재현 (GT 캐시 필요 · 없으면 skip)", () => {
       const cross = compareCrossSellerProducts(oo as never, cc as never) as { verdict: string; blockers?: { blocker: string }[]; conflicts?: unknown[] };
       const dCode = (cc.brandModelCode as string | null) ?? confirmBrandCodeInEvidence(oCode, { title: cached.candidate?.title ?? "", url: r.candidateUrl });
       const truth = deriveMatchTruth("very_high", compareModelCode(oCode, dCode ?? null) as never, cross.verdict as never, (cross.blockers ?? []) as never, (cross.conflicts ?? []) as never, isColorUnverified(oo.colorText ?? null, (cc.colorText as string | null) ?? null));
-      const t = { tier: priceTierFromLink({ matchTruth: truth, verified: false } as never) };
+      const t = { tier: /* 🔵 CORE SPRINT 3 후속 — 운영처럼 verdict 를 함께 넘긴다(Price Tier = 증거 등급) */ priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: cross.verdict } as never) };
       if (t.tier === "EXACT") {
         exact++;
         if (r.humanGt === "SAME") exactSame++;

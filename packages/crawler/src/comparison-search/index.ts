@@ -137,6 +137,8 @@ export { normalizeMatchingTitle } from "./title-normalize";
  * scoreCandidateMatch/classifyMatchLevel/decideCandidateEvidence 전부 미변경. */
 export { deriveMatchTruth, isColorUnverified, MATCH_TRUTH_RANK } from "./match-truth";
 export type { MatchTruth } from "./match-truth";
+export { matchEvidenceClass, MATCH_EVIDENCE_CLASS_RANK } from "./match-truth-rank";
+export type { MatchEvidenceClass, MatchEvidenceClassInput } from "./match-truth-rank";
 /** P-9-A(대표님 지시, 2026-08-30) — 국내 동일상품 후보를 verified 우선(그 안에서
  * 식별자 근거 우선, 그다음 confidence)으로 화면에 보여준다. 새 판정 로직이 아니라
  * 이미 API가 돌려주는 필드만으로 정렬 순서를 정하는 presentation-layer 함수. */

@@ -18,6 +18,7 @@ import {
 import { scoreCandidateMatch } from "@commerce/crawler/src/comparison-search/match";
 import type { ProductFacts } from "@commerce/shared";
 import { priceTierFromLink } from "../domestic-product-link";
+import { matchEvidenceClass } from "@commerce/crawler/src/comparison-search/match-truth-rank";
 
 /**
  * MATCHING-FIX-01 Phase B/E(CEO 지시, 2026-09-16) — **판정 하나가 가격까지 가는
@@ -95,8 +96,9 @@ function chain(
   // verified 를 «보지 않는다»(domestic-product-link.ts 의 priceTierFromLink — 네
   // 단계 분기가 전부 matchTruth 로 끝나고, verified 는 레거시 null 행에서만 쓰인다)
   // — 그 사실을 양쪽 verified 로 한 번에 확인한다.
-  const withTrue = priceTierFromLink({ matchTruth: truth, verified: true });
-  const withFalse = priceTierFromLink({ matchTruth: truth, verified: false });
+  // 🔵 CORE SPRINT 3 후속 — 운영은 tier 를 verdict 와 함께 계산한다(증거 등급) ⟹ 하니스도 같은 인자를 넘긴다.
+  const withTrue = priceTierFromLink({ matchTruth: truth, verified: true, crossSellerVerdict: verdict });
+  const withFalse = priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: verdict });
   expect(withTrue).toBe(withFalse);
   return { verdict, modelCode, truth, tier: withTrue };
 }
@@ -256,14 +258,17 @@ describe("MATCHING-FIX-01 ②: 삭제된 isSameProductForPricing 의 의도", ()
     for (const modelCode of ["exact", "partial"] as const) {
       for (const level of ["low", "medium", "high", "very_high"] as const) {
         const truth = deriveMatchTruth(level, modelCode, "PRESUMED_SAME");
-        if (priceTierFromLink({ matchTruth: truth, verified: false }) === "EXACT") {
+        if (priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: "PRESUMED_SAME" }) === "EXACT") {
           reachedExact.push(`${level}/${modelCode}`);
         }
         // 🔴 EXACT 가 아니라는 것만으로는 부족하다 — CONFLICT 로 흘러가지도 않아야
         //    한다(「증거가 약하다」 ≠ 「다른 상품이다」). 보수적 non-EXACT 하나로
         //    모인다: 제한적 가격 참고.
-        expect(truth).toBe("TEXT_CONFIRMED");
-        expect(priceTierFromLink({ matchTruth: truth, verified: false })).toBe("COMPARISON");
+        // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — PRESUMED 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용).
+        //    「제한적 가격 참고(COMPARISON)」는 증거 등급 PRESUMED_SAME 이 그대로 지킨다 — 아래 두 줄이 그것을 단언한다.
+        expect(truth).toBe("SIMILAR");
+        expect(matchEvidenceClass({ matchTruth: truth, crossSellerVerdict: "PRESUMED_SAME" })).toBe("PRESUMED_SAME");
+        expect(priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: "PRESUMED_SAME" })).toBe("COMPARISON");
       }
     }
     expect(reachedExact).toEqual([]);
@@ -334,7 +339,9 @@ describe("MATCHING-FIX-01 ③: 같은 품번을 여러 상품이 나눠 쓴다",
       expect(r.modelCode).toBe("exact");
       expect(r.verdict).toBe("PRESUMED_SAME"); // 판정기는 「같다고 확정하지 않았다」
       expect(r.tier).not.toBe("EXACT"); // ← 사고가 닫힌 자리
-      expect(r.truth).toBe("TEXT_CONFIRMED"); // 보수적 non-EXACT
+      // 🔵 CORE SPRINT 3 후속 — 보수적 non-EXACT 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 위장 제거) · 등급은 PRESUMED_SAME.
+      expect(r.truth).toBe("SIMILAR");
+      expect(matchEvidenceClass({ matchTruth: r.truth, crossSellerVerdict: r.verdict })).toBe("PRESUMED_SAME");
       expect(r.tier).toBe("COMPARISON"); // 제한적 가격 참고
     }
   });

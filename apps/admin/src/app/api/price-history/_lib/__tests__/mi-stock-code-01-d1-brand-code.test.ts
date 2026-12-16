@@ -81,7 +81,9 @@ describe("CPO 최종 보완 — 이미 배포된 D1 의 «브랜드 미확인 + 
   it("⑤ 🔴 브랜드 미확인 + 품번 완전 일치 → 집계 제외(전에는 CODE_CONFIRMED 였다)", () => {
     const r = d1("B226AC009", "Hug Hairy Monster T-shirt", "[보보쇼즈] Hug Hairy Monster T-shirt B226AC009", null);
     expect(r.blockers).toContain("BRAND_UNCONFIRMED");
-    expect(r.truth).toBe("TEXT_CONFIRMED");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 보류(PRESUMED)의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 위장 제거) · 식별자 등급이 아니다. */
+    expect(r.truth).toBe("SIMILAR");
+    expect(["EXACT_IDENTIFIER", "STRONG_IDENTIFIER"]).not.toContain(r.truth);
     expect(r.basis).not.toBe("CODE_CONFIRMED");
     expect(r.included).toBe(false);
   });

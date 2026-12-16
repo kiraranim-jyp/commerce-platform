@@ -50,6 +50,12 @@ interface StoredLink {
   matchReasons: string[];
   verified: boolean;
   status: "ACTIVE" | "PAUSED" | "BROKEN_LINK";
+  /**
+   * 🔵 CORE SPRINT 3 후속 — 실제 저장 계층(`upsertDomesticProductLink`)이 쓰는 두 칸(055 `cross_seller_verdict` ·
+   *    084/085 `aggregation_basis`)을 이 모형도 담는다. 🔴 전엔 빠져 있어 «운영보다 가난한 저장» 을 재고 있었다.
+   */
+  crossSellerVerdict: string | null;
+  aggregationBasis: string | null;
 }
 
 const hoisted = vi.hoisted(() => ({
@@ -112,6 +118,8 @@ vi.mock("../../../domestic-price-sources/_lib/domestic-product-link", async (imp
         matchReasons: (input.matchReasons as string[]) ?? [],
         verified: input.verified as boolean,
         status: "ACTIVE",
+        crossSellerVerdict: (input.crossSellerVerdict as string | null | undefined) ?? null,
+        aggregationBasis: (input.aggregationBasis as string | null | undefined) ?? null,
       };
       const existing = hoisted.storedLinks.findIndex((l) => l.id === link.id);
       if (existing >= 0) hoisted.storedLinks[existing] = link;
@@ -372,6 +380,7 @@ describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들�
    *    Smallable 430701 ↔ Bobo B226AC114 는 품번(Smallable 쪽 없음)도 정확한 상품명(「Zipped Sweat Organic Cotton」 ↔
    *    「Bolder half zipped sweatshirt」)도 없이 다섯 축 합계로만 SAME 이 된 쌍이다 ⟹ CODE_CONFIRMED·자동확정·
    *    동일상품(EXACT) 집계 금지. 판정(SAME)은 그대로이고 근거 등급만 TEXT_CONFIRMED · 티어 COMPARISON 이다.
+   *    🔵 CORE SPRINT 3 후속 — 그 「TEXT_CONFIRMED」 는 위장이었다 ⟹ matchTruth SIMILAR · 증거 등급 AXIS_SCORE · 티어 COMPARISON(불변).
    *    🔴 이전 기대(STRONG_IDENTIFIER · EXACT)는 그 오분류 자체였다 — 반증(CONFLICT ⟹ 가격 0) 계약은 불변.
    */
   it("Smallable 430701 → Bobo B226AC114: 링크가 동일상품 등급으로 저장된다", async () => {
@@ -381,8 +390,11 @@ describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들�
     expect(result.linksCreatedOrUpdated).toBe(1);
     const link = hoisted.storedLinks[0]!;
     expect(link.externalUrl).toContain("b226ac114");
-    // 🔵 세션 4 — 축 합계 SAME ⟹ 근거 등급 TEXT_CONFIRMED · 자동확정 없음(위 NOTE).
-    expect(link.matchTruth).toBe("TEXT_CONFIRMED");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(link.matchTruth).toBe("SIMILAR");
+    expect(link.crossSellerVerdict).toBe("SAME");
+    expect(link.aggregationBasis).toBe("AXIS_SCORE");
     expect(link.verified).toBe(false);
     // 근거가 남는다 — 「축 합계 SAME · 품번 근거 아님」이라고 적는다. "modelCode 일치"라고 적지 않는다.
     expect(link.matchReasons.some((r) => r.includes("축 합계 SAME") && r.includes("품번 근거가 아니다"))).toBe(true);
@@ -448,8 +460,10 @@ describe("방향이 바뀌어도 같은 관계가 저장된다", () => {
     const backward = { truth: hoisted.storedLinks[0]!.matchTruth, tier: priceTierFromLink(hoisted.storedLinks[0]!) };
 
     expect(backward).toEqual(forward);
-    // 🔵 세션 4 — 방향과 무관하게 같은 등급(축 합계 SAME ⟹ TEXT_CONFIRMED).
-    expect(backward.truth).toBe("TEXT_CONFIRMED");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(backward.truth).toBe("SIMILAR");
+    expect(backward.tier).toBe("COMPARISON");
   });
 });
 
@@ -480,8 +494,10 @@ describe("🔴 다른 상품 가능성은 가격 어디에도 들어가지 않�
     await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
 
     expect(hoisted.storedLinks[0]!.externalUrl).toContain("b226ac114");
-    // 🔵 세션 4 — 대표 선정은 그대로(반증 후보가 빠진다) · 등급만 축 합계 SAME ⟹ TEXT_CONFIRMED.
-    expect(hoisted.storedLinks[0]!.matchTruth).toBe("TEXT_CONFIRMED");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(hoisted.storedLinks[0]!.matchTruth).toBe("SIMILAR");
+    expect(hoisted.storedLinks[0]!.crossSellerVerdict).toBe("SAME");
     expect(aggregateLikeMi().basis).toBe("COMPARISON");
   });
 });
