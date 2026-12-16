@@ -2639,6 +2639,7 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 > - MI 범위 — 원상품 → 자동 후보 → 실제 페이지 → Identity → 국내 확인가 / 해외 원가 → 최종 판정. 🔴 「우리 제품은 사이트 목록 관리 도구가 아니다」.
 > - 역할 — CPO 전략·범위 · CTO 조사·구현·검증 · Production 반영은 **별도 승인**.
 > - 🔵 **CORE MI SPRINT 2 정정(2026-12-16)** — 🔴 **Main Story 영구 제외**(검색·후보·판정·테스트·GT·fixture·과거 재평가 · 기존 `excluded-brands.ts` + 직접 검색 라우트 둘 · 재등장 차단 계약 `mi-brand-exclusion-02-permanent`). 활성 표본 27쌍·5상품 기준 — 사람 SAME 일치 9/17 · 자동 집계 3(전부 품번 근거 · 사람 DIFFERENT 0). 「색상 최우선」 결론은 Main Story(C22) 근거라 **폐기** · 새 1순위 = **브랜드 증거**(놓침 3/8 · 거짓 개방 0). trenbe C06 = **canonical SAME**(CEO 재판정 2026-10-27 · GT_CONFLICT 해제). 전문 `docs/CORE-MI-SPRINT-2-EVIDENCE-COVERAGE.md`.
+> - 🔵 **CORE MI SPRINT 3 진행 중(2026-12-16)** — 실제 HTML 재생 하니스 완료(`core-mi-sprint3-html-replay` · 운영 코드 변경 0) · 대상 6건 URL 은 GT 원본에서 고정(`fixtures/sprint3-html/manifest.json`). 🔴 **HTML 6/6 미확보 = 측정 불가** — CTO 환경은 판매처에 닿지 않는다(우회 금지) ⟹ **사용자 브라우저 자료 대기**. 확정 사실 셋: C11·C37 회수 경로(STAGE 7-5)는 이미 있으나 실제 HTML 미검증 · C14 는 후보 표기 `BOBOCHOSES`(공백 없음)·가타카나 단독이 비교기에서 불일치 + 원상품 브랜드 공백(정규화는 CPO 결정 사안) · S1-1·S2-1·S3-1 은 브랜드가 이미 있고 품번·속성이 비어 있다. 전문 `docs/CORE-MI-SPRINT-3-HTML-EVIDENCE.md`.
 
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)

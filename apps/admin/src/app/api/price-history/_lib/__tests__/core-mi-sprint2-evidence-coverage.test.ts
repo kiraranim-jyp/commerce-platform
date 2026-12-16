@@ -1,12 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ProductFacts } from "@commerce/shared";
-import { withConfidence, type ComparisonCandidate, type ComparisonQuery } from "@commerce/crawler";
 import { brandFromHtml } from "@commerce/crawler/src/comparison-search/product-url-facts";
 import { decodeHtmlEntities } from "@commerce/crawler/src/comparison-search/html-entities";
 import { productFactsFromListing } from "@commerce/crawler/src/comparison-search/seller-facts";
-import { matchEvidenceClass } from "@commerce/crawler/src/comparison-search/match-truth-rank";
-import { attachMatchTruth } from "../../../domestic-price-sources/_lib/attach-match-truth";
-import { domesticAggregationEligibility, resolveDomesticAggregationProvenance } from "../domestic-price-aggregation-basis";
+import { judge } from "./sprint-identity-judge";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { SAME05_PAIRS, SAME05_ORIGIN_FACTS, same05Judge } from "./core-same05-gt";
@@ -84,37 +81,6 @@ type Row = {
   verdict: string | null; blockers: string[]; identityBasis: string | null; matchTruth: string | null;
   evidenceClass: string | null; basis: string; eligibility: string; holdCause: string;
 };
-
-async function judge(origin: ProductFacts, cand: ProductFacts, domain: string): Promise<Omit<Row, "id" | "sid" | "domain" | "human" | "gt" | "holdCause">> {
-  const query: ComparisonQuery = { title: origin.title, brand: origin.brand ?? undefined, sourceUrl: origin.sourceUrl, facts: origin };
-  const c: ComparisonCandidate = { title: cand.title, url: cand.sourceUrl, price: null, imageUrl: null, confidence: 0, facts: cand } as ComparisonCandidate;
-  const [scored] = withConfidence(query, [c]);
-  const [res] = await attachMatchTruth(
-    [{ shopId: "s", shopName: domain, domain, status: "ok", candidates: [scored] }] as never,
-    origin.brandModelCode ?? null,
-    origin.colorText ?? null,
-    origin.brand ?? null,
-  );
-  const r = res.candidates[0] as ComparisonCandidate & Record<string, unknown>;
-  const blockers = ((r.crossSellerBlockers as { blocker: string }[] | undefined) ?? []).map((b) => b.blocker);
-  const prov = resolveDomesticAggregationProvenance({
-    matchTruth: (r.matchTruth as never) ?? null,
-    verified: false,
-    axes: (r.crossSellerAxes as never) ?? null,
-    judgementBlockers: (r.crossSellerBlockers as never) ?? null,
-    identityBasis: (r.crossSellerIdentityBasis as never) ?? null,
-    crossSellerVerdict: (r.crossSellerVerdict as string) ?? null,
-  });
-  return {
-    verdict: (r.crossSellerVerdict as string) ?? null,
-    blockers,
-    identityBasis: (r.crossSellerIdentityBasis as string) ?? null,
-    matchTruth: (r.matchTruth as string) ?? null,
-    evidenceClass: matchEvidenceClass({ matchTruth: r.matchTruth as never, crossSellerVerdict: r.crossSellerVerdict as string, aggregationBasis: prov.basis }),
-    basis: prov.basis,
-    eligibility: domesticAggregationEligibility(prov.basis),
-  };
-}
 
 /** 보류·불일치 원인 — 판정기가 낸 blocker 와 페이지 칸 공백을 «그대로» 옮긴다(해석 0). */
 function holdCauseOf(r: Pick<Row, "verdict" | "blockers" | "identityBasis">, origin: ProductFacts, cand: ProductFacts): string {
