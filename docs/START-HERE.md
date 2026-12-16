@@ -2646,6 +2646,7 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 > - 🔵 **KIDS 0~3단계 결과(2026-12-16)** — `docs/KIDS-MI-0TO3-RESULTS-2026-12-16.md`. R4 재측정(현재 코드·활성 범위): 보류 우회 시 사람 SAME 재현 **8→13/17** · 거짓 SAME **+4**(C50·C51·파생 2) · 🟢 국내 가격 오염 **0 유지**(D1). G8 6쌍 baseline 확정. 운영 기록 381행 × 현재 집계 owner — 국내·해외 모두 사람 DIFFERENT 금액 진입 **0**. 국내 확정 SAME 0 의 원인 = 「제목 브랜드 ≠ 페이지 확인」 정책 + 사람 판정 부재(추출 결함 아님). CASE 는 여전히 1상품(원가 관측 데이터 필요).
 > - 🔵 **KIDS 필수정보 흐름 재분석(2026-12-16)** — `docs/KIDS-REQUIRED-INFO-FLOW-2026-12-16.md`. R4 거짓 SAME 4건 = 원본 브랜드 누락 2(C50·C51) + 후보 품번 누락·상품명 불일치 2(파생) · AI 추정값 사용 **0**. 놓친 사람 SAME 9 = 후보 누락 7 · 원본 PASS 1(C14) · 품번 불일치 1(S1-7). 새 흐름은 거짓 SAME 을 막지만 재현율은 8/17 그대로 — 개선 지점은 **원본·후보 필수정보 확보**(Sprint 3 HTML 7건과 겹친다). 운영 코드 변경 0.
 > - 🔵 **브랜드 미확인 사유 분리(CPO 승인 A · 2026-12-16)** — `SOURCE_BRAND_UNCONFIRMED`(원본) / `CANDIDATE_BRAND_UNCONFIRMED`(후보) · 화면 「원본/후보 브랜드 미확인」. 판정·집계 결과 불변(활성 쌍 전부 대조). B 원본 PASS 운영화 보류 · C DIFFERENT 신설 불승인. 상세 `docs/KIDS-REQUIRED-INFO-FLOW-2026-12-16.md` §7.
+> - 🔵 **필수정보 수집 병목 진단(2026-12-16)** — `docs/KIDS-REQUIRED-FIELDS-BOTTLENECK-2026-12-16.md`. 품번 누락(후보 12/22)은 판정 산출에 흔적 0 · 상품명 「누락」 0건(겹침 없음 15건 전부 실제 차이). 반사실 상한: 페이지에서 브랜드를 읽었다면 사람 SAME **8→12/17** · 거짓 SAME 0. 나머지 후보 품번 3건은 HTML 0/7 이라 미측정. 운영 코드 변경 0.
 
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)
