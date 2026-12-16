@@ -287,6 +287,19 @@ export function storableAggregationBasis(basis: DomesticAggregationBasis): Domes
   return STORABLE_AGGREGATION_BASES.has(basis) ? basis : null;
 }
 
+/**
+ * 🔵🔵🔵 CORE SPRINT 3 STEP 4-G — **정식 링크(`domestic_product_links`) 생성 자격** — 이 술어 하나가 owner 다.
+ *    🟢 서버 Identity 가 SAME 이거나 실제 품번 근거(EXACT_IDENTIFIER · STRONG_IDENTIFIER)가 있을 때만 참.
+ *    🔴 HOLD(PRESUMED_SAME · SIMILAR · UNKNOWN · 미판정)·EXCLUDE(CONFLICT) ⟹ 거짓 — 셀러 확인이 있어도 같다
+ *       (셀러 확인은 «재판정 SAME» 뒤의 집계 자격을 연다 · 링크 생성 근거가 아니다 · CPO 1-4).
+ *    🔴 입력은 **서버가 계산한 값** 만 받는다(클라이언트 판정·근거 위조 경로 없음).
+ */
+export function isPermanentLinkAllowed(input: { crossSellerVerdict: string | null; matchTruth: string | null }): boolean {
+  if (input.crossSellerVerdict === "CONFLICT" || input.matchTruth === "CONFLICT") return false;
+  if (input.crossSellerVerdict === "SAME") return true;
+  return input.matchTruth === "EXACT_IDENTIFIER" || input.matchTruth === "STRONG_IDENTIFIER";
+}
+
 export function qualifiesForDomesticPriceAggregation(basis: DomesticAggregationBasis): boolean {
   return basis === "CODE_CONFIRMED" || basis === "SELLER_CONFIRMED";
 }

@@ -64,7 +64,7 @@ export interface GeminiTransientRow {
   description?: string | null;
   /** 🔴 WU-028 — 이 후보가 **어디서 왔는가**. 행에서도 출처가 보여야 한다. */
   /** 🔴 E2E-04 — runner 의 `GeminiTransientEvidence.source` 와 **같은 집합** 이어야 한다. */
-  source?: "GEMINI_DISCOVERY" | "SELLER_URL" | "OVERSEAS_AUTO" | "REVIEWED_SAME" | "DOMESTIC_LISTING" | "WEB_SEARCH" | null;
+  source?: "GEMINI_DISCOVERY" | "SELLER_URL" | "OVERSEAS_AUTO" | "REVIEWED_SAME" | "DOMESTIC_LISTING" | "WEB_SEARCH" | "DOMESTIC_REGISTRY" | null;
   /**
    * 🔴🔴 WU-132 ④ — **후보 대표 이미지.** 셀러가 「동일상품인가」를 가르는 수단이
    *    글자뿐이면 판단이 안 된다 — WU-099 에서 CEO 평가 26건 중 **12건이 「이미지가
@@ -199,7 +199,7 @@ export function priceKrwText(row: GeminiTransientRow): string | null {
 
 /** 🔴 WU-028 — 행에 붙는 **출처** 배지. 입력부와 결과부를 잇는 유일한 표시다. */
 export const SOURCE_LABEL: Record<
-  "GEMINI_DISCOVERY" | "SELLER_URL" | "OVERSEAS_AUTO" | "REVIEWED_SAME" | "DOMESTIC_LISTING" | "WEB_SEARCH",
+  "GEMINI_DISCOVERY" | "SELLER_URL" | "OVERSEAS_AUTO" | "REVIEWED_SAME" | "DOMESTIC_LISTING" | "WEB_SEARCH" | "DOMESTIC_REGISTRY",
   string
 > = {
   SELLER_URL: "직접 입력",
@@ -219,6 +219,8 @@ export const SOURCE_LABEL: Record<
    */
   DOMESTIC_LISTING: "국내 목록 탐색",
   WEB_SEARCH: "AI 검색",
+  /** 🔵 CORE SPRINT 3 4-G — 국내 등록부 검색 후보(정식 링크를 만들지 않은 보류/제외 행). */
+  DOMESTIC_REGISTRY: "국내 판매처 검색",
 };
 
 /**

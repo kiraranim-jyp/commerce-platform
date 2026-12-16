@@ -12,6 +12,7 @@ import { OverseasReferencePrice } from "./OverseasReferencePrice";
  *    같은 내부 토큰을 **그대로 내보내지 않는다**(실제로 그렇게 했다가 회귀가 잡았다).
  */
 import { identityAxisDifferenceTexts } from "./blocker-text";
+import { SellerConfirmationSection, type SellerConfirmationRow } from "./SellerConfirmationSection";
 import {
   DESCRIPTION_EVIDENCE_HEADING,
   DESCRIPTION_EVIDENCE_SCOPE,
@@ -345,6 +346,8 @@ const derivedKrwOf = (row: { priceKrwDerived?: number | null }): number | null =
  */
 
 export interface MarketPriceComparisonProps {
+  /** 🔵 CORE SPRINT 3 4-G — 「판매자 확인 필요」 후보(서버 응답 그대로 · 가격 집계 입력 아님). */
+  sellerConfirmationRows?: readonly SellerConfirmationRow[] | null;
   /**
    * 🔴 `/check` 가 낸 **네 출처의 후보를 합친 배열.** 🟢 합치는 곳이 한 곳이어야
    *    같은 후보가 두 번 세어지지 않는다(출처 배지는 행이 계속 말한다).
@@ -554,6 +557,7 @@ export interface MarketPriceComparisonProps {
 
 export function MarketPriceComparison({
   rows,
+  sellerConfirmationRows = null,
   snapshotId,
   /** 🔵 REV-02 — 원상품 식별 세 칸(표시 전용 · 없으면 「확인 불가」). */
   originIdentity = null,
@@ -774,6 +778,15 @@ export function MarketPriceComparison({
           </p>
         </div>
       ) : null}
+      {/* 🔵🔵 CORE SPRINT 3 4-G — 「판매자 확인 필요」(일반 검토 화면 · 접힘 밖).
+          🔴 저장은 기존 useCandidateReview 하나 — 화면이 링크를 만들지 않는다(다음 서버 재판정이 만든다). */}
+      <SellerConfirmationSection
+        rows={sellerConfirmationRows}
+        originTitle={originIdentity?.title ?? null}
+        review={reviewApi.review}
+        saveState={reviewApi.saveState}
+        onReview={snapshotId ? (url, verdict) => reviewApi.onReview(url, verdict) : undefined}
+      />
       {/**
        * ══════════════════════════════════════════════════════════════════════
        * 🔵🔵🔵 UIRD-1 — **설명성 접힘 셋을 「판단 근거」 하나로 합친다**(CPO 승인 2026-11-18)

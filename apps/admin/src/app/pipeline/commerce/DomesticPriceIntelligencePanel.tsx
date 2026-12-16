@@ -67,6 +67,7 @@ import {
  * 🔴 이 파일에 `candidate-reviews` POST 를 다시 쓰지 않는다(CPO §4).
  */
 import { useCandidateReview } from "./use-candidate-review";
+import type { SellerConfirmationRow } from "./SellerConfirmationSection";
 // MATCHING-UNIFY-1 — 국내 가격비교 표와 같은 라벨을 쓰기 위한 공통 매핑.
 import { domesticEvidenceNote, domesticMatchDisplay, identityMatchDisplay } from "./match-display";
 /**
@@ -1942,6 +1943,11 @@ export type { PriceLevel };
 export interface MarketComparisonInput {
   rows: GeminiTransientRow[] | null;
   /**
+   * 🔵 CORE SPRINT 3 STEP 4-G — **「판매자 확인 필요」 후보**(서버가 정식 링크로 승격하지 않은 HOLD +
+   *    링크는 있으나 근거 확인 대기인 SAME). 🔴 가격 집계 입력이 아니다 — 결론 영역의 확인 구역만 그린다.
+   */
+  sellerConfirmationRows?: SellerConfirmationRow[] | null;
+  /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 S5-WIRE — **「왜 보류인지」의 근거 4항목**
    * ══════════════════════════════════════════════════════════════════════════
@@ -2505,6 +2511,8 @@ export function DomesticPriceIntelligencePanel({
    * 🟢 그래서 이 state 는 **후보 카드 구역에만** 쓰인다(소비처 둘 중 하나에만).
    */
   const [weakCandidateEvidence, setWeakCandidateEvidence] = useState<GeminiTransientRow[] | null>(null);
+  /** 🔵 4-G — 「판매자 확인 필요」 후보(서버 응답 그대로 · 두 fetch 경로 모두 set). */
+  const [sellerConfirmationEvidence, setSellerConfirmationEvidence] = useState<SellerConfirmationRow[] | null>(null);
   /**
    * 🔵🔵 IDENTITY-EVIDENCE-API-UI-1 — `/check` 응답의 **근거 대조**.
    * 🔴 `null`(경로 미실행) 과 `{candidates:[]}`(돌았는데 대조 0) 을 **가른다** —
@@ -2595,6 +2603,7 @@ export function DomesticPriceIntelligencePanel({
         webSearchEvidence?: GeminiTransientRow[] | null;
         /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **MI 입력이 아니다**(표시 전용). */
         weakCandidateEvidence?: GeminiTransientRow[] | null;
+            sellerConfirmationEvidence?: SellerConfirmationRow[] | null;
       } | null;
     };
     setOverseasReference(j.overseasReference ?? null);
@@ -2613,6 +2622,8 @@ export function DomesticPriceIntelligencePanel({
     setWebSearchEvidence(j.domesticShop?.webSearchEvidence ?? null);
     /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **여기 한 자리에만** 넣는다. */
     setWeakCandidateEvidence(j.domesticShop?.weakCandidateEvidence ?? null);
+    /** 🔵 4-G — 같은 응답의 「판매자 확인 필요」 후보. */
+    setSellerConfirmationEvidence(j.domesticShop?.sellerConfirmationEvidence ?? null);
     /**
      * 🔵 IDENTITY-EVIDENCE-API-UI-1 — 🔴 `?? null` 이 **경로 미실행** 을 그대로 보존한다
      *    (빈 배열로 바꾸지 않는다 — 그러면 「대조 대상 0」과 구분이 사라진다).
@@ -2784,6 +2795,8 @@ export function DomesticPriceIntelligencePanel({
             (`reference-price-profitability-axis-1` C-5 ·
              `reference-profitability-production-wiring-1` W4-4b).
             뒤에 끼우면 그 둘이 깨진다 — 계약을 고치는 대신 내 줄을 옮겼다. */
+      /* 🔵 4-G — 서버가 낸 「판매자 확인 필요」 후보를 결론 영역으로 올린다(계산 0). */
+      sellerConfirmationRows: sellerConfirmationEvidence,
       confidenceBasis: data?.confidenceBasis ?? null,
       /* 🔵 S5-WIRE-2 — 서버가 이미 낸 CASE 별 결론/설명. 여기서 만들지 않는다. */
       sellingSummary: data?.sellingSummary ?? null,
@@ -2806,6 +2819,8 @@ export function DomesticPriceIntelligencePanel({
     domesticListingEvidence,
     /** 🔴 E2E-03 — **deps 를 빠뜨리면 첫 응답 뒤 값이 갱신되지 않는다**(같은 함정의 네 번째 칸). */
     webSearchEvidence,
+    /** 🔵 4-G — deps 에서 빠지면 첫 응답 뒤 확인 구역이 갱신되지 않는다(이 파일이 여러 번 밟은 함정). */
+    sellerConfirmationEvidence,
     domesticReference,
     overseasReference,
     /** 🔴 deps 에 빠지면 첫 응답 뒤 비교값이 갱신되지 않는다(이 파일이 네 번 겪은 함정). */
@@ -3179,6 +3194,7 @@ export function DomesticPriceIntelligencePanel({
             webSearchEvidence?: GeminiTransientRow[] | null;
             /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보(표시 전용 · MI 입력 아님). */
             weakCandidateEvidence?: GeminiTransientRow[] | null;
+            sellerConfirmationEvidence?: SellerConfirmationRow[] | null;
             /* 🔴 이 경로의 `identityEvidence` 는 **최상위** 다 — 아래 json 타입에 따로 선언한다. */
             /**
              * 🔵 **취급 제외 브랜드라 검색을 시작하지 않았다**(CEO 결정 2026-11-07).
@@ -3212,6 +3228,8 @@ export function DomesticPriceIntelligencePanel({
         setWebSearchEvidence(json.domesticShop?.webSearchEvidence ?? null);
         /** 🔵 DIP-01 UI — 「🔄 다시 분석」 경로에도 같은 줄이 필요하다(두 소비처). */
         setWeakCandidateEvidence(json.domesticShop?.weakCandidateEvidence ?? null);
+        /** 🔵 4-G — 「🔄 다시 분석」 경로에도 같은 줄(두 소비처). */
+        setSellerConfirmationEvidence(json.domesticShop?.sellerConfirmationEvidence ?? null);
         /** 🔵 IDENTITY-EVIDENCE-API-UI-1 — **「🔄 다시 분석」 경로에도 같은 줄** 이 필요하다. */
         setIdentityEvidence((json as { identityEvidence?: IdentityEvidencePayload | null }).identityEvidence ?? null);
         setUrlCandidateNotice(describeUrlCandidateMetrics(json.domesticShop?.urlCandidateMetrics ?? null));
@@ -3952,6 +3970,7 @@ export function MiPanelView({
    *    넣지 않는다(요약은 「판정된 후보」의 수다).
    */
   weakCandidateEvidence?: GeminiTransientRow[] | null;
+            sellerConfirmationEvidence?: SellerConfirmationRow[] | null;
   /**
    * 🔵🔵 IDENTITY-EVIDENCE-API-UI-1 — 원본 ↔ 후보 **근거 대조**(표시 전용).
    * 🔴 `null` = 그 경로가 돌지 않았다 · `{candidates:[]}` = 돌았는데 대조 0.

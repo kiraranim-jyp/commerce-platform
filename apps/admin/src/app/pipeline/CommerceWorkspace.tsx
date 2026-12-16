@@ -3782,6 +3782,8 @@ export function CommerceWorkspace({
         <div id={PRICE_COMPARISON_ANCHOR_ID} className="scroll-mt-4">
           <MarketPriceComparison
             rows={marketComparison?.rows ?? null}
+            /** 🔵 CORE SPRINT 3 4-G — 「판매자 확인 필요」 구역 입력(서버 응답 그대로). */
+            sellerConfirmationRows={marketComparison?.sellerConfirmationRows ?? null}
             /**
              * 🔵🔵 CORE-E2E-CLOSE-04 — **식별자만** 내려보낸다.
              * 🔴 여기에 저장 state 를 만들지 않았다(CPO §4) — owner 는 그 컴포넌트의
