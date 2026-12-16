@@ -577,6 +577,11 @@ export interface CanonicalProduct {
    * detectKidsSignal()의 추가 신호로 쓴다. 크롤러가 못 찾으면 없다(지어내지
    * 않는다). */
   breadcrumbPath?: string[];
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-D — 수집 시점 **원상품 페이지 증거**(공통 추출기 `extractPageEvidence` 산출).
+   * 🔴 판정 입력이 아니다(보존 · 속성 상태 계산용). 없으면 「기록 없음」(과거 스냅샷 backfill 0).
+   */
+  pageEvidence?: import("./product-facts").PageEvidenceSnapshot;
   /** Sprint A-2.5(Category Resolver 2.0) — schema.org Product.category(있으면).
    * breadcrumbPath와 같은 급의 "사이트 자체 분류" 신호. */
   jsonLdCategory?: string;

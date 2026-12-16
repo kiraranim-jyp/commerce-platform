@@ -53,7 +53,7 @@ const base = {
   snapshotId: "s1",
   sourceId: "src1",
   externalUrl: "https://example.com/p",
-  matchType: "COMPARISON" as const,
+  matchType: "REVIEW_REQUIRED" as const,
   matchConfidence: 0.7,
   matchReasons: ["관측: 축 합계 SAME"],
   matchTruth: "TEXT_CONFIRMED" as const,

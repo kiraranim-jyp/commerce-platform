@@ -1,5 +1,5 @@
 import { type ProductFacts, type ProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
-import { attachProductEvidence } from "./product-evidence";
+import { attachPageEvidence, attachProductEvidence } from "./product-evidence";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════
@@ -41,5 +41,14 @@ import { attachProductEvidence } from "./product-evidence";
  *       품번을 복구하는 함수이고 원상품 DNA 에는 그 입력이 없다(없는 것을 만들지 않는다).
  */
 export function originFactsFromIdentityDna(dna: ProductIdentityDna): ProductFacts {
-  return attachProductEvidence(productFactsFromIdentityDna(dna));
+  const facts = attachProductEvidence(productFactsFromIdentityDna(dna));
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-D — 원상품 페이지 증거가 **기록돼 있을 때만** 후보와 같은 함수로 합치고 속성 상태를 단다.
+   * 🔴 기록이 없으면(과거 스냅샷 · 빠른 경로) **그대로** 돌려준다 — 「받지 못했다」로 지어 적지 않는다.
+   */
+  if (!dna.pageEvidence) return facts;
+  return attachPageEvidence(facts, {
+    result: { evidence: dna.pageEvidence.evidence, slots: dna.pageEvidence.slots },
+    fetched: true,
+  });
 }

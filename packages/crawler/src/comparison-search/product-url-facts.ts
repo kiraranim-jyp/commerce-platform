@@ -7,7 +7,7 @@ import { decodeHtmlEntities } from "./html-entities";
 import { extractMarketEvidence } from "./market-evidence";
 /** 🔵 CORE-SAME-SPRINT-02 — 후보 상세설명의 품번을 기존 MODEL_CODE 증거로 «보강» 한다(새 축 0). */
 import { recoverModelCodeFromDetail } from "./model-code-from-detail";
-import { attachProductEvidence } from "./product-evidence";
+import { attachPageEvidence, attachProductEvidence, extractOptionEvidence, extractPageEvidence } from "./product-evidence";
 import { productFactsFromListing, productFactsFromShopifyProduct } from "./seller-facts";
 import { jsonLdProductDescription, jsonLdProductImages } from "./jsonld-product-description";
 import { classifyUrlShape, toCrawlerUrl } from "./url-shape";
@@ -432,7 +432,17 @@ export async function factsFromProductUrl(url: string): Promise<ProductUrlFactsR
      *       증거를 단다(두 객체가 서로 다른 증거를 들고 다니지 않게).
      *    🔴 **판정 입력이 아니다**(계약 P2) ⟹ verdict · tier · 가격은 **변하지 않는다**.
      */
-    const suppliedFacts = attachProductEvidence(recoverModelCodeFromDetail(facts));
+    /**
+     * 🔵 CORE SPRINT 3 4-D — JSON 경로도 **같은 어휘** 로 옵션·변형 SKU 증거와 속성 상태를 단다
+     *    (이미 받은 응답 재사용 · 추가 HTTP 0 · 판정 입력 아님).
+     */
+    const suppliedFacts = attachPageEvidence(attachProductEvidence(recoverModelCodeFromDetail(facts)), {
+      result: extractOptionEvidence({
+        options: body.options,
+        variantSkus: (body.variants ?? []).map((v) => (v as { sku?: string | null }).sku ?? null),
+      }),
+      fetched: true,
+    });
     return {
       status: "OK",
       crawlerUrl,
@@ -625,7 +635,14 @@ async function htmlPath(
    *       DESCRIPTION source 의 증거도 그만큼만 나온다 — 그것이 **정상 상태** 다.
    *    🟢 TITLE source 는 이 경로에서도 **그대로 산다**(C27 이 그 자리다).
    */
-  const suppliedFacts = attachProductEvidence(recoverModelCodeFromDetail(facts));
+  /**
+   * 🔵 CORE SPRINT 3 4-D — **공통 페이지 Evidence 추출기**(원상품과 같은 함수)로 이미 받은 HTML 을 한 번 더 읽는다.
+   *    추가 HTTP 0 · 판정 입력 아님(계약 P2) · 기존 칸 덮어쓰기 0(P3).
+   */
+  const suppliedFacts = attachPageEvidence(attachProductEvidence(recoverModelCodeFromDetail(facts)), {
+    result: extractPageEvidence({ html, url: finalUrl }),
+    fetched: true,
+  });
   /**
    * 🔴 WU-151 — 고도몰 **판매가** 필드가 **마지막 자리** 다(추가 전용).
    *    구조화 데이터(JSON-LD · microdata)가 값을 주면 그쪽이 언제나 이긴다 ⟹
