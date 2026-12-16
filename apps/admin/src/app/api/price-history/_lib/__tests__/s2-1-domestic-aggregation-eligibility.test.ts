@@ -195,6 +195,8 @@ describe("S2-1 B. 금지 전수", () => {
       "CODE_CONFIRMED",
       "SELLER_CONFIRMED",
       "NAME_ONLY",
+      /** 🔵 CORE SPRINT 3 세션 5(CPO 최종 판정 A·B) — 축 점수 근거. 자격 없음(셀러 확인 전 제외). */
+      "AXIS_SCORE",
       "NOT_SAME",
       "SELLER_DIFFERENT",
     ];
@@ -267,7 +269,8 @@ describe("S2-1 C. 집계 입구 배선", () => {
     expect(RUNNER).toContain("axes: best.crossSellerAxes,");
     /** 🟢 transient 와 영속이 **그 값** 을 참조한다(각자 계산하지 않는다). */
     expect(RUNNER).toContain("domesticAggregationBasis: aggregationProvenance.basis,");
-    expect(RUNNER).toContain("aggregationBasis: aggregationProvenance.basis,");
+/** 🔵 세션 5 — 같은 산출을 **저장 경계**(084 check 밖 값 ⟹ null · 위장 금지)를 거쳐 넘긴다. 산출은 여전히 한 번이다. */
+    expect(RUNNER).toContain("aggregationBasis: storableAggregationBasis(aggregationProvenance.basis),");
     expect(RUNNER).toContain("aggregationBasisSource: aggregationProvenance.source,");
     /** 🔴 **계산은 한 번** 이다 — 두 번 적으면 한쪽만 바뀌는 날이 온다. */
     expect(RUNNER.split("resolveDomesticAggregationProvenance(").length - 1).toBe(1);
