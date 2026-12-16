@@ -135,7 +135,7 @@ class EvidenceBuilder {
     raw: string | null | undefined,
     /** 🔵 optional 부가 정보(CORE-IMAGE-EVIDENCE-02) — 현재는 IMAGE 의 `representative`. */
     extra?: Partial<
-      Pick<EvidenceItem, "representative" | "normalized" | "digest" | "location" | "method" | "raw" | "observedAt" | "origin">
+      Pick<EvidenceItem, "representative" | "normalized" | "digest" | "location" | "method" | "raw" | "origin">
     >,
   ): void {
     const value = clean(raw);
@@ -324,7 +324,6 @@ export interface PageEvidenceInput {
   html: string;
   /** 최종 URL — URL 단서(품번)를 읽는다. */
   url?: string | null;
-  observedAt?: string;
 }
 
 export interface PageEvidenceResult {
@@ -420,14 +419,12 @@ function embeddedJsonFields(html: string): Array<{ key: string; value: string }>
  */
 export function extractPageEvidence(input: PageEvidenceInput): PageEvidenceResult {
   const html = input.html ?? "";
-  const observedAt = input.observedAt ?? new Date().toISOString();
   const b = new EvidenceBuilder();
   const slots = jsonLdSlots(html);
   const meta = (location: EvidenceLocation, method: string, raw?: string) => ({
     location,
     method,
     origin: "PAGE" as const,
-    observedAt,
     ...(raw ? { raw } : {}),
   });
   const titleLike = (text: string | null, location: EvidenceLocation, method: string) => {
@@ -663,16 +660,13 @@ export function attachPageEvidence(
 export function extractOptionEvidence(input: {
   options?: ReadonlyArray<{ name?: string; values?: readonly string[] }> | null;
   variantSkus?: ReadonlyArray<string | null | undefined> | null;
-  observedAt?: string;
 }): PageEvidenceResult {
-  const observedAt = input.observedAt ?? new Date().toISOString();
   const b = new EvidenceBuilder();
   const slots = new Set<EvidenceAxis>();
   const meta = (method: string, raw?: string) => ({
     location: "OPTION" as const,
     method,
     origin: "PAGE" as const,
-    observedAt,
     ...(raw ? { raw } : {}),
   });
   for (const opt of input.options ?? []) {

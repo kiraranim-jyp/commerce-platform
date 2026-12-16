@@ -581,7 +581,7 @@ export interface CanonicalProduct {
    * 🔵 CORE SPRINT 3 STEP 4-D — 수집 시점 **원상품 페이지 증거**(공통 추출기 `extractPageEvidence` 산출).
    * 🔴 판정 입력이 아니다(보존 · 속성 상태 계산용). 없으면 「기록 없음」(과거 스냅샷 backfill 0).
    */
-  pageEvidence?: import("./product-facts").PageEvidenceSnapshot;
+  pageEvidence?: PageEvidenceSnapshot;
   /** Sprint A-2.5(Category Resolver 2.0) — schema.org Product.category(있으면).
    * breadcrumbPath와 같은 급의 "사이트 자체 분류" 신호. */
   jsonLdCategory?: string;
@@ -877,4 +877,19 @@ export interface ChannelNoticeOverride {
   values?: Record<string, string>;
   /** 🔴 셀러가 「상세페이지 참조」를 **명시적으로 고른** 칸. 기본값은 여기 없다. */
   referenced?: string[];
+}
+
+/**
+ * 🔵 CORE SPRINT 3 STEP 4-D — **원상품 페이지 증거 스냅샷**(수집 시점에 공통 추출기가 만든 값).
+ *    수집기(universalExtract) → canonicalProduct → DNA → 원상품 facts 로 **그대로** 옮겨진다.
+ *    🔴 없으면(과거 스냅샷·빠른 경로) 「기록 없음」이다 — 지어내거나 backfill 하지 않는다.
+ *    🔴 관측 시각은 이 스냅샷에 **하나** 다(수집 한 번 = 시각 하나) — 증거 항목마다 시각을 두지 않는다
+ *       (ProductFacts 에 값별 시각 칸 금지 · 계약 uied02 A-3).
+ */
+export interface PageEvidenceSnapshot {
+  evidence: import("./product-facts").ProductEvidence | null;
+  /** 페이지에 그 속성의 자리가 있었던 축(SOURCE_ABSENT ↔ COLLECTOR_MISSED 판별 근거). */
+  slots: import("./product-facts").EvidenceAxis[];
+  /** 수집 시각(ISO) — 페이지 한 장에 하나. */
+  observedAt?: string;
 }

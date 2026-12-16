@@ -41,7 +41,7 @@ const URL_ = "https://donokids.example.com/product/detail.html?product_no=123";
 const values = (e: ProductEvidence | null | undefined, axis: keyof ProductEvidence) => (e?.[axis] ?? []).map((i) => i.value);
 
 describe("4-D ① 추출 영역 — title·H1·og·meta·JSON-LD·breadcrumb·img alt·embedded JSON·옵션·URL", () => {
-  const r = extractPageEvidence({ html: PAGE, url: URL_, observedAt: OBS });
+  const r = extractPageEvidence({ html: PAGE, url: URL_ });
   const ev = r.evidence!;
 
   it("E-1 제목 계열 셋(HTML_TITLE·OG_TITLE·H1)이 각자 위치로 남는다", () => {
@@ -49,8 +49,9 @@ describe("4-D ① 추출 영역 — title·H1·og·meta·JSON-LD·breadcrumb·im
     expect(locs).toEqual(expect.arrayContaining(["HTML_TITLE", "OG_TITLE", "H1", "JSON_LD"]));
     for (const i of ev.PRODUCT_NAME ?? []) {
       expect(i.origin).toBe("PAGE");
-      expect(i.observedAt).toBe(OBS);
       expect(i.method).toBeTruthy();
+      /** 🔴 항목별 시각 칸 없음(계약 uied02 A-3) — 시각은 수집 스냅샷에 하나. */
+      expect("observedAt" in i).toBe(false);
     }
   });
   it("E-2 브랜드 — 제목 alias · JSON-LD · 내장 JSON · breadcrumb · img alt 출처가 갈린다", () => {
@@ -91,7 +92,7 @@ describe("4-D ② 속성 상태 — 실제 페이지 · snippet · AI · 수집 
   });
   it("S-2 🔴 서로 다른 브랜드 둘 → AMBIGUOUS · 둘 다 보존(지우지 않는다)", () => {
     const html = `<title>보보쇼즈 티셔츠</title><meta property="product:brand" content="Other Brand">`;
-    const r = extractPageEvidence({ html, observedAt: OBS });
+    const r = extractPageEvidence({ html });
     const st = resolveEvidenceStatus(r.evidence, { fetched: true, slots: r.slots });
     expect(st.BRAND).toBe("AMBIGUOUS");
     expect(values(r.evidence, "BRAND")).toEqual(expect.arrayContaining(["Bobo Choses", "Other Brand"]));
@@ -185,7 +186,7 @@ describe("4-D ④ 원상품 경로 — 같은 추출기 · 기록 있을 때만"
     expect(f.evidenceStatus).toBeUndefined();
   });
   it("O-2 기록이 있으면 후보와 같은 함수로 합치고 상태를 단다", () => {
-    const page = extractPageEvidence({ html: PAGE, url: dnaBase.sourceUrl, observedAt: OBS });
+    const page = extractPageEvidence({ html: PAGE, url: dnaBase.sourceUrl });
     const f = originFactsFromIdentityDna({ ...dnaBase, pageEvidence: { evidence: page.evidence, slots: page.slots, observedAt: OBS } });
     expect(f.evidenceStatus?.MODEL_CODE).toBe("PRESENT_AND_CAPTURED");
     expect(f.brandModelCode).toBe("B226AC009");

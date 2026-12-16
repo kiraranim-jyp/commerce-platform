@@ -106,7 +106,7 @@ export interface ProductIdentityDna {
    * 비교는 한 쌍이라도 강하게 일치하면 근거로 보기 때문에 여러 장이 필요하다. */
   imageUrls: string[];
   /** 🔵 CORE SPRINT 3 STEP 4-D — 원상품 페이지 증거(있을 때만 · 판정 입력 아님). */
-  pageEvidence?: import("./product-facts").PageEvidenceSnapshot;
+  pageEvidence?: import("./product-types").PageEvidenceSnapshot;
   /**
    * 🟡 **MLS2 STEP 2** — 한글 상품명 원문 + 출처(`AI_GENERATED` 등). 없으면 `null`.
    * 🔴 optional 이 아니라 **nullable** 로 둔다 — 「칸이 없다」와 「값이 없다」를 가른다.

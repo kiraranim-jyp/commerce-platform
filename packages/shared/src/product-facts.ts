@@ -748,8 +748,11 @@ export interface EvidenceItem {
   method?: string;
   /** 🔵 정규화 전 원문 조각(값과 같으면 생략). */
   raw?: string;
-  /** 🔵 관측 시각(ISO). */
-  observedAt?: string;
+  /*
+   * 🔴 항목별 시각 칸은 두지 않는다(계약 uied02 A-3 — 값별 시각을 지어내지 않는다).
+   *    관측 시각은 «수집 한 번» 에 하나다 — 원상품은 페이지 증거 스냅샷(product-types),
+   *    후보는 응답의 identityEvidence 시각이 그것이다.
+   */
   /**
    * 🔵🔵 **이 값이 어디서 «확인» 됐는가.** 🔴 `SEARCH_SNIPPET` · `AI_ESTIMATE` 는 **실제 페이지 확인값이 아니다** —
    *    `resolveEvidenceStatus` 가 그 둘만 있는 축을 PRESENT 로 세지 않는다(SNIPPET_ONLY · AI_ESTIMATED).
@@ -779,17 +782,6 @@ export type EvidenceLocation =
 /** 🔵 증거가 확인된 곳 — 실제 페이지 · 검색 snippet · AI 추정. 🔴 셋을 섞지 않는다. */
 export type EvidenceOrigin = "PAGE" | "SEARCH_SNIPPET" | "AI_ESTIMATE";
 
-/**
- * 🔵 CORE SPRINT 3 STEP 4-D — **원상품 페이지 증거 스냅샷**(수집 시점에 공통 추출기가 만든 값).
- *    수집기(universalExtract) → canonicalProduct → DNA → 원상품 facts 로 **그대로** 옮겨진다.
- *    🔴 없으면(과거 스냅샷·빠른 경로) 「기록 없음」이다 — 지어내거나 backfill 하지 않는다.
- */
-export interface PageEvidenceSnapshot {
-  evidence: ProductEvidence | null;
-  /** 페이지에 그 속성의 자리가 있었던 축(SOURCE_ABSENT ↔ COLLECTOR_MISSED 판별 근거). */
-  slots: EvidenceAxis[];
-  observedAt?: string;
-}
 
 /**
  * 🔵🔵 CORE SPRINT 3 STEP 4-D — **속성 단위 상태**(값이 «왜 없는지» 를 가른다).
