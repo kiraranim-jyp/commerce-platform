@@ -357,3 +357,39 @@ wu-045(+핵심 조합 아니면 MATERIAL 보류 유지). 기준선 숫자 계약
 3. 🔴 **4-G 미착수(용량 · 헌장 §4-C)** — 저장 차단만 먼저 넣으면 기존 화면에서 후보가 사라진다 ⟹ 저장 차단 · 임시 후보 응답 ·
    「판매자 확인 필요」 일반 검토 구역 · 서버 재판정 · 보안/동시성 테스트를 **한 묶음** 으로 다음 세션 첫 작업(설계 §8-5 그대로 · 재조사 불필요).
    🟢 재판정 경로는 **이미 있다**: candidate_reviews `human_verdict` SAME → `/check` 재수집·재판정 → `ceoConfirmedSameForShop` → SELLER_CONFIRMED(AX-3).
+
+## 12. 세션 6 — STEP 4-G 구현(정식 링크 저장 경계 · 판매자 확인 필요)
+
+🟢 **구현** — 정식 링크 생성 자격 술어 하나 `isPermanentLinkAllowed`(`domestic-price-aggregation-basis.ts`):
+서버 판정 SAME **또는** 실제 품번 근거(EXACT/STRONG_IDENTIFIER) 일 때만 참 · CONFLICT 는 항상 거짓.
+`run-domestic-price-check` 가 **Vision·upsert 앞** 에서 그 술어로 끊는다.
+```
+HOLD(PRESUMED_SAME·SIMILAR·UNKNOWN·판정없음 TEXT_ONLY) → 링크 0 · sellerConfirmationEvidence(NOT_LINKED)
+EXCLUDE(CONFLICT)                                     → 링크 0 · 진단 구역 weak(EXCLUDE_NOT_LINKED)
+SAME 이지만 집계 근거 없음(NAME_ONLY·AXIS_SCORE…)        → 링크 1 · sellerConfirmationEvidence(LINKED_PENDING)
+셀러 SAME 확인 + 이번 재판정 HOLD/CONFLICT              → 링크 0 (셀러 확인은 링크 근거가 아니다)
+셀러 SAME 확인 + 이번 재판정 SAME                       → 링크 1 · basis SELLER_CONFIRMED
+🔴 기존 HOLD 행 삭제·백필 0 · 신규 upsert 만 막는다
+```
+🟢 **화면** — `SellerConfirmationSection` 이 일반 검토 화면(`MarketPriceComparison`) 접힘 «밖» 에 선다.
+데이터 경로 = 패널(HIDDEN 이어도 조회 실행) → `onMarketComparisonChange.sellerConfirmationRows` → 작업공간 → 화면.
+버튼 저장은 **기존 `useCandidateReview` → candidate-reviews POST** 하나(본문에 판정 칸 0).
+재검증은 **기존 경로** — 다음 `/check` 가 서버에서 재수집·재판정하고 SAME 일 때만 링크를 만든다.
+
+🔴 **새 API 0 · schema 0 · migration 0** — 지시서의 「기존 경로 재사용」을 따랐다.
+🟡 **한계** — 셀러 버튼이 «즉시» 재검증을 돌리지 않는다(다음 분석/「다시 분석」에서 돈다).
+즉시 재검증이 필요하면 `/check` 를 버튼 뒤에 묶는 것은 **API 동작 변경** 이라 CPO 승인 사안이다.
+
+🟡 **085 미적용의 실제 대가(측정)** — 축 합계 SAME 은 링크가 생기지만 basis 는 null 로 저장되고,
+읽는 쪽(`market-intelligence.ts:416`)이 `matchTruth`·`verified` 로 재계산하면 **NAME_ONLY** 가 된다.
+🟢 **자격은 같다**(둘 다 판매자 확인 필요 · 자동 집계 0 — 계약 P-1·P-2) · 🔴 **사유 문구만** 「상품명만 일치」로 바뀐다.
+
+🟢 **matchTruth(030 CHECK)** — 값 6개 · 축 합계 값 없음. 소비자: tier(`priceTierFromLink`) · 표시(`match-display`) ·
+MI(`market-intelligence`) · radar(모르는 값은 최하 등급) · candidate-review · saved-candidate-rows.
+🔴 결론: **match_truth 에 축 값을 넣지 않는다**(축 합계는 근거가 아니라 집계 basis 의 일이다) ⟹ migration 불필요.
+
+🟢 **테스트** — 경계 `core-sprint3-4g-boundary`(20) · DOM/배선 `core-sprint3-4g-seller-confirmation-dom`(11) ·
+`domestic-price-trigger-persistence` 6) 추가(1~5 는 후보를 «서버 판정 SAME» 으로 명시 — 판정 없는 TEXT_ONLY 는 6) 이 잠근다).
+변이 6/6 FAIL(술어 무력화 · PRESUMED 허용 · continue 제거 · 셀러확인 우회 · 화면 미배선 · 패널 미배선).
+
+🔵 **다음 한 수** — 4-D(`product-evidence.ts`/`ProductFacts.evidence` 확장 · `page-evidence.ts` 신설 금지).

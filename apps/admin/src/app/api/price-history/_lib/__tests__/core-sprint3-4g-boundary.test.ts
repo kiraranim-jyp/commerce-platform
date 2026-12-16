@@ -365,3 +365,23 @@ describe("4-G ④ 경로 소스 계약 — 클라이언트 판정 입력 0 · �
     expect(runner).not.toMatch(/domestic_product_links[\s\S]{0,80}\.delete\(/);
   });
 });
+
+describe("4-G ⑤ 서버/화면 집계 자격 parity — AXIS_SCORE 는 저장되지 않아도 자동 집계 0", async () => {
+  const basisMod = await import("../domestic-price-aggregation-basis");
+  it("P-1 🔴 축 합계 SAME(저장 근거 null) 을 읽는 쪽이 재계산해도 자동 집계 자격 없음", () => {
+    // 저장 시: AXIS_SCORE → storableAggregationBasis → null (084 CHECK 밖 값을 쓰지 않는다)
+    expect(basisMod.storableAggregationBasis("AXIS_SCORE")).toBeNull();
+    // 읽는 쪽(market-intelligence:416)은 matchTruth·verified 로 재계산한다 — 축 합계 SAME 은 TEXT_CONFIRMED·미검증
+    const readBack = basisMod.resolveDomesticAggregationBasis({ matchTruth: "TEXT_CONFIRMED", verified: false });
+    expect(basisMod.qualifiesForDomesticPriceAggregation(readBack)).toBe(false);
+    // 🟡 라벨은 NAME_ONLY 로 읽힌다(085 미적용의 대가 — 자격은 같고 사유 문구만 다르다)
+    expect(readBack).toBe("NAME_ONLY");
+  });
+  it("P-2 🔴 판정 시점 산출(AXIS_SCORE) 과 읽는 쪽 재계산(NAME_ONLY) 의 «자격» 이 같다", () => {
+    const atJudge = basisMod.resolveDomesticAggregationBasis({ matchTruth: "TEXT_CONFIRMED", verified: false, crossSellerVerdict: "SAME", identityBasis: null } as never);
+    expect(atJudge).toBe("AXIS_SCORE");
+    expect(basisMod.domesticAggregationEligibility(atJudge)).toBe(
+      basisMod.domesticAggregationEligibility(basisMod.resolveDomesticAggregationBasis({ matchTruth: "TEXT_CONFIRMED", verified: false })),
+    );
+  });
+});
