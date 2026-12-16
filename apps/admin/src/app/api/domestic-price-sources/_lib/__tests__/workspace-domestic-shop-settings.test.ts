@@ -184,22 +184,19 @@ describe("GLOBAL-MARKET ③-2 — 국내 편집샵 ON/OFF는 워크스페이스�
     expect(forA.workspaceEnabled).toBe(true);
   });
 
-  it("A에서 토글해도 B의 목록은 바뀌지 않는다 — 쓰기는 (workspace_id, source_id)로만 간다", async () => {
-    stub = makeSupabaseStub({ catalog: [catalogRow()], settings: [] });
-    const { listDomesticPriceSources, setWorkspaceDomesticShopEnabled } = await import("../domestic-price-source");
-
-    const result = await setWorkspaceDomesticShopEnabled(WORKSPACE_A, SHOP_ID, false);
-    expect(result.ok).toBe(true);
-
-    const [forA] = await listDomesticPriceSources(WORKSPACE_A);
-    const [forB] = await listDomesticPriceSources(WORKSPACE_B);
+  it("🔴 [MI-RW-01 대상 이동] 토글 쓰기 경로는 제거됐다 — 기존 A 의 OFF 행은 그대로 A 에게만 적용된다", async () => {
+    /* 🔴 MI-RW-01(CPO 2026-12-16) — 사용자 사이트 관리 화면·API 와 함께 setWorkspaceDomesticShopEnabled 가 제거됐다.
+       원래 이 테스트는 「토글이 공용 카탈로그를 건드리지 않는다」를 쓰기 호출로 잠갔다. 쓰기 경로가 없어졌으므로
+       🟢 ⒜ 그 함수가 «존재하지 않음» ⒝ 이미 저장된 OFF 행이 여전히 워크스페이스별로만 읽힘 ⒞ 카탈로그 쓰기 0 을 단언한다. */
+    stub = makeSupabaseStub({ catalog: [catalogRow()], settings: [{ workspace_id: WORKSPACE_A, source_id: SHOP_ID, enabled: false }] });
+    const mod = await import("../domestic-price-source");
+    expect(mod).not.toHaveProperty("setWorkspaceDomesticShopEnabled");
+    const [forA] = await mod.listDomesticPriceSources(WORKSPACE_A);
+    const [forB] = await mod.listDomesticPriceSources(WORKSPACE_B);
     expect(forA.enabled).toBe(false);
     expect(forB.enabled).toBe(true);
-
-    // 토글이 공용 카탈로그를 건드리지 않는다는 것을 쓰기 호출 자체로 확인한다 —
-    // 이 한 줄이 이번에 고친 버그의 재발 방지선이다.
     expect(stub.catalogUpdates).toHaveLength(0);
-    expect(stub.upserts[0]).toMatchObject({ workspace_id: WORKSPACE_A, source_id: SHOP_ID, enabled: false });
+    expect(stub.upserts).toHaveLength(0);
   });
 
   it("마이그레이션 047 미실행(테이블 없음)이어도 목록은 비지 않는다 — 카탈로그 상태로 열린다", async () => {
@@ -246,13 +243,11 @@ describe("GLOBAL-MARKET ③-2 — 국내 편집샵 ON/OFF는 워크스페이스�
     expect(forB.find((s) => s.domain === "b-only.co.kr")!.workspaceId).toBe(WORKSPACE_B);
   });
 
-  it("카탈로그 메타데이터 수정은 enabled를 절대 쓰지 않는다", async () => {
-    stub = makeSupabaseStub({ catalog: [catalogRow()], settings: [] });
-    const { updateDomesticPriceSource } = await import("../domestic-price-source");
-
-    await updateDomesticPriceSource(SHOP_ID, { priority: "P0", status: "PAUSED" });
-    expect(stub.catalogUpdates).toHaveLength(1);
-    expect(stub.catalogUpdates[0]).not.toHaveProperty("enabled");
-    expect(stub.catalogUpdates[0]).toMatchObject({ priority: "P0", status: "PAUSED" });
+  it("🔴 [MI-RW-01 대상 이동] 카탈로그 메타데이터 쓰기 함수가 없다 — 사용자 경로로 enabled 를 바꿀 수단 자체가 없다", async () => {
+    /* 원래: updateDomesticPriceSource 가 enabled 를 쓰지 않는다. 함수가 제거됐으므로 «쓰기 수단 0» 을 단언한다(더 강한 조건). */
+    const mod = await import("../domestic-price-source");
+    for (const fn of ["createDomesticPriceSource", "updateDomesticPriceSource", "deleteDomesticPriceSource", "setWorkspaceDomesticShopEnabled"]) {
+      expect(mod, fn).not.toHaveProperty(fn);
+    }
   });
 });

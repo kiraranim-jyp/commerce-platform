@@ -76,6 +76,64 @@ M1 탭 부활 → 1 FAIL · M2 관리 라우트 부활 → 2 FAIL · M3 해외 �
 5. 해외 원가는 실시간 환율·셀러 설정 없이는 산출하지 않는다(설계대로)
 
 ### 다음 전략 제안(CPO 판정)
-- ⒜ 실측 재개 조건 — 쇼핑몰 host 네트워크 허용 «또는» 운영 DB 읽기 접속(둘 중 하나가 있어야 STEP 2·3·6 을 실데이터로 닫는다)
+- ⒜ ~~실측 재개 조건 — 네트워크 «또는» DB~~ → 🔴 CPO 결정(2026-12-16): DB 접근 요청 금지 · 취소된 네트워크 요청 재시도 금지 ⟹ 실시간 단계는 **미검증** 으로 남긴다
 - ⒝ trenbe long-sleeve URL 의 사람 GT 상충 해소(CEO 1건 판정)
 - ⒞ `_lib` 쓰기 함수 8개 정리 여부(테스트 5파일 동반 정리)
+
+---
+
+## C. 후속(CPO 2026-12-16) — 정정 · 원인 분석 · 추가 상품
+
+### C-0 🔴 1차 보고 정정
+1차 funnel 의 「페이지 facts 6 → 가격 1 · 국내 확인가 0」은 **제품 병목이 아니라 «기록 보존» 의 한계** 였다.
+WU-112 운영 실행 당시(2026-10-19) 산출(`fixtures/mi-rw-01-wu112-recorded.json` · HTML 카드 그대로)에는
+**12/12 가격 · 6/12 품번** 이 있었고 국내 후보 biskuit.kr **KRW 88,000(PRESUMED_SAME · COMPARISON)** 도 있었다.
+⟹ 「첫 병목 = 페이지 수집」은 **철회** 한다. 아래가 갈라진 결론이다.
+
+### C-1 12 URL 개별 대조(운영 기록 ⒜ ↔ 현행 재판정 ⒝ ↔ 사람 GT · 섞지 않는다)
+| URL | 사람 GT | ⒜ 운영 기록(당시 코드) | ⒝ 현행 재판정 | facts/가격 공백 원인 |
+|---|---|---|---|---|
+| biskuit.kr | SAME | KRW 88,000 · B226AC009 · PRESUMED_SAME · COMPARISON | 측정 불가 | facts 미보존(일시 후보 저장 금지 · fixture 는 라벨만) |
+| tinyapple.net | SAME | USD 58 · SAME · EXACT | SAME · AXIS_SCORE · 판매자 확인 | 가격: fixture 가 WU-110(Shopify 가격 판독) 이전 저장 |
+| global.trenbe.com(long-sleeve) | 🔴 **상충** WU-112 SAME / WU-059 DIFFERENT | USD 84 · B226AC009 · SAME · EXACT | SAME · CODE_CONFIRMED · **INCLUDED** | 가격: WU-110 이전 저장 |
+| stockmann.ee | SAME | EUR 40 · SIMILAR · 샵 제외(⑧) | SIMILAR · EXCLUDED | — (아래 C-2) |
+| thefrontshop.com | SAME | USD 58 · SAME · EXACT | SAME · NAME_ONLY · 판매자 확인 | 가격: WU-110 이전 저장 |
+| bobochoses.com(B226AB040) | SAME | EUR 35 · CONFLICT · EXCLUDED | SAME · NAME_ONLY · 판매자 확인 | 가격: WU-110 이전 저장 |
+| junioredition.com(baby) | SAME | GBP 33 · B226AB040 · CONFLICT · EXCLUDED | 측정 불가 | facts 미보존 |
+| cissywears.com | SAME | GBP 33 · PRESUMED_SAME · COMPARISON | 측정 불가 | facts 미보존 |
+| kids21.com | SAME | SGD 70 · 700005621LBL · CONFLICT · EXCLUDED | SAME · NAME_ONLY · 판매자 확인 | 가격: WU-110 이전 저장 |
+| parkette.ca | DIFFERENT | CAD 99 · CONFLICT · 샵 제외 | 측정 불가 | facts 미보존 |
+| m.luxboy.com | DIFFERENT | KRW 59,000 · B226AC009 · PRESUMED_SAME · COMPARISON | 측정 불가 | facts 미보존 · `.com`+KRW ⟹ 시장 UNKNOWN(국내 축 밖) |
+| bornyesterdaykids.com | SAME | KRW 189,000 · CONFLICT · 샵 제외 | 측정 불가 | facts 미보존 |
+
+- 🟢 당시 대비 현행 코드의 변화(같은 facts): bobochoses AB040 · kids21 이 CONFLICT → **SAME(NAME_ONLY · 판매자 확인)** 로 바뀌었다(CORE SPRINT 3 브랜드+상품명 핵심 조합). 🔴 자동 집계는 여전히 0(품번 근거 없음 · D1).
+- 🔴 자동 집계(INCLUDED) 1건 = trenbe long-sleeve(사람 GT 상충) — **CEO 1건 판정 필요**(라벨 수정 0).
+
+### C-2 Stockmann(사람 SAME · 시스템 SIMILAR) — 원인 확정
+1. 🔴 **공통 디코더 결함** — `decodeHtmlEntities`(운영 호출자 22)가 이름 엔티티 6개만 알아 `Trikoos&auml;rk` 가 `trikoos · auml · rk` 토큰이 됐다. 같은 결함이 S1 rboutique 제목 `&ndash;` 에도 있다.
+   🟢 **수정**: HTML4 Latin-1 표준 이름 엔티티(대소문자 구분) + 문장부호 9개. `&nbsp;` 은 기존대로 일반 공백. 모르는 이름은 그대로.
+   🔴 덤으로 기존 결함 1건 수정 — `lower in NAMED_ENTITIES` 가 상속 속성을 맞춰 `&constructor;` 가 함수 문자열로 바뀌었다(자기 속성만 보게 고침).
+2. 🔴 **본 원인은 근거 부족** — 품번·색상·상품군·소재 전부 null, 에스토니아어 제목이 「Hug Monster」(Hairy 없음). 디코딩을 고쳐도 판정은 **SIMILAR 그대로**(계약 S-3). 🔴 Identity 규칙 완화 0.
+
+### C-3 추가 상품 — 같은 운영 경로 · 상품별(sample · 사람 라벨 facts 보존 후보만 · 합쳐 일반화하지 않는다)
+| 상품 | 후보 | 사람 SAME / DIFF | SAME 일치 | 거짓 SAME | 자동 집계 | 놓침 원인 |
+|---|---:|---|---:|---:|---:|---|
+| S1 B226AC010 | 8 | 6 / 2 | 2 | 1(tinyapple 반팔 · 소매 축 없음) | 0 | 브랜드 미확인 1 · FIT 보류 1 · SIMILAR 1 · AB 라인 CONFLICT 1 |
+| S2 B226AC009 | 6 | 5 / 1 | 4 | 1(🔴 trenbe · GT 상충) | 1(같은 건) | stockmann 근거 부족 |
+| S3 B126AI018 | 4 | 3 / 0 | 0 | 0 | 0 | BRAND_UNCONFIRMED 2(후보 브랜드 공백) · SIMILAR 1 |
+| S4 AW26MS185 | 6 | 1 / 4 | 1 | 0 | 0 | — · 🟢 사람 DIFFERENT 4 전부 SAME 아님 |
+| S5 Pèpè 01195 | 1 | 0 / 0 | — | 0 | 0 | 라벨 UNCERTAIN 1(목록 페이지) |
+| S6 B226AC117 | 8 | 2 / 3 | 0 | 0 | 0 | 원상품 브랜드·품번 공백 → 전부 BRAND_UNCONFIRMED 보류 |
+
+### C-4 후보 사이트 관리 — 후속
+- 🟢 쓰기 함수 8개 **제거**(운영 호출자 0 확인). 참조 5파일 중 3파일은 「없어야 한다」 문자열 검사라 무영향, 1파일(`workspace-domestic-shop-settings.test.ts`)의 두 테스트는 **대상 이동**(쓰기 함수 부재 + 기존 OFF 행이 여전히 워크스페이스별로만 읽힘). 시드·migration 의존 0.
+- 🟢 카탈로그·설정 테이블에 쓰는 곳은 이제 **검색 결과 기록(`recordDomesticSourceCheckAttempt`) 하나** (계약 W-2).
+- 🔴 **기존 ON/OFF 행의 영향** — `enabled = catalog.enabled && workspaceEnabled`(설정 없으면 ON) 이고 자동 검색은 `isBatchSurveyTarget`(enabled·ACTIVE·수집 가능·scope) + AUTO 어댑터로 거른다. 기록된 실측(헌장 §12, 2026-10)으로는 워크스페이스 OFF 행이 걸린 샵이 **전부** 카탈로그 OFF(Bobo Choses Korea) 이거나 MANUAL/NOT_AVAILABLE(오픈마켓 5) ⟹ **검색 대상 변화 0**. 🔴 단 그 숫자는 **과거 기록** 이고 현재 DB 는 읽지 않았다(미검증). 🔴 남는 정책 질문: 화면이 없어진 지금 그 행을 «계속 존중» 할지 «무시» 할지 — 현행은 존중(변경 0).
+- 🔴 실제 검색 결과 전후 비교: **미검증**(쇼핑몰 host 접근 불가).
+
+### C-5 병목 TOP 5(갱신) · 개선 우선순위
+1. **Identity 근거 공백 → 보류(PRESUMED/SIMILAR)** — S3·S6·stockmann: 브랜드·품번·색상이 페이지에서 안 읽힌다. 🟢 다음 한 수: 후보 페이지 구조화 근거(JSON-LD·사양표) 판독률을 «측정» (완화 아님).
+2. **사람 GT 상충 1건이 유일한 자동 집계 입력** — trenbe long-sleeve. CEO 1건 판정.
+3. **일시 후보 facts 미보존** — 운영 산출을 다시 재판정할 수 없다(12 중 6). 🟢 저장이 아니라 «검증용 기록» 정책 결정 필요(CPO).
+4. **소매 길이·라인(AB↔AC) 축 부재** — 거짓 SAME 1 · CONFLICT 2. 기존 HOLD 구간(규칙 신설 금지).
+5. **실시간 검증 불가** — 쇼핑몰 host·DB 접근 없음 ⟹ 실제 페이지·해외 원가·최종 MI 판단은 미검증.

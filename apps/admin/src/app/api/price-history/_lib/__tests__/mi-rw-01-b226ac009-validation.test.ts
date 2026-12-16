@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildProductIdentityDna, productFactsFromIdentityDna, type ProductFacts } from "@commerce/shared";
 import { canonicalizeProductUrl } from "@commerce/crawler";
+import { decodeHtmlEntities } from "@commerce/crawler/src/comparison-search/html-entities";
+import { productFactsFromListing } from "@commerce/crawler/src/comparison-search/seller-facts";
 import { compareCrossSellerProducts } from "@commerce/crawler/src/comparison-search/cross-seller";
 import { compareModelCode } from "@commerce/crawler/src/comparison-search/model-code";
 import { deriveMatchTruth } from "@commerce/crawler/src/comparison-search/match-truth";
@@ -137,3 +139,127 @@ describe("MI-RW-01 B226AC009 — 단계별 funnel", () => {
 
 /** 실측 funnel 값(첫 실행 출력에서 고정 — 운영 함수가 바뀌면 여기서 드러난다). */
 const FUNNEL = { pool: 12, humanSame: 9, withFacts: 6, krMarket: 0 };
+
+/**
+ * ═══════════════════════════════════════════════════════════════════════════
+ * 🔵 MI-RW-01 후속(CPO 2026-12-16) — 12 URL 개별 대조 · 원인 분류 · 추가 상품
+ * ═══════════════════════════════════════════════════════════════════════════
+ * 🔴 두 기록을 «섞지 않는다» —
+ *    ⒜ WU-112 «운영 실행 당시 산출»(2026-10-19 코드 · `mi-rw-01-wu112-recorded.json` · HTML 카드 그대로)
+ *    ⒝ 현행 코드 «재판정»(facts 가 보존된 후보만)
+ */
+const REC = j("mi-rw-01-wu112-recorded.json").rows.filter((r: { sid: string }) => r.sid === "S2") as {
+  id: string; domain: string; url: string; price: { currency: string; amount: number } | null; modelCode: string | null; verdict: string; shop: string;
+}[];
+const recOf = (url: string) => REC.find((r) => (canonicalizeProductUrl(r.url) ?? r.url) === (canonicalizeProductUrl(url) ?? url));
+
+describe("MI-RW-01 후속 — B226AC009 12 URL 개별 대조", () => {
+  it("U-1 12 URL 전부가 운영 실행 기록과 1:1 로 맞물린다(미매칭 0)", () => {
+    expect(REC).toHaveLength(12);
+    for (const c of cands) expect(recOf(c.url), c.url).toBeTruthy();
+  });
+  it("U-2 🔴 운영 실행 당시에는 12/12 에 가격 · 6/12 에 품번이 있었다 ⟹ 「facts 6 · 가격 1」은 «보존» 의 한계다", () => {
+    expect(REC.filter((r) => r.price).length).toBe(12);
+    expect(REC.filter((r) => r.modelCode).length).toBe(6);
+  });
+  it("U-3 페이지 facts 가 없는 6건 = 「실행 때 수집됐으나 보존되지 않음」(일시 후보 저장 금지 · fixture 는 라벨만)", () => {
+    const noFacts = cands.filter((c) => !c.facts);
+    expect(noFacts.map((c) => c.domain).sort()).toEqual(["biskuit.kr", "bornyesterdaykids.com", "cissywears.com", "junioredition.com", "m.luxboy.com", "parkette.ca"]);
+    for (const c of noFacts) {
+      expect(c.src, c.domain).toBe("WU-112");
+      expect(recOf(c.url)?.price, c.domain).not.toBeNull();
+    }
+  });
+  it("U-4 가격이 없는 facts 5건 = 그 fixture 가 Shopify 가격 판독(WU-110) «이전» 에 저장됨 · 운영 기록에는 5/5 가격이 있다", () => {
+    const noPrice = judged.filter((x) => !x.price);
+    expect(noPrice.map((x) => x.domain).sort()).toEqual(["bobochoses.com", "global.trenbe.com", "kids21.com", "tinyapple.net", "www.thefrontshop.com"]);
+    for (const x of noPrice) {
+      expect(new URL(x.url).pathname, x.domain).toMatch(/^\/products\//);
+      expect(recOf(x.url)?.price, x.domain).not.toBeNull();
+    }
+  });
+  it("U-5 운영 기록 기준 국내 후보는 biskuit.kr(KRW 88,000 · PRESUMED_SAME · COMPARISON) 하나였다 — 현행 재판정은 facts 미보존이라 측정 불가", () => {
+    const kr = REC.filter((r) => r.domain.endsWith(".kr"));
+    expect(kr).toHaveLength(1);
+    expect(kr[0]).toMatchObject({ domain: "biskuit.kr", price: { currency: "KRW", amount: 88000 }, verdict: "PRESUMED_SAME", shop: "tier COMPARISON" });
+    expect(judged.find((x) => x.domain === "biskuit.kr")).toBeUndefined();
+  });
+  it("U-6 🔴 사람 DIFFERENT luxboy(KRW 59,000)는 운영 기록상 PRESUMED_SAME — `.com`+KRW 라 시장 UNKNOWN(국내 축 밖)", () => {
+    const lx = REC.find((r) => r.domain === "m.luxboy.com")!;
+    expect(lx.verdict).toBe("PRESUMED_SAME");
+    expect(classifyCandidateMarket({ domain: lx.domain, currency: "KRW", isRegisteredDomesticShop: false }).market).toBe("UNKNOWN");
+  });
+});
+
+describe("MI-RW-01 후속 — Stockmann(사람 SAME · 시스템 SIMILAR) 근거 누락", () => {
+  const stk = judged.find((x) => x.domain === "www.stockmann.ee")!;
+  const raw = (stk.facts as ProductFacts).title as string;
+  it("S-1 원인 ① 제목의 HTML 엔티티가 디코딩되지 않았다(`&auml;` → 토큰 auml)", () => {
+    expect(raw).toContain("&auml;");
+    expect((stk.facts as ProductFacts).coreTitleTokens).toContain("auml");
+  });
+  it("S-2 원인 ② 구조화 근거가 전부 비어 있다 — 품번·색상·상품군·소재 null · 제목이 「Hug Monster」(Hairy 없음)", () => {
+    const f = stk.facts as ProductFacts;
+    expect([f.brandModelCode, f.colorText, f.categoryText]).toEqual([null, null, null]);
+    expect(f.materialText ?? "").toBe("");
+  });
+  it("S-3 🟢 디코더 수정 뒤 잡음 토큰이 사라진다 · 🔴 그래도 판정은 SIMILAR 그대로(근거 부족이 본 원인 — 규칙 완화 0)", () => {
+    const fixed = productFactsFromListing({ title: decodeHtmlEntities(raw), url: stk.url, brand: (stk.facts as ProductFacts).brand });
+    expect(fixed.coreTitleTokens).not.toContain("auml");
+    expect(compareCrossSellerProducts(origin, { ...(stk.facts as ProductFacts), title: fixed.title, coreTitleTokens: fixed.coreTitleTokens }).verdict).toBe("SIMILAR");
+  });
+});
+
+/** 추가 상품 — 같은 운영 경로 · 사람 라벨이 있는 facts 보존 후보만. 🔴 상품별로 따로 적고 합쳐 일반화하지 않는다. */
+const ALL_ORIGINS = Object.fromEntries(
+  Object.entries<any>(g59.origins).map(([k, o]) => [k, productFactsFromIdentityDna(buildProductIdentityDna(o.canonicalProduct))]),
+) as Record<string, ProductFacts>;
+type Row2 = { sid: string; domain: string; human: string; f: ProductFacts };
+const rows2: Row2[] = [
+  ...Object.values<any>(g59.candidates).filter((c) => c.facts).map((c) => ({ sid: c.searchId, domain: c.domain, human: c.humanGt, f: c.facts })),
+  ...Object.values<any>(g68).filter((c) => c.facts).map((c) => ({ sid: c.searchId, domain: c.domain, human: c.gt, f: c.facts })),
+];
+const perOrigin = Object.keys(ALL_ORIGINS).sort().map((sid) => {
+  const o = ALL_ORIGINS[sid];
+  const rs = rows2.filter((r) => r.sid === sid).map((r) => {
+    const cross = compareCrossSellerProducts(o, r.f);
+    const ib = (cross as { identityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null }).identityBasis ?? null;
+    const truth = deriveMatchTruth("low", compareModelCode(o.brandModelCode, r.f.brandModelCode), cross.verdict, cross.blockers, cross.conflicts, !r.f.colorText, ib);
+    const basis = resolveDomesticAggregationBasis({ matchTruth: truth, verified: false, crossSellerVerdict: cross.verdict, identityBasis: ib } as never);
+    return { ...r, verdict: cross.verdict, eligibility: domesticAggregationEligibility(basis) };
+  });
+  return {
+    sid, code: o.brandModelCode, n: rs.length,
+    humanSame: rs.filter((r) => r.human === "SAME").length,
+    humanDiff: rs.filter((r) => r.human === "DIFFERENT").length,
+    sameHit: rs.filter((r) => r.human === "SAME" && r.verdict === "SAME").length,
+    falseSame: rs.filter((r) => r.human === "DIFFERENT" && r.verdict === "SAME").length,
+    included: rs.filter((r) => r.eligibility === "INCLUDED").length,
+    includedWrong: rs.filter((r) => r.eligibility === "INCLUDED" && r.human === "DIFFERENT").length,
+  };
+});
+if (process.env.MI_RW_01_PRINT) console.log(JSON.stringify(perOrigin));
+if (process.env.MI_RW_01_PRINT_ROWS) for (const sid of Object.keys(ALL_ORIGINS)) for (const r of rows2.filter((x) => x.sid === sid)) { const c = compareCrossSellerProducts(ALL_ORIGINS[sid], r.f); console.log("ROW", sid, r.domain, r.human, c.verdict, JSON.stringify(c.blockers.map((b) => b.blocker)), (r.f.title ?? "").slice(0, 60), "|", r.f.brandModelCode); }
+
+describe("MI-RW-01 후속 — 추가 상품(같은 운영 경로 · 상품별 분리)", () => {
+  it("X-1 상품별 funnel 이 고정값과 같다(운영 함수가 바뀌면 여기서 드러난다)", () => {
+    expect(perOrigin).toEqual(PER_ORIGIN_EXPECTED);
+  });
+  it("X-2 🔴 사람 DIFFERENT 가 자동 집계(INCLUDED)로 들어간 건수", () => {
+    expect(perOrigin.reduce((n, p) => n + p.includedWrong, 0)).toBe(PER_ORIGIN_INCLUDED_WRONG);
+  });
+});
+/**
+ * 첫 실행 출력에서 고정(sample — 상품당 사람 라벨 facts 보존 후보만 · 전수 아님).
+ * 🔴 S2 의 falseSame 1 · includedWrong 1 은 **trenbe long-sleeve** 다 — WU-059 라벨(DIFFERENT)로 셌고
+ *    WU-112 는 같은 URL 을 SAME 이라 했다(GT 상충 · 위 GT_CONFLICTS). 「오집계 확정」으로 읽지 않는다.
+ * 🔴 S1 falseSame 1 = tinyapple 반팔(WU-112 §2 · 소매 길이 축 없음 — 규칙 신설 금지 구간).
+ * 🔴 S3·S6 놓침은 BRAND_UNCONFIRMED 보류(원상품/후보 브랜드 공백 · WU-080 REJECT 구간 — 완화 0).
+ */
+const PER_ORIGIN_EXPECTED: unknown = [{"sid":"S1","code":"B226AC010","n":8,"humanSame":6,"humanDiff":2,"sameHit":2,"falseSame":1,"included":0,"includedWrong":0},
+  {"sid":"S2","code":"B226AC009","n":6,"humanSame":5,"humanDiff":1,"sameHit":4,"falseSame":1,"included":1,"includedWrong":1},
+  {"sid":"S3","code":"B126AI018","n":4,"humanSame":3,"humanDiff":0,"sameHit":0,"falseSame":0,"included":0,"includedWrong":0},
+  {"sid":"S4","code":"AW26MS185","n":6,"humanSame":1,"humanDiff":4,"sameHit":1,"falseSame":0,"included":0,"includedWrong":0},
+  {"sid":"S5","code":"01195-VERNICE-NERO","n":1,"humanSame":0,"humanDiff":0,"sameHit":0,"falseSame":0,"included":0,"includedWrong":0},
+  {"sid":"S6","code":"B226AC117","n":8,"humanSame":2,"humanDiff":3,"sameHit":0,"falseSame":0,"included":0,"includedWrong":0}];
+const PER_ORIGIN_INCLUDED_WRONG = 1;

@@ -445,6 +445,17 @@ export function collectHumanRows(): { rows: HumanRow[]; scanned: string[]; skipp
    *    **URL 로 조인** 한 것이다 ⟹ 🔴 GT 분모에 넣으면 **이중 집계** 다(그 셋이 이미 센다).
    * 🟢 용도는 하나다 — 「GT × 운영 결과」 측정의 입력(`cross-market-eval-03.test.ts` · 6행).
    */
+  /**
+   * 🟢 **이 계약이 또 일했다 (MI-RW-01 후속 · 2026-12-16)** — 미분류로 잡혔다. 전수 탐지 조건은 그대로다.
+   * 🔴 **사람 라벨이 0 이다** — WU-112 운영 실행 당시 후보별 «시스템 산출»(가격·품번·verdict)을
+   *    `docs/wu-112-candidate-list.html` 카드에서 옮긴 것이다. 사람 판정은 `wu-112-human-gt.json` 이 이미 센다 ⟹ 이중 집계 방지.
+   * 🟢 용도는 하나다 — `mi-rw-01-b226ac009-validation.test.ts` 의 운영 기록 대조(U-1~U-6).
+   */
+  skipped.push({
+    file: "mi-rw-01-wu112-recorded.json",
+    why: "🔴 사람 라벨 0 · WU-112 운영 산출(시스템 값)만 — 사람 GT 는 wu-112-human-gt 가 센다(이중 집계 방지)",
+  });
+
   skipped.push({
     file: "cross-market-eval-03.json",
     why: "🔴 기존 GT(wu-112·125·111) × 기존 운영 산출의 URL 조인 6행 · human 은 **기존 GT 유래** — 이중 집계 방지",

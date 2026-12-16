@@ -57,6 +57,28 @@ describe("R. 사용자 사이트 관리 기능 제거", () => {
   });
 });
 
+describe("W. 사용자 쓰기 경로 제거(MI-RW-01 후속 · 운영 호출자 0 확인 후)", () => {
+  const WRITE_FNS = ["createComparisonShop", "setComparisonShopActive", "updateComparisonShopCountry", "deleteComparisonShop", "setWorkspaceDomesticShopEnabled", "createDomesticPriceSource", "updateDomesticPriceSource", "deleteDomesticPriceSource"];
+  it("W-1 쓰기 함수 8개가 앱 어디에도 정의·호출되지 않는다", () => {
+    for (const file of walk(APP)) {
+      const src = strip(readFileSync(file, "utf8"));
+      for (const fn of WRITE_FNS) expect(src, `${file} · ${fn}`).not.toMatch(new RegExp(`\\b${fn}\\b`));
+    }
+  });
+  it("W-2 🔴 카탈로그·사용자 설정 테이블에 쓰는 곳은 «검사 결과 기록» 하나뿐이다", () => {
+    const hits: string[] = [];
+    for (const file of walk(APP)) {
+      const src = readFileSync(file, "utf8");
+      const re = /from\("(domestic_price_sources|comparison_shops|workspace_domestic_shop_settings)"\)\s*\.(insert|update|upsert|delete)\(/g;
+      for (const m of src.matchAll(re)) hits.push(`${file.slice(APP.length)}:${m[1]}.${m[2]}`);
+    }
+    expect(hits).toEqual(["/api/domestic-price-sources/_lib/domestic-price-source.ts:domestic_price_sources.update"]);
+    const lib = readFileSync(join(APP, "api/domestic-price-sources/_lib/domestic-price-source.ts"), "utf8");
+    const fn = lib.slice(lib.indexOf("export async function recordDomesticSourceCheckAttempt"));
+    expect(fn.slice(0, fn.indexOf("\n}\n"))).toContain('from("domestic_price_sources").update(patch)');
+  });
+});
+
 describe("P. 자동 검색 보존", () => {
   it("P-1 자동 검색·후보 링크 라우트는 남아 있다", () => {
     for (const r of ["api/domestic-price-sources/search/route.ts", "api/domestic-price-sources/links/route.ts", "api/comparison/search/route.ts", "api/market-categories/route.ts"]) {

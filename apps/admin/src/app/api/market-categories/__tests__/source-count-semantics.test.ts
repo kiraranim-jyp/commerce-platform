@@ -269,7 +269,9 @@ describe("⑨ 🔴 두 숫자가 다를 때 원인은 «하나» 뿐이다 (CEO 
     expect(lib).toContain("설정 행이 없으면 true");
     /* 그래서 「새로 추가한 공통 소스가 기존 셀러에게 안 보인다」가 되지 않는다.
        즉 072·073 으로 들어온 두 행은 기본적으로 조사 대상에 «든다». */
-    expect(lib).toContain('"설정 행 없음 = ON"');
+    /* 🔴 MI-RW-01 — 그 문구가 있던 주석은 제거된 createDomesticPriceSource 안에 있었다. 문구 대신 «그 동작을 하는 코드» 를 단언한다(강화). */
+    expect(lib).toContain("toSource(row, settings.get(row.id) ?? true)");
+    expect(lib).toContain("toSource(row, settingsFallback.get(row.id) ?? true)");
   });
 });
 
