@@ -390,6 +390,13 @@ MI(`market-intelligence`) · radar(모르는 값은 최하 등급) · candidate-
 
 🟢 **테스트** — 경계 `core-sprint3-4g-boundary`(20) · DOM/배선 `core-sprint3-4g-seller-confirmation-dom`(11) ·
 `domestic-price-trigger-persistence` 6) 추가(1~5 는 후보를 «서버 판정 SAME» 으로 명시 — 판정 없는 TEXT_ONLY 는 6) 이 잠근다).
-변이 6/6 FAIL(술어 무력화 · PRESUMED 허용 · continue 제거 · 셀러확인 우회 · 화면 미배선 · 패널 미배선).
+변이 **7/7 FAIL**(술어 무력화 · PRESUMED 허용 · continue 제거 · 셀러확인 우회 · 화면 미배선 · 패널 미배선 · 진단행 누출).
+
+🔴 **1차 전체 회귀가 내 결함 둘을 잡았다** — 셀러 확인 행에 `matchTruth`·`aggregationBasis` 를 실었고
+CONFLICT 진단 행으로까지 새었다(DIP-01 C-2 · AX-9). 화면이 쓰지 않는 칸이라 **뺐다**(가드는 그대로).
+core-2r4 D-7 은 호출부 2→3 으로 갱신하고 «셋 전부 marketEvidence» 를 단언하도록 강화했다.
+
+🟢 **최종 SHA `cb9d580a` 전체 회귀** — 57 failed / 11,989 passed · 실패 파일 20 = **기준선 20 과 완전 일치**(신규 0) ·
+typecheck admin 0 · shared 0 · listing 5 / category 3 / pricing 4 / crawler 5(기준선) · build exit 0.
 
 🔵 **다음 한 수** — 4-D(`product-evidence.ts`/`ProductFacts.evidence` 확장 · `page-evidence.ts` 신설 금지).
