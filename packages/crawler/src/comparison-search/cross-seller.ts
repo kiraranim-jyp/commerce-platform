@@ -230,7 +230,7 @@ export interface CrossSellerMatch {
    *    🔴 선택 칸인 이유 — 이 타입을 직접 만드는 기존 소비자(테스트 하니스)를 깨지 않는다. 생산자는 항상 채운다.
    */
   observedDifferences?: { blocker: CrossSellerBlocker; detail: string }[];
-  /** 🔵 세션 4 — 축 합계(`SAME_MIN_AXES`)는 채웠으나 핵심 조합이 없어 HOLD 로 재평가된 쌍. */
+  /** 🔵 세션 4 — 핵심 조합 없이 축 합계(`SAME_MIN_AXES`)만으로 선 SAME. 🔴 품번 근거가 아니다(CODE_CONFIRMED 금지). */
   axisSumOnly?: true;
   /** 사람이 읽는 한 줄 근거 목록(화면/로그용). */
   reasons: string[];
@@ -1206,10 +1206,18 @@ export function compareCrossSellerProducts(
   const comboCandidate = brandOk && (earlyCodeIdentity || brandNameMatch);
   const ageLineLegacySkip =
     ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
+  /**
+   * 🔴 (세션 4) **색상은 «하나만의 차이» 일 때 막지 않는다** — CPO: 「품번 근거가 확인되고 D2 제외가 없다면 색상 차이만으로
+   *    SAME 을 막지 않는다」 · 「다른 디자인·상품 차이로 인한 오판은 별도 근거로 보호한다」.
+   *    ⟹ 품번이 확인되지 «않은» 조합(브랜드+상품명)에서 품번이 **서로 다르다고 확인됐고** 색상까지 다르면, 그것은 색상 하나가
+   *       아니라 **두 독립 차이** 다(실측: junioredition B226AC141 · Light Blue · 사람 DIFFERENT · wu-143 M-2) ⟹ 조합을 세우지 않는다.
+   */
+  const codeDiffers = conflicts.some((c) => c.conflict === "MODEL_CODE");
+  const colorWithOtherModel = !earlyCodeIdentity && codeDiffers;
   const comboConflictSkip =
     comboCandidate &&
     conflicts.length > 0 &&
-    conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict));
+    conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict) && !(colorWithOtherModel && c.conflict === "COLOR"));
   const skipConflictReturn = ageLineLegacySkip || comboConflictSkip;
   if (conflicts.length > 0 && !skipConflictReturn) {
     // 점수를 계산하지도, 보지도 않는다. 여기서 끝난다.
@@ -1561,7 +1569,10 @@ export function compareCrossSellerProducts(
   const observedDifferences: CrossSellerMatch["observedDifferences"] = [];
   if (comboBasis) {
     for (let i = blockers.length - 1; i >= 0; i -= 1) {
-      if (IDENTITY_COMBO_NON_BLOCKING.has(blockers[i]!.blocker)) observedDifferences.unshift(...blockers.splice(i, 1));
+      const kind = blockers[i]!.blocker;
+      /** 🔴 위 `colorWithOtherModel` 과 같은 이유 — 다른 품번 + 다른 색상 이름은 «색상만의 차이» 가 아니다. */
+      if (kind === "COLOR_VARIANT" && colorWithOtherModel) continue;
+      if (IDENTITY_COMBO_NON_BLOCKING.has(kind)) observedDifferences.unshift(...blockers.splice(i, 1));
     }
   }
   const comboSame = comboBasis !== null && blockers.length === 0;
@@ -1584,20 +1595,23 @@ export function compareCrossSellerProducts(
   }
 
   /**
-   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — **축 합계만으로는 SAME 을 세우지 않는다.**
-   *    품번·정확한 상품명 근거(핵심 조합) 없이 `SAME_MIN_AXES` 를 채운 쌍은 **HOLD(PRESUMED_SAME)** 로 재평가한다.
-   *    🔴 그 결과를 `STRONG_IDENTIFIER`(=CODE_CONFIRMED)로 보내던 경로가 이것으로 닫힌다(match-truth fromCross).
-   *    🔴 임계값(`SAME_MIN_AXES`)·축 점수는 **바꾸지 않았다** — 바뀐 것은 «그 결과의 등급» 하나다.
+   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — **축 합계 SAME 은 품번 근거가 아니다.**
+   *    핵심 조합(브랜드+품번 · 브랜드+상품명) 없이 `SAME_MIN_AXES` 로 선 SAME 에 `axisSumOnly` 표지를 단다 ⟹
+   *    match-truth 가 그것을 `STRONG_IDENTIFIER`(=CODE_CONFIRMED)로 보내지 않는다(`identityBasis === null`).
+   *    🔴 **Identity verdict 를 HOLD 로 내리는 것은 보류했다** — 헌장 §12 금지(「SAME 문턱에 식별 증거 요구」 ·
+   *       `mi-p0-11` 계약)와 충돌하고 사람 SAME 3건을 잃는다(GT 실측) ⟹ **CPO 판정 사안으로 근거 제출**.
+   *    🔴 임계값(`SAME_MIN_AXES`)·축 점수·SAME 게이트 줄 **불변**(바이트 계약 core-2ad·core-2am·stage4g).
    */
-  const axisSumOnly = !comboSame && blockers.length === 0 && brandOk && corePoints >= SAME_MIN_AXES;
   const verdict = ((): CrossSellerVerdict => {
     if (comboSame) return "SAME";
-    if (axisSumOnly) return "PRESUMED_SAME";
+    const blocked = blockers.length > 0;
+    if (!blocked && brandOk && corePoints >= SAME_MIN_AXES) return "SAME";
     if (totalPoints >= PRESUMED_SAME_MIN_AXES && !sameSellerWithoutIdentity) return "PRESUMED_SAME";
     if (totalPoints >= 1) return "SIMILAR";
     return "UNKNOWN";
   })();
 
+  const axisSumOnly = !comboSame && verdict === "SAME";
   const reasons = [
     ...axes.map((axis) => `근거: ${axis.detail}`),
     ...blockers.map((blocker) => `보류: ${blocker.detail}`),
@@ -1614,7 +1628,7 @@ export function compareCrossSellerProducts(
       : []),
     ...observedDifferences.map((o) => `관측: ${o.detail} — 핵심 조합 판정에서 보류로 쓰지 않는다`),
     ...(axisSumOnly
-      ? [`보류: 축 합계만 일치 — 핵심 조합(브랜드+품번 · 브랜드+상품명)이 확인되지 않아 동일상품으로 확정하지 않는다`]
+      ? [`관측: 축 합계 SAME — 핵심 조합(브랜드+품번 · 브랜드+상품명) 미확인 · 품번 근거가 아니다(국내 자동 집계 제외)`]
       : []),
     /** 🔴 WU-045 — 사이즈 라인 차이는 **막지 않지만 보이게 둔다**(CPO 정책). */
     ...(sizeLineNote ? [`관측: ${sizeLineNote} — 사이즈 라인 차이이고 같은 모델로 본다`] : []),

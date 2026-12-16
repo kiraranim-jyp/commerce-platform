@@ -40,14 +40,44 @@ const base: ProductFacts = {
   audienceSignals: [],
   imageUrls: [],
 };
-const blockersOf = (x: ProductFacts, y: ProductFacts) =>
-  (compareCrossSellerProducts(x, y)?.blockers ?? []).map((b: { blocker?: string } | string) =>
+/**
+ * 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 1) — 핵심 조합(브랜드+품번 · 브랜드+상품명)이면 `COLOR_VARIANT` 는
+ *    SAME 을 막지 않고 `observedDifferences`(옵션 차이)로 **옮겨진다**. 이 계약이 재는 것은 「색상 이름 차이를
+ *    «감지» 하는가」이므로 두 칸을 함께 본다 — 🔴 감지 자체가 사라지면 여전히 FAIL 한다. 막는지는 아래 A-조합에서 따로 잰다.
+ */
+const blockersOf = (x: ProductFacts, y: ProductFacts) => {
+  const m = compareCrossSellerProducts(x, y);
+  return [...(m?.blockers ?? []), ...(m?.observedDifferences ?? [])].map((b: { blocker?: string } | string) =>
     typeof b === "string" ? b : (b.blocker ?? ""),
   );
+};
 const conflictsOf = (x: ProductFacts, y: ProductFacts) =>
   (compareCrossSellerProducts(x, y)?.conflicts ?? []).map((c: { conflict?: string } | string) =>
     typeof c === "string" ? c : (c.conflict ?? ""),
   );
+
+describe("A-조합. 🔵 세션 4 — 막는가 / 막지 않는가(CPO 최종 판정 1)", () => {
+  const onlyBlockers = (x: ProductFacts, y: ProductFacts) =>
+    (compareCrossSellerProducts(x, y)?.blockers ?? []).map((b) => b.blocker);
+  it("🔵 브랜드+품번 조합이면 색상 이름 차이는 SAME 을 막지 않고 관측으로 남는다", () => {
+    const m = compareCrossSellerProducts({ ...base, colorText: "Grey Melange" }, { ...base, colorText: "Graystone" });
+    expect(m.verdict).toBe("SAME");
+    expect(onlyBlockers({ ...base, colorText: "Grey Melange" }, { ...base, colorText: "Graystone" })).not.toContain("COLOR_VARIANT");
+    expect((m.observedDifferences ?? []).map((o) => o.blocker)).toContain("COLOR_VARIANT");
+  });
+  it("🔴 핵심 조합이 없으면(품번 없음 · 상품명 불일치) 색상 이름 차이는 그대로 막는다", () => {
+    const x = { ...base, brandModelCode: null, colorText: "Grey Melange" };
+    const y = { ...base, brandModelCode: null, coreTitleTokens: ["bubble", "crew"], colorText: "Graystone" };
+    expect(compareCrossSellerProducts(x, y).identityBasis ?? null).toBeNull();
+    expect(onlyBlockers(x, y)).toContain("COLOR_VARIANT");
+  });
+  it("🔴 상품명 조합 + 품번이 서로 다름 + 색상 이름 다름 ⟹ 색상만의 차이가 아니다 — 막는다", () => {
+    const x = { ...base, colorText: "Grey Melange" };
+    const y = { ...base, brandModelCode: "AW26MS199", colorText: "Graystone" };
+    const m = compareCrossSellerProducts(x, y);
+    expect(m.verdict).not.toBe("SAME");
+  });
+});
 
 describe("A. 색조가 같아도 이름이 다르면 보류한다", () => {
   /** 🔴 이 저장소에서 실제로 새던 쌍이다(C20 · C25). */

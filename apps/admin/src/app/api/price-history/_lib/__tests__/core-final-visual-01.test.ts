@@ -10,7 +10,8 @@ import { attachProductEvidence } from "@commerce/crawler/src/comparison-search/p
 import { stripComments } from "@/app/pipeline/commerce/__tests__/source-text";
 import { QaDiscoveryPanel, QaEvidenceView, QaJudgmentPanel } from "@/app/qa/evidence/QaEvidenceView";
 import { summarizeJudgmentReadiness } from "../judgment-readiness";
-import { SAME05_BASELINE, SAME05_PAIRS, same05Judge, same05Tally } from "./core-same05-gt";
+/** 🔴 HISTORICAL CONTROL(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — 과거 기준선 계약 ⟹ 과거 판정기 고정 사본으로 잰다(기대값 불변). */
+import { SAME05_BASELINE, SAME05_PAIRS, same05JudgeHistorical as same05Judge, same05Tally } from "./core-same05-gt";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════

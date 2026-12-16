@@ -3,7 +3,8 @@ import {
   SAME05_PAIRS,
   fmtTally,
   isSystemSame,
-  same05Judge,
+  /** 🔴 HISTORICAL CONTROL(세션 4) — 과거 판정기 고정 사본(db00dee4)으로 잰다 · 기대값 불변. */
+  same05JudgeHistorical as same05Judge,
   same05Tally,
   SAME05_BASELINE,
 } from "./core-same05-gt";

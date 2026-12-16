@@ -290,3 +290,42 @@ wu-045(+핵심 조합 아니면 MATERIAL 보류 유지). 기준선 숫자 계약
 1. **색상 충돌**: 정책 「색상 차이만으로 SAME 을 막지 않는다」 ↔ WU-071 보호(luxboy C08 사람 DIFFERENT). 원본 확보 전까지 하드 유지가 맞는가.
 2. **축 합계 SAME**(품번·정확 상품명 없이 5축)이 STRONG_IDENTIFIER→CODE_CONFIRMED 로 집계되는 기존 경로를 NAME_ONLY 로 낮출지.
 3. 과거 기준선 계약 14건(TP 6→7)을 Historical CONTROL 로 남긴 채 FAIL 로 둘지, 과거 정책 판정기를 별도 보존해 CONTROL 을 계속 통과시킬지.
+
+---
+
+## 10. 세션 4 — CPO 최종 정책 판정 반영(2026-12-16)
+
+### 10-1. 반영한 것
+| 결정 | 구현 | 코드 자리 |
+|---|---|---|
+| ① 색상 하드 제외 해제 | `COMBO_HARD_CONFLICTS` = AUDIENCE · COMPOSITION(**D2 둘뿐**) · `COLOR_VARIANT` 를 조합 비차단으로 · 「색상 한쪽만 확인」 조합 차단 제거 | `cross-seller.ts` |
+| ① 보호(다른 디자인·상품 차이) | 품번이 확인되지 않은 조합(브랜드+상품명)에서 **품번이 서로 다르다고 확인되고 색상까지 다르면** 막는다(두 독립 차이 · `colorWithOtherModel`) | `cross-seller.ts` |
+| ② 축 합계 SAME ≠ 품번 근거 | 판정은 SAME 유지 · `axisSumOnly` 표지 · `deriveMatchTruth` 가 `identityBasis === null` SAME 을 `TEXT_CONFIRMED` 로(CODE_CONFIRMED·자동확정·EXACT 티어 금지) | `cross-seller.ts` · `match-truth.ts` |
+| ② NAME_ONLY 정합 | 판정이 돌았으면(`crossSellerVerdict` 있음) NAME_ONLY 는 **브랜드+상품명 조합일 때만** · 그 외 TEXT_CONFIRMED 는 NOT_SAME(EXCLUDED) | `domestic-price-aggregation-basis.ts` · 런너 배선 1줄 |
+| ③ Historical CONTROL | 과거 판정기 **테스트 전용 고정 사본** `__tests__/historical/cross-seller-db00dee4.ts`(바이트 그대로 · import 경로 3줄만) · `same05JudgeHistorical` · 과거 기준선 13파일은 **import 한 줄만** 교체(기대값 불변) · 운영 import 금지 가드(HC-2) | `__tests__/` |
+
+### 10-2. 🔴 CPO 지시와 다르게 한 것 하나 — Identity HOLD 는 «보류»
+- 지시: 「축 점수만으로 SAME → Identity HOLD 재평가」. 🔴 **판정(verdict)을 HOLD 로 내리지 않았다.**
+- 근거(실측): ⒜ 헌장 §12 금지 「SAME 문턱에 식별 증거 요구」를 정면으로 위반 — `mi-p0-11` 계약(「CEO 정답 3쌍 중 2쌍이 식별 증거 없이 SAME」)이 FAIL
+  ⒝ GT 사람 SAME **4건**(C05 · C42 · S1-2 · S1-3) 손실(same05 TP 8 → 4 · FP 1 → 0) · ⒞ 기존 보호 계약 14파일 ~39건 FAIL(matching-2.0 · wu-060 · cross-seller-matching 등).
+- 그래서 **CPO 의 확정 축(CODE_CONFIRMED 금지 · 자동 포함 금지)만** 근거 층에서 구현했다 ⟹ 축 합계 SAME 은 화면 판정 SAME · 근거 TEXT_CONFIRMED · 집계 NOT_SAME(EXCLUDED).
+- 🔴 남은 모순: 화면은 🟢 동일상품, 집계 사유는 「동일상품 근거가 확인되지 않았습니다」 — **Identity 를 HOLD 로 내릴지 CPO 판정 필요**.
+
+### 10-3. 실측(Historical vs Current · `same05` 33쌍 · 운영 사슬)
+| | 과거(db00dee4) | 현재 |
+|---|---|---|
+| TP / FN / FP | 6 / 12 / 1 | **8 / 10 / 1** |
+| CODE_CONFIRMED | 7 | **1**(C06 · BRAND_CODE) |
+- 새 SAME = S2-3 · S2-4(둘 다 BRAND_NAME · NAME_ONLY · 셀러 확인 필요) · SAME 에서 빠진 쌍 0.
+- CODE_CONFIRMED 오분류 **6** = C05 · C42 · S1-2 · S1-3 · S2-2(사람 SAME) · **S1-6(사람 DIFFERENT)** — 국내 자동 집계 진입 7 → 1.
+- 축 합계 SAME 5 = C05 · C42 · S1-2 · S1-3 · S1-6 ⟹ TEXT_CONFIRMED · NOT_SAME.
+- 보류(PRESUMED_SAME) 11쌍의 집계 근거 NAME_ONLY → **NOT_SAME**(둘 다 제외 · 셀러 확인 표시가 «제외» 로 바뀐다 — 4-G 설계에 영향).
+- 운영 앵커 `Smallable 430701 ↔ Bobo B226AC114` 도 축 합계 SAME(상품명 불일치 · Smallable 품번 없음) ⟹ EXACT → **COMPARISON**(matching-2.0 · matching-fix-01 계약 갱신).
+
+### 10-4. WU-071 / luxboy
+- WU-071 원본(사용자 PC `TEMP/mi-p0-02`) **미확보** ⟹ 그 12건 재검증 **미검증**.
+- luxboy: `wu-063`(C08) 라벨은 DIFFERENT 인데 **이후 CEO 라벨 `core-2m-ceo-visual-gt.json` 은 SAME**(「브랜드 + 품번 동일로 판단 가능」) — 두 사람 라벨이 충돌한다. 실페이지는 네트워크 차단으로 미검증.
+
+### 10-5. 남은 작업(다음 세션)
+- 🔴 **4-G**(§8-5) 첫 작업 · 4-D(§8-6).
+- CPO 판정: Identity HOLD 여부(10-2) · `colorWithOtherModel` 보호 승인(10-1).

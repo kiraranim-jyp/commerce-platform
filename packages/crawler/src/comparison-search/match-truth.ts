@@ -184,6 +184,13 @@ export function deriveMatchTruth(
    *       (`identityDisplayTier` · match-display.ts). 품번 충돌보다 **먼저** 둔다(판정기가 이미 봤다).
    */
   if (crossSeller === "SAME" && identityBasis === "BRAND_NAME") return "TEXT_CONFIRMED";
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — **축 합계 SAME 도 품번 근거가 아니다.**
+   *    판정기가 핵심 조합 없이(`identityBasis === null` — 판정이 돌았고 조합이 없다) SAME 을 냈으면
+   *    아래 식별자 경로(실제 품번 exact/partial)를 먼저 보고, 없으면 `STRONG_IDENTIFIER` 대신 `TEXT_CONFIRMED`.
+   *    🔴 `undefined`(판정 산출을 넘기지 않는 기존 호출부)는 **기존 매핑 그대로** 다.
+   */
+  const axisSumSame = crossSeller === "SAME" && identityBasis === null;
 
   if (modelCode === "conflict") return "CONFLICT";
 
@@ -293,7 +300,9 @@ export function deriveMatchTruth(
   if (crossSeller === "SIMILAR") return textOnly;
   const fromCross: MatchTruth =
     crossSeller === "SAME"
-      ? "STRONG_IDENTIFIER"
+      ? axisSumSame
+        ? "TEXT_CONFIRMED"
+        : "STRONG_IDENTIFIER"
       : crossSeller === "PRESUMED_SAME"
         ? "TEXT_CONFIRMED"
         // 남은 것은 UNKNOWN 뿐이다(SIMILAR 는 위에서 돌아갔고, CONFLICT 는 맨

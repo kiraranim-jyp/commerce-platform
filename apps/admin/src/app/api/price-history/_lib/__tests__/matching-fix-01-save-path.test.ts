@@ -420,10 +420,10 @@ describe("MATCHING-FIX-01 ②: 매칭 근거가 링크 행에 적힌다", () => 
     await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
 
     const link = hoisted.storedLinks[0]!;
-    // 판정 결과는 MATCHING-2.0-INTEGRATION-1 이 고정한 값 그대로여야 한다.
-    expect(link.matchTruth).toBe("STRONG_IDENTIFIER");
-    expect(link.verified).toBe(true);
-    expect(priceTierFromLink(link)).toBe("EXACT");
+    // 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 축 합계 SAME 은 품번 근거가 아니다(matching-2.0-integration NOTE).
+    expect(link.matchTruth).toBe("TEXT_CONFIRMED");
+    expect(link.verified).toBe(false);
+    expect(priceTierFromLink(link)).toBe("COMPARISON");
 
     const provenance = readMatchProvenance(link);
     // 품번을 맞춰볼 수 없던 쌍이므로 «품번 일치»라고 적으면 거짓말이다.
@@ -434,7 +434,7 @@ describe("MATCHING-FIX-01 ②: 매칭 근거가 링크 행에 적힌다", () => 
     expect(link.matchReasons.some((r) => r.includes("입력 텍스트등급="))).toBe(true);
     expect(link.matchReasons.some((r) => r.includes("품번증거=unavailable"))).toBe(true);
     expect(link.matchReasons.some((r) => r.includes("교차판매처=SAME"))).toBe(true);
-    expect(link.matchReasons.some((r) => r.includes("→ STRONG_IDENTIFIER"))).toBe(true);
+    expect(link.matchReasons.some((r) => r.includes("→ TEXT_CONFIRMED"))).toBe(true);
   });
 
   /**
@@ -479,14 +479,19 @@ describe("MATCHING-FIX-01 ③: verified 가 «사람의 확인»처럼 보이지
 
     const link = hoisted.storedLinks[0]!;
     const standing = describeVerification(link);
-    expect(link.verified).toBe(true); // DB 값은 그대로다
-    expect(standing.autoDecided).toBe(true);
+    /**
+     * 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 품번 근거 없는 «엔진 자동확정» 은 이제 생기지 않는다(축 합계 SAME ⟹
+     *    자동확정 금지). 그래서 이 행은 «자동 확정하지 않음 · 사람 확인 없음» 을 말해야 한다 — 🔴 여전히 사람 확인처럼
+     *    보이지 않는 것이 이 계약의 목적이다(사람 확인 = false · 근거 있음 = true).
+     */
+    expect(link.verified).toBe(false);
+    expect(standing.autoDecided).toBe(false);
     expect(standing.identifierBacked).toBe(false); // 품번 근거가 아니었다
     expect(standing.humanConfirmed).toBe(false);
     expect(standing.humanConfirmedKnown).toBe(true); // 근거 줄을 남기는 경로가 저장한 행이라 «없다»가 사실이다
 
     const phrase = verificationPhrase(standing);
-    expect(phrase).toContain("엔진 자동 판정");
+    expect(phrase).toContain("자동 확정하지 않음");
     expect(phrase).toContain("사람 확인 없음");
     expect(phrase).not.toContain("사람이 확인함");
   });

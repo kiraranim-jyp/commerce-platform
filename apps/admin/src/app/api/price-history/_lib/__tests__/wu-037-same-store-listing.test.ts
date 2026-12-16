@@ -159,10 +159,15 @@ describe("B. withConfidence — 같은 스토어 listing 이면 브랜드가 «�
     expect(out.crossSellerVerdict).not.toBe("SAME");
   });
 
-  /** 🔴🔴 **색상이 다르면 같은 스토어라도 SAME 이 아니다**(CPO §2 P0-2 · C06 교훈). */
-  it("🔴 같은 handle 이라도 색상이 다르면 SAME 이 아니다", () => {
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 1) — **색상은 필수 동일성 조건이 아니다.** 같은 handle(같은 품번 리스팅)에서
+   *    색상만 다르면 동일상품이고 색상 차이는 **옵션 차이** 로 근거에 남는다. 🔴 이전 기대(「SAME 이 아니다」)는
+   *    CPO 가 반려한 색상 하드 제외의 결과였다 ⟹ 기대를 새 정책으로 바꾸고 «색상 차이 보존» 을 같이 단언한다.
+   */
+  it("🔵 같은 handle 에서 색상만 다르면 SAME 이고 색상 충돌은 근거로 남는다", () => {
     const out = runCross({ ...ORIGIN_C48, colorText: "Blue" }, { ...candidateFactsC48, colorText: "Red" });
-    expect(out.crossSellerVerdict).not.toBe("SAME");
+    expect(out.crossSellerVerdict).toBe("SAME");
+    expect(JSON.stringify(out), "🔴 색상 차이가 사라졌다").toMatch(/색상/);
   });
 
   /**

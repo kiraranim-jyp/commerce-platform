@@ -142,26 +142,44 @@ describe("B. 제외 우선 · 보호 유지(Negative)", () => {
     expect(kinds(m.blockers)).toContain("BRAND_UNCONFIRMED");
   });
 
-  it("B-6 🔴 색상 한쪽 미확인이면 조합을 세우지 않는다(WU-071 재검증 전 기존 색상 보호 유지)", () => {
+  /**
+   * 🔵 세션 4(CPO 최종 판정 1) — **색상은 필수 동일성 조건이 아니다.** 세션 3 의 B-6·B-7 은 「색상 보호 유지」를
+   *    단언했고 CPO 가 그 유지를 반려했다 ⟹ 기대를 «새 정책» 으로 갱신하고, 색상 차이가 **사라지지 않고 관측으로
+   *    남는다** 는 단언을 더했다(옵션 정보 보존).
+   */
+  it("B-6 🔵 색상 한쪽만 확인돼도 브랜드+품번이면 조합이 선다(색상은 필수 조건이 아니다)", () => {
     const m = compareCrossSellerProducts(ORIGIN, cand({ colorText: null, brandModelCode: "B226AC009" }));
-    expect(m.identityBasis ?? null).toBeNull();
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_CODE_NAME");
   });
 
-  it("B-7 🔴 색상 이름이 다르면(COLOR_VARIANT) 조합이어도 SAME 이 아니다(컬러 차단 일괄 해제 금지)", () => {
+  it("B-7 🔵 색상 이름이 다르면(COLOR_VARIANT) SAME 이지만 그 차이는 관측으로 남는다(옵션 차이)", () => {
     const m = compareCrossSellerProducts(
       facts({ brandModelCode: "B226AC009", colorText: "grey melange" }),
       cand({ brandModelCode: "B226AC009", colorText: "graystone" }),
     );
+    expect(m.verdict).toBe("SAME");
+    expect(kinds(m.blockers)).not.toContain("COLOR_VARIANT");
+    expect((m.observedDifferences ?? []).map((o) => o.blocker), "🔴 색상 차이가 사라졌다 — 옵션 정보 보존 위반").toContain("COLOR_VARIANT");
+  });
+
+  it("B-7b 🔴 핵심 조합이 아니면 COLOR_VARIANT 는 그대로 SAME 을 막는다(조합 밖 색상 보호는 불변)", () => {
+    const m = compareCrossSellerProducts(
+      facts({ colorText: "grey melange" }),
+      cand({ brandModelCode: null, coreTitleTokens: ["hug", "hairy", "monster"], colorText: "graystone" }),
+    );
+    expect(m.identityBasis ?? null).toBeNull();
     expect(m.verdict).not.toBe("SAME");
     expect(kinds(m.blockers)).toContain("COLOR_VARIANT");
   });
 
-  it("B-8 🔴 조합이 SAME 을 못 세우면 내렸던 보류가 그대로 돌아온다", () => {
+  it("B-8 🔴 조합이 SAME 을 못 세우면 내렸던 보류가 그대로 돌아온다(차단 축 = 같은 판매처의 다른 리스팅)", () => {
     const m = compareCrossSellerProducts(
       facts({ brandModelCode: "B226AC009", colorText: "grey melange", materialText: "cotton 100%" }),
-      cand({ colorText: "graystone", materialText: "polyester 100%" }),
+      cand({ sourceUrl: "https://bobochoses.com/products/b226ac009-hug-hairy-monster-t-shirt-other-listing", brandModelCode: "B226AC009", colorText: "graystone", materialText: "polyester 100%" }),
     );
-    expect(kinds(m.blockers)).toEqual(expect.arrayContaining(["COLOR_VARIANT", "MATERIAL"]));
+    expect(m.verdict).not.toBe("SAME");
+    expect(kinds(m.blockers)).toEqual(expect.arrayContaining(["SAME_SELLER_DISTINCT_LISTING", "COLOR_VARIANT", "MATERIAL"]));
     expect(m.observedDifferences ?? []).toEqual([]);
   });
 });
@@ -252,7 +270,7 @@ describe("C. Identity(표시 SAME) 와 집계 자격의 분리", () => {
   });
 });
 
-describe("D. 세션 3(CPO 판정) — FIT 비차단 · 하드 제외는 D2 둘(+색상 WU-071 유지)", () => {
+describe("D. 세션 3·4(CPO 판정) — FIT 비차단 · 하드 제외는 D2 둘뿐(색상 해제 · 세션 4)", () => {
   it("D-1 FIT 차이 + 핵심 조합 ⟹ SAME · 핏 차이는 관측으로 보존(비교 자체는 그대로)", () => {
     const m = compareCrossSellerProducts(
       facts({ brandModelCode: "B226AC009", fitText: "slim fit" }),
@@ -281,13 +299,22 @@ describe("D. 세션 3(CPO 판정) — FIT 비차단 · 하드 제외는 D2 둘(+
     expect(m.reasons.some((r) => r.startsWith("관측: ") && r.includes("하드 제외 아님"))).toBe(true);
   });
 
-  it("D-4 🔴 색상 충돌은 핵심 조합이어도 CONFLICT(WU-071 원본 재검증 전 유지)", () => {
+  it("D-4 🔵 색상 충돌 + 핵심 조합 ⟹ SAME(세션 4 · 색상은 하드 제외가 아니다) · 충돌은 근거로 보존", () => {
     const m = compareCrossSellerProducts(
       facts({ brandModelCode: "B226AC009", colorText: "light blue" }),
       cand({ brandModelCode: "B226AC009", colorText: "red" }),
     );
+    expect(m.verdict).toBe("SAME");
+    expect(m.conflicts.map((c) => c.conflict), "🔴 색상 충돌 근거가 사라졌다").toContain("COLOR");
+    expect(m.reasons.some((r) => r.startsWith("관측: 색상") && r.includes("하드 제외 아님"))).toBe(true);
+  });
+
+  it("D-4b 🔴 색상 충돌 + 핵심 조합 없음 ⟹ 기존 그대로 CONFLICT", () => {
+    const m = compareCrossSellerProducts(
+      facts({ brandModelCode: "B226AC009", colorText: "light blue" }),
+      cand({ brandModelCode: null, coreTitleTokens: ["hug", "hairy"], colorText: "red" }),
+    );
     expect(m.verdict).toBe("CONFLICT");
-    expect(m.conflicts.map((c) => c.conflict)).toContain("COLOR");
   });
 
   it("D-5 🔴 핵심 조합이 아니면 상품군·품번 충돌은 기존 그대로 CONFLICT", () => {
@@ -298,20 +325,20 @@ describe("D. 세션 3(CPO 판정) — FIT 비차단 · 하드 제외는 D2 둘(+
     expect(m.verdict).toBe("CONFLICT");
   });
 
-  it("D-6 🔴 조합 후보여도 SAME 을 못 세우면(색상 이름 다름) SAME 이 아니다 — 품번만 다르면 기존 연령 라인 보류(PRESUMED)", () => {
+  it("D-6 🔴 조합 후보여도 SAME 을 못 세우면(같은 판매처의 다른 리스팅) SAME 이 아니다", () => {
     const m = compareCrossSellerProducts(
       facts({ brandModelCode: "B226AC009", colorText: "grey melange" }),
-      cand({ brandModelCode: "B226AB040", colorText: "graystone" }),
+      cand({ sourceUrl: "https://bobochoses.com/products/b226ac009-hug-hairy-monster-t-shirt-other-listing", brandModelCode: "B226AB040", colorText: "graystone" }),
     );
     expect(m.verdict).not.toBe("SAME");
     expect(m.identityBasis ?? null).toBeNull();
-    expect(kinds(m.blockers)).toContain("COLOR_VARIANT");
+    expect(kinds(m.blockers)).toContain("SAME_SELLER_DISTINCT_LISTING");
   });
 
   it("D-7 🔴 조합 후보인데 SAME 을 못 세우면 «상품군» 충돌은 원래대로 CONFLICT 로 돌아온다", () => {
     const m = compareCrossSellerProducts(
-      facts({ brandModelCode: "B226AC009", categoryText: "t-shirts", colorText: "grey melange" }),
-      cand({ brandModelCode: "B226AC009", categoryText: "dresses", colorText: "graystone" }),
+      facts({ brandModelCode: "B226AC009", categoryText: "t-shirts" }),
+      cand({ sourceUrl: "https://bobochoses.com/products/b226ac009-hug-hairy-monster-t-shirt-other-listing", brandModelCode: "B226AC009", categoryText: "dresses" }),
     );
     expect(m.verdict).toBe("CONFLICT");
     expect(m.conflicts.map((c) => c.conflict)).toContain("CATEGORY");

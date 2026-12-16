@@ -48,8 +48,13 @@ const base: ProductFacts = {
 const babyLine: ProductFacts = { ...base, sourceUrl: "https://b.com/products/x", sizeLabels: ["6-12M", "12-18M"] };
 
 const cmp = (x: ProductFacts, y: ProductFacts) => compareCrossSellerProducts(x, y);
-const blockersOf = (x: ProductFacts, y: ProductFacts) =>
-  (cmp(x, y)?.blockers ?? []).map((b: { blocker?: string } | string) => (typeof b === "string" ? b : (b.blocker ?? "")));
+/** 🔵 세션 4 — 핵심 조합이면 색상·소재 차이는 관측(`observedDifferences`)으로 옮겨진다. 이 계약은 «감지» 를 재므로 두 칸을 함께 본다. */
+const blockersOf = (x: ProductFacts, y: ProductFacts) => {
+  const m = cmp(x, y);
+  return [...(m?.blockers ?? []), ...(m?.observedDifferences ?? [])].map((b: { blocker?: string } | string) =>
+    typeof b === "string" ? b : (b.blocker ?? ""),
+  );
+};
 const reasonsOf = (x: ProductFacts, y: ProductFacts) => (cmp(x, y)?.reasons ?? []).join(" | ");
 
 describe("A. 사이즈 라인 차이는 보류가 아니다", () => {

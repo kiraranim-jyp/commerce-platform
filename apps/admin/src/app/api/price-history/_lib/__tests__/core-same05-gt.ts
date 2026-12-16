@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareModelCode } from "@commerce/crawler/src/comparison-search/model-code";
 import { compareCrossSellerProducts } from "@commerce/crawler/src/comparison-search/cross-seller";
+/** 🔴 HISTORICAL CONTROL 전용(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — 과거 판정기 고정 사본(db00dee4). 운영 경로 사용 금지. */
+import { compareCrossSellerProducts as compareCrossSellerProductsHistorical } from "./historical/cross-seller-db00dee4";
 import { deriveMatchTruth } from "@commerce/crawler/src/comparison-search/match-truth";
 import type { ProductFacts } from "@commerce/shared";
 import { buildProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
@@ -145,6 +147,23 @@ export function same05Judge(origin: ProductFacts, cand: ProductFacts) {
     /** 🔴 색상 미확인 술어를 **지어내지 않는다** — 후보 색상이 없으면 그 상태다. */
     !cand.colorText,
   );
+  return {
+    cross,
+    code: String(code),
+    truth: String(truth),
+    tier: priceTierFromLink({ matchTruth: truth, verified: false }),
+  };
+}
+
+/**
+ * 🔴🔴 HISTORICAL CONTROL(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — `same05Judge` 와 **같은 사슬** 이고 교차판매처 판정기만
+ *    **과거 고정 사본(db00dee4)** 을 쓴다. 과거 기준선(SAME05_BASELINE 등) 계약이 «과거 정책 결과» 를 그대로 재현하는 데만 쓴다.
+ *    🔴 기대값을 바꾸지 않기 위한 분리이고, 현재 정책 평가는 `same05Judge`(현재 판정기)와 `core-sprint3-policy-delta` 가 맡는다.
+ */
+export function same05JudgeHistorical(origin: ProductFacts, cand: ProductFacts) {
+  const cross = compareCrossSellerProductsHistorical(origin, cand);
+  const code = compareModelCode(origin.brandModelCode, cand.brandModelCode);
+  const truth = deriveMatchTruth("low", code, cross.verdict, cross.blockers, cross.conflicts, !cand.colorText);
   return {
     cross,
     code: String(code),
