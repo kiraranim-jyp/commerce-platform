@@ -43,3 +43,21 @@ pg_dump "$DATABASE_URL" -t public.candidate_reviews -t public.domestic_product_l
 
 - 되돌리는 순서는 087 → 086 → 085다. 087과 086은 서로 독립이다.
 - 087의 `latest`(최근 시도)와 `lastSuccess`(최근 성공)는 한 칸 안에 함께 있다. 그래서 087을 rollback하면 둘 다 사라진다.
+
+## 5. 원샷 실행기 `run-closeout.mjs` (Windows PC · psql 불필요)
+§0~§3을 그대로 코드로 옮긴 것이다. 새 SQL은 없다. 점검 SQL은 이 폴더의 파일을, migration은 `origin/main`의 `migrations_manual/085·086·087`을 git에서 읽어 그대로 보낸다. checkout·reset·stash를 하지 않는다.
+
+```bash
+git fetch origin main claude/admiring-cori-yqpd00
+git show origin/claude/admiring-cori-yqpd00:docs/final-closeout/run-closeout.mjs > "$TMP/run-closeout.mjs"
+npm i pg --prefix "$TMP/pgc"            # 저장소에 pg 가 없다 · 저장소 밖에 설치
+export PG_CLIENT="$TMP/pgc/node_modules/pg"
+node "$TMP/run-closeout.mjs" precheck    # 읽기 전용 · 대상 DB·행 수·적용 상태 출력
+node "$TMP/run-closeout.mjs" apply       # 사전 점검 → JSONL 백업 → 085 → 086 → 087 → 단계별·전체 검증
+# (CEO: /pipeline 새 분석 → 이탈 → 재진입 1회)
+node "$TMP/run-closeout.mjs" verify-save [--origin-code <품번>]   # 읽기 전용 저장 확인
+```
+- 저장소 루트에서 실행한다. 연결 문자열은 기존 파일(`packages/database/.env` · `scripts/.env` · `apps/admin/.env.local` · `.env` 순, `DIRECT_URL` 우선)에서 읽고 출력하지 않는다. 다른 파일이면 `--env-file`을 준다.
+- 이미 적용된 migration은 SKIP한다. 어느 단계든 실패하면 그 자리에서 멈춘다(각 migration 파일은 begin/commit 한 묶음이라 실패 시 그 파일의 변경은 남지 않는다).
+- 백업·보고서는 저장소 밖 임시 폴더(`ttaejyo-closeout-<시각>`)에 남는다. 경로가 출력된다.
+- 격리 PostgreSQL 16에서 검증했다(2026-12-19): 신규 적용 PASS · 재실행 전부 SKIP · 저장 검증 PASS/0행 FAIL · 084 없음 STOP(변경 0) · 086 중간 실패 시 085만 남고 086 변경 0·087 미실행 · env 파일 없음 BLOCKED · lastSuccess 형식 위반 FAIL · 연결 실패 시 비밀번호 미노출.
