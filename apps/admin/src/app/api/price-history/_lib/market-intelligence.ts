@@ -93,8 +93,19 @@ import {
  *    보는 전용 함수이고(`listCandidateReviews` 아니다 · 그 이유는 그 파일에 있다),
  *    변환기는 **순수 함수** 다(판정 0 · 집계 0).
  */
-import { listSnapshotCandidateReviews } from "./candidate-review";
+import { listSnapshotCandidateReviews, reviewKey } from "./candidate-review";
 import { toSavedCandidateRows, type SavedCandidateRow } from "./saved-candidate-rows";
+import { evaluateOverseasSourcing, soldOutFromAvailability } from "./overseas-sourcing-cost";
+import {
+  mergeStockEvidenceRecord,
+  selectStockProbeTargets,
+  soldOutFromShopifyStock,
+  stockEvidenceForScreen,
+  stockRecordBasis,
+  type OverseasStockProbe,
+  type StockEvidenceRecord,
+} from "./overseas-stock-probe";
+import { buildSourcingCostQuote } from "./sourcing-cost-quote";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -206,6 +217,11 @@ type AggregationEvidence = Pick<
    */
   | "domesticAggregationBasis"
   /**
+   * 🔵 SPRINT 5 — 후보 사이즈 선택지(optional). 🔴 소싱 평가의 사이즈 호환 축만 읽는다 — 판정·가격 집계 입력 아님.
+   *    🔵 SPRINT 6 — 저장분 복원기도 이 칸을 되돌린다(`candidate_reviews.candidate_sizes` · migration 086). 칸이 없거나 비면 null(미수집).
+   */
+  | "sizes"
+  /**
    * 🔵🔵🔵 MI-DOMESTIC-COMPETITIVE-SELLABILITY STEP 1(CPO 승인) — **재고 3상태 전달.**
    *
    * 🔴 전엔 이 칸이 Pick 목록에 **없어서** 국내 transient 레코드가 `soldOut: null` 을
@@ -219,6 +235,8 @@ type AggregationEvidence = Pick<
    *    owner 다(「하나라도 SALE 이면 전체 `soldOut=false`」). 여기서 재해석하지 않는다.
    */
   | "soldOut"
+  /** 🔵 SPRINT 14 — HTML Offer 재고 근거(optional). 🔴 해외 소싱 평가만 읽는다 — 국내 집계·판정 입력 아님. */
+  | "availabilityEvidence"
 > & { basis: GeminiTransientEvidence["basis"] | null };
 
 /**
@@ -322,6 +340,8 @@ function savedCandidateRowsToEvidence(
        * 🔴 그래서 POST(이번 수집)와 GET(재진입 복원)이 **같은 계약** 을 쓴다.
        */
       soldOut: r.soldOut,
+      /** 🔵 SPRINT 6(migration 086) — 저장분 사이즈 선택지를 그대로 되돌린다(없으면 null · 소싱 평가만 읽는다). */
+      sizes: r.sizes ?? null,
       basis: null,
     });
   }
@@ -332,7 +352,12 @@ export async function computeMarketIntelligence(
   snapshotId: string,
   workspaceId: string,
   geminiEvidence?: GeminiTransientEvidence[] | null,
-  options?: { restoreSavedCandidates?: boolean },
+  options?: {
+    restoreSavedCandidates?: boolean;
+    overseasStockProbe?: OverseasStockProbe;
+    /** 🔵 SPRINT 17 — POST 가 미리 읽은 저장 재고 근거(정규화 URL 키). GET 은 복원 행에서 읽으므로 넘기지 않는다. */
+    savedStockRecords?: ReadonlyMap<string, StockEvidenceRecord>;
+  },
 ) {
   const snapshot = await getSnapshot(snapshotId, workspaceId);
   if (!snapshot) return null;
@@ -686,6 +711,16 @@ export async function computeMarketIntelligence(
    * 🔴 키는 `discoveredUrl` 이다 — `dedupeEvidenceByUrl` 이 이미 URL 단위로 접었다.
    */
   const candidateKrwByUrl = new Map<string, number>();
+  /**
+   * 🔵 KIDS-SAME-SOURCING-01 · B — 해외 후보의 재고 상태(판정이 고른 후보의 실측값 그대로).
+   *    🔴 `overseasEvidence` 레코드에 칸을 더하지 않는다 — 그 모양은 응답·집계 계약이 잠근다.
+   *    소싱 원가 선택만 이 맵을 읽는다.
+   */
+  const overseasSoldOutByUrl = new Map<string, boolean | null>();
+  /** 동일상품 근거 분류(CODE_CONFIRMED · NAME_ONLY …) — 근거 owner 값 그대로. */
+  const overseasBasisByUrl = new Map<string, string | null>();
+  /** 🔵 SPRINT 5 — 후보 사이즈 선택지(sink 값 그대로 · 없으면 null). 소싱 평가만 읽는다. */
+  const overseasSizesByUrl = new Map<string, string[] | null>();
   for (const e of aggregationEvidence) {
     /**
      * 🔴🔴 국내 축의 자격은 **둘** 이다 — KRW 금액 «그리고» `market === "KR"`.
@@ -744,6 +779,13 @@ export async function computeMarketIntelligence(
          */
         const derived = convertToKrwStrict(e.priceAmount, e.priceCurrency, candidateRates);
         if (derived) candidateKrwByUrl.set(e.discoveredUrl, derived.amountKrw);
+        /**
+         * 🔵 SPRINT 14 — 수량 근거(`soldOut`)가 우선이다. 없을 때만 HTML Offer 재고 근거로 보조한다.
+         * 🔴 이 맵은 **해외 소싱 평가만** 읽는다(국내 집계 · 판정 입력 아님).
+         */
+        overseasSoldOutByUrl.set(e.discoveredUrl, e.soldOut ?? soldOutFromAvailability(e.availabilityEvidence));
+        overseasBasisByUrl.set(e.discoveredUrl, e.domesticAggregationBasis ?? null);
+        overseasSizesByUrl.set(e.discoveredUrl, e.sizes ?? null);
         overseasEvidence.push({
           domain: e.domain,
           url: e.discoveredUrl,
@@ -1619,6 +1661,198 @@ export async function computeMarketIntelligence(
    */
   const overseasSummary = summarizeCandidateOverseasPrices(overseasEvidence);
 
+  /**
+   * ══════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 KIDS-SAME-SOURCING-01 · B/C — **구매 가능한 해외 최저 도착 원가**(별도 축)
+   * ══════════════════════════════════════════════════════════════════════
+   * 🔴 기존 원가(`cost`)·CASE(`recommendation`)·판정·`price_alerts` 는 **한 글자도 바뀌지 않는다**.
+   *    이 축은 같은 원가 함수(`computePriceBreakdown`)·같은 비용 입력·같은 환율로 해외 동일상품
+   *    후보의 도착 원가를 계산하고, 원본과 비교해 **가장 싼 구매 가능 소싱처** 를 고른다.
+   * 🔴 그 원가로 만든 CASE 는 `sourcingRecommendation` 으로 **나란히** 낸다.
+   *    공식 CASE 의 원가 입력을 이것으로 바꾸는 것은 CPO 승인 사안이다(전 상품 판정이 바뀐다).
+   * 🔴 국내 소싱 상품이면 만들지 않는다(해외 소싱이라는 질문 자체가 없다).
+   */
+  const sourcingObservedAt = new Date().toISOString();
+  /**
+   * 🔵 KIDS MI SPRINT 16 — 평가를 함수로 감쌌다(재고 근거가 오면 같은 입력으로 한 번 더 평가한다).
+   *    품절 입력 맵 외에는 입력이 한 글자도 다르지 않다 — 첫 평가는 후보 맵 «그대로», 재평가는 그 맵의
+   *    사본(비어 있던 칸만 재고 근거로 채움)이다. 🔴 후보 맵 자체는 바뀌지 않는다.
+   */
+  const evaluateSourcing = (overseasSoldOutByUrl: ReadonlyMap<string, boolean | null>) =>
+    domesticSourced || shippingKrw == null
+      ? null
+      : evaluateOverseasSourcing({
+          origin: {
+            url: product.sourceUrl,
+            currency: resolvedOriginalCurrency ?? null,
+            amount: resolvedOriginalAmount ?? null,
+            costComputable: cost != null && !cost.isRateEstimate,
+            soldOut: latestOrigin?.soldOut ?? null,
+            /** 원본 사이즈 — 수집된 옵션 그룹 중 사이즈 그룹 값 그대로(없으면 null). */
+            sizes: (product.optionGroups ?? []).find((g) => /size|사이즈|taille|größe|grosse/i.test(g.name))?.values ?? null,
+          },
+          candidates: overseasEvidence.map((r) => ({
+            domain: r.domain,
+            url: r.url,
+            market: r.market,
+            currency: r.currency,
+            amount: r.amount,
+            verdict: r.verdict,
+            aggregationBasis: overseasBasisByUrl.get(r.url) ?? null,
+            priceTier: r.priceTier,
+            priceStatus: r.priceStatus,
+            blockers: r.blockers,
+            soldOut: overseasSoldOutByUrl.get(r.url) ?? null,
+            /**
+             * 🔵 SPRINT 5 — sink 가 실어 온 **사이즈 선택지**(Evidence SIZE · OPTION).
+             *    🔴 없으면 null ⟹ 「사이즈 호환 미확인」 참고 후보(CPO §4-3 그대로).
+             *    🔴 판정·가격 집계 자격은 바뀌지 않는다 — 소싱 공식/참고 분류만 이 값을 읽는다.
+             */
+            sizes: overseasSizesByUrl.get(r.url) ?? null,
+          })),
+          /** 🔵 SPRINT 8 — 6항목 견적 조립은 `buildSourcingCostQuote` 하나(같은 동작 · 측정이 식을 복제하지 않게). */
+          quote: (amount, currency) =>
+            buildSourcingCostQuote({
+              amount,
+              currency,
+              breakdownInput,
+              shippingKrw,
+              shippingBasis: resolvedShipping.basis,
+              shippingLabel: resolvedShipping.label,
+              categoryProfileId: marketCategoryProfileId,
+              rates: exchangeRates.rates,
+            }),
+          observedAt: sourcingObservedAt,
+        });
+  /**
+   * 🔵🔵 KIDS MI SPRINT 16 — 해외 SAME 판매처 재고 확인(Shopify `.js` 변형별 `available`).
+   * 🔴 요청은 `options.overseasStockProbe` 가 있을 때만(POST `/check` 한 곳) — GET 재진입·QA 는 네트워크 0.
+   * 🔴 대상은 「재고만 확인되면 공식 후보」인 참고 후보뿐(`selectStockProbeTargets`) · 후보당 1회 · 상한 5.
+   * 🔴 수량 근거(`.json`)가 있는 후보는 애초에 대상이 아니다(그 값이 이미 `soldOut` 이다) — 수량 우선.
+   * 🔴 결과는 이 평가의 품절 입력에만 들어간다 — 후보 `soldOut` · Identity · 국내 집계 불변.
+   */
+  let sourcingCost = evaluateSourcing(overseasSoldOutByUrl);
+  /**
+   * 🔵🔵 KIDS MI SPRINT 17 — 저장된 재고 근거(`candidate_reviews.stock_evidence`)를 함께 쓴다.
+   *    GET 재진입 = 복원 행에 실린 레코드 · POST = route 가 미리 읽어 넘긴 레코드(`savedStockRecords`).
+   * 🔴 이번 분석의 확인 결과는 저장 레코드와 «수집 시각» 으로 합친다 — 최근 시도가 실패해도 이전 성공 근거를 쓰되
+   *    화면에 «이후 확인 실패» 를 같이 적는다. 🔴 저장할 것은 «이번에 확인한» 후보의 레코드뿐(`stockRecordsToPersist`).
+   */
+  const savedStock: ReadonlyMap<string, StockEvidenceRecord> =
+    options?.savedStockRecords ??
+    new Map(savedCandidateRows?.flatMap((r) => (r.stockEvidence ? [[reviewKey(r.discoveredUrl), r.stockEvidence] as const] : [])) ?? []);
+  const stockRecords: Record<string, StockEvidenceRecord> = {};
+  const stockRecordsToPersist: Record<string, StockEvidenceRecord> = {};
+  if (sourcingCost) {
+    for (const r of overseasEvidence) {
+      const rec = savedStock.get(reviewKey(r.url));
+      if (rec) stockRecords[r.url] = rec;
+    }
+    if (options?.overseasStockProbe) {
+      for (const t of selectStockProbeTargets(sourcingCost)) {
+        try {
+          const fresh = await options.overseasStockProbe(t.url, t.sizes, sourcingObservedAt);
+          stockRecords[t.url] = mergeStockEvidenceRecord(stockRecords[t.url] ?? null, fresh);
+          stockRecordsToPersist[t.url] = stockRecords[t.url]!;
+        } catch {
+          /** 🔴 probe 가 던지면 그 후보는 근거 없음(UNKNOWN) — 분석 전체를 멈추지 않는다. */
+        }
+      }
+    }
+    if (Object.keys(stockRecords).length > 0) {
+      /** 🔴 수량 우선 — 이미 값(수량·HTML 근거)이 있는 칸은 건드리지 않고 비어 있던 칸만 채운 «사본». */
+      const withStock = new Map(overseasSoldOutByUrl);
+      for (const [url, rec] of Object.entries(stockRecords)) {
+        if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutFromShopifyStock(stockRecordBasis(rec)));
+      }
+      const reevaluated = evaluateSourcing(withStock);
+      const stockEvidence = Object.fromEntries(
+        Object.entries(stockRecords).map(([url, rec]) => [url, stockEvidenceForScreen(rec, options?.overseasStockProbe ? sourcingObservedAt : null)]),
+      );
+      sourcingCost = reevaluated ? { ...reevaluated, stockEvidence } : sourcingCost;
+    }
+  }
+  /**
+   * 🔵 해외 소싱 기준 CASE — 🔴 **공식 CASE 와 같은 원가 정의(상품가 + 배송비)** 로 만든다.
+   *    관세·부가세는 공식 CASE 와 똑같이 원가 밖의 별도 값이다(두 CASE 를 같은 자로 비교하기 위해서).
+   */
+  /**
+   * 🔴 관세·부가세를 계산할 수 없으면(KIDS 는 현재 정책상 「확인 필요」) 최저 도착 원가가 없다.
+   *    그때는 상품가 최저 후보로 CASE 를 만들되 **그 사실을 근거 칸에 적는다** — 도착 원가로 표시하지 않는다.
+   */
+  const sourcingPick = sourcingCost?.lowestLandedCost ?? sourcingCost?.lowestProductPrice ?? null;
+  const sourcingPickBasis =
+    sourcingCost?.lowestLandedCost != null
+      ? ("ESTIMATED_LANDED_COST" as const)
+      : sourcingPick != null
+        ? ("PRODUCT_PRICE_COSTS_INCOMPLETE" as const)
+        : null;
+  const sourcingRecommendation =
+    sourcingPick?.productPlusShippingKrw != null
+      ? buildRecommendationFromInput({
+          landedCostKrw: sourcingPick.productPlusShippingKrw,
+          currentSellingPriceKrw: currentSellingPriceKrw ?? undefined,
+          domesticLowestPriceKrw: domesticSummary.lowestPriceKrw,
+          domesticAveragePriceKrw: domesticSummary.averagePriceKrw,
+          domesticBasis: domesticMarketSplit.basis,
+          targetMarginPercent: breakdownInput.marginPercent,
+          expectedFeePercent: breakdownInput.feePercent,
+          brandMedianPriceKrw: usableBrandMarketProfile?.medianPriceKrw ?? null,
+        })
+      : null;
+  const sourcingComparison =
+    sourcingCost == null
+      ? null
+      : {
+          originPrice: sourcingCost.origin
+            ? { currency: sourcingCost.origin.currency, amount: sourcingCost.origin.amount, productPlusShippingKrw: sourcingCost.origin.productPlusShippingKrw, estimatedLandedCostKrw: sourcingCost.origin.estimatedLandedCostKrw }
+            : null,
+          lowestProductPrice: sourcingCost.lowestProductPrice
+            ? { source: sourcingCost.lowestProductPrice.source, domain: sourcingCost.lowestProductPrice.domain, currency: sourcingCost.lowestProductPrice.currency, amount: sourcingCost.lowestProductPrice.amount, productKrw: sourcingCost.lowestProductPrice.productKrw }
+            : null,
+          pickBasis: sourcingPickBasis,
+          lowestLandedCost: sourcingCost.lowestLandedCost
+            ? { source: sourcingCost.lowestLandedCost.source, domain: sourcingCost.lowestLandedCost.domain, estimatedLandedCostKrw: sourcingCost.lowestLandedCost.estimatedLandedCostKrw, landedCostStatus: sourcingCost.lowestLandedCost.landedCostStatus }
+            : null,
+          sourcingPick: sourcingPick
+            ? { source: sourcingPick.source, domain: sourcingPick.domain, url: sourcingPick.url, identityBasis: sourcingPick.identityBasis, estimatedLandedCostKrw: sourcingPick.estimatedLandedCostKrw, landedCostStatus: sourcingPick.landedCostStatus }
+            : null,
+          domesticLowestPriceKrw: domesticSummary.lowestPriceKrw,
+          originCase: {
+            marketCase: recommendation?.marketCase ?? null,
+            recommendedPriceKrw: recommendation?.recommendedPrice ?? null,
+            estimatedMarginPercent: recommendation?.estimatedMarginPercent ?? null,
+          },
+          /**
+           * 🔴 FINAL — 도착 원가가 불완전(관세·부가세·수수료 미확정)하면 그 원가로 만든 «금액» 은 내보내지 않는다.
+           *    상품가+배송만으로 계산한 마진·순이익·권장가·최소가는 미확인 비용을 0 원으로 둔 숫자라
+           *    근거 없는 마진이 된다(CPO 「미확인 0원 처리 금지 · 근거 없는 마진 표시 금지」). CASE 분류만 남긴다.
+           */
+          sourcingCase: sourcingRecommendation
+            ? sourcingPickBasis === "ESTIMATED_LANDED_COST"
+              ? {
+                  marketCase: sourcingRecommendation.marketCase ?? null,
+                  recommendedPriceKrw: sourcingRecommendation.recommendedPrice ?? null,
+                  minimumPriceKrw: sourcingRecommendation.minimumPrice ?? null,
+                  estimatedMarginPercent: sourcingRecommendation.estimatedMarginPercent ?? null,
+                  netProfitKrw: sourcingRecommendation.netProfitKrw ?? null,
+                }
+              : { marketCase: sourcingRecommendation.marketCase ?? null, recommendedPriceKrw: null, minimumPriceKrw: null, estimatedMarginPercent: null, netProfitKrw: null }
+            : null,
+          caseDiffers:
+            sourcingRecommendation != null && recommendation != null
+              ? sourcingRecommendation.marketCase !== recommendation.marketCase
+              : null,
+          reason:
+            sourcingPick == null
+              ? "공식 소싱 후보 없음 — 판매 판단 불가(해외 소싱 기준)"
+              : sourcingPick.source === "ORIGIN"
+                ? "원본보다 싼 구매 가능 해외 동일상품 없음 — 두 CASE 의 원가가 같다"
+                : sourcingPickBasis === "ESTIMATED_LANDED_COST"
+                  ? `해외 동일상품(${sourcingPick.domain})이 원본보다 추정 도착 원가 ${sourcingCost.savingKrwVsOrigin ?? "?"}원 낮다`
+                  : `해외 동일상품(${sourcingPick.domain})의 상품가가 원본보다 낮다 — 관세·부가세 미확정이라 도착 원가 비교는 아니다`,
+        };
+
   return {
     snapshotId,
     product: { title: product.title.value, brand: product.brand.value, sourceUrl: product.sourceUrl },
@@ -1741,6 +1975,8 @@ export async function computeMarketIntelligence(
      * 🔴 그래서 POST·GET 이 같은 숫자를 낸다(지시서 §1·§2 「동일한 계약」).
      */
     savedCandidateRows: attachDerivedKrw(savedCandidateRows, candidateKrwByUrl),
+    /** 🔵 SPRINT 17 — POST 가 저장할 «이번에 확인한» 재고 근거(내부용 · route 가 저장 후 응답에 싣지 않는다). */
+    _stockRecordsToPersist: stockRecordsToPersist,
     /** 🔴 010R 관측용 — 가격이 붙어 버킷에 들어간 수 / 가격 없어 빠진 수.
      *    🔴 위 판정 계산은 이 칸을 읽지 않는다. */
     geminiPricedCount,
@@ -1769,6 +2005,9 @@ export async function computeMarketIntelligence(
      *    들어오고 **환산 불가 후보는 애초에 빠져 있다**.
      * 🔴 한쪽이라도 없으면 **`null`** 이다 — 「0원 차이」로 오인시키지 않는다.
      */
+    /** 🔵 KIDS-SAME-SOURCING-01 — 해외 소싱 평가와 그 원가로 만든 CASE(🔴 공식 CASE 와 별도 · 공식 CASE 불변). */
+    sourcingCost,
+    sourcingComparison,
     marketKrwComparison: compareDomesticVsOverseasKrw(
       domesticSummary.lowestPriceKrw,
       overseasSummary.lowestKrw,

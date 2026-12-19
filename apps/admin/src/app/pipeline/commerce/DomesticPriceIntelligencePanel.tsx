@@ -162,6 +162,7 @@ import type { ProfitabilityNumbers } from "./profitability";
 import type { MarketSignal as WorkflowMarketSignal } from "./workflow";
 // UX 2.2 — 이 패널을 어느 무게로 그릴지는 화면이 아니라 단계가 정한다.
 import type { MiPresentation } from "./stage-focus";
+import type { SourcingCostResult } from "@/app/api/price-history/_lib/overseas-sourcing-cost";
 
 interface SampleListing {
   mallName: string | null;
@@ -730,6 +731,11 @@ const BRAND_MARKET_CONFIDENCE_LABEL: Record<"HIGH" | "MEDIUM" | "LOW", string> =
 
 export interface PriceHistoryResponse {
   ok: boolean;
+  /**
+   * 🔵 KIDS MI SPRINT 7 — 해외 소싱 원가 검토(GET 이 MI 반환을 그대로 펼친 칸 · 표시 전용).
+   *    🔴 구버전 응답에는 없다(optional) — 없으면 그 구역이 렌더되지 않는다.
+   */
+  sourcingCost?: SourcingCostResult | null;
   product: { title: string; brand: string; sourceUrl: string };
   currentPrice: {
     sellingPriceKrw: number | null;
@@ -2290,6 +2296,7 @@ export function DomesticPriceIntelligencePanel({
    * 🔴 위 콜백과 **합치지 않는다** — `MarketComparisonInput` 계약은 불변이다(CPO ⒜).
    */
   onJudgementSummaryChange,
+  onOverseasCostReviewChange,
   /** 🔴 WU-132 ④ — 검토 구역의 원본 ↔ 후보 육안 비교용. */
   originImageUrl = null,
   originTitle = null,
@@ -2436,6 +2443,12 @@ export function DomesticPriceIntelligencePanel({
    */
   onJudgementSummaryChange?: (input: JudgementSummaryInput | null) => void;
   /**
+   * 🔵 KIDS MI SPRINT 7 — **세 번째 채널**: GET 응답의 `sourcingCost` 를 그대로 올린다(가공 0).
+   * 🔴 이 패널은 운영에서 `presentation="HIDDEN"` 으로 훅만 돈다 ⟹ 화면은 받는 쪽(Workspace)이 그린다.
+   * 🔴 `null` = 아직 결과 없음 — 받는 쪽은 아무것도 그리지 않는다.
+   */
+  onOverseasCostReviewChange?: (input: SourcingCostResult | null) => void;
+  /**
    * 🔴 WU-132 ④ — 원상품 대표 이미지/제목. 검토 구역이 「원본 ↔ 후보」 사진을
    *    나란히 그리는 데만 쓴다. 🔴 판정·가격·집계에 들어가지 않는다.
    */
@@ -2532,6 +2545,12 @@ export function DomesticPriceIntelligencePanel({
   /** 🔴 WU-056 — 국내 축도 같은 모양이다. **별 state** 다(권위 집계와 섞지 않는다). */
   const [domesticReference, setDomesticReference] = useState<OverseasPriceSummary | null>(null);
   /**
+   * 🔵 KIDS MI SPRINT 16 — **이번 분석(POST)의 해외 원가 검토** — 재고 확인 근거가 들어 있다.
+   *    🔴 GET 은 재고 확인을 하지 않으므로(네트워크 0) 이 값이 있으면 화면은 이것을 우선한다.
+   *    🔴 저장되지 않는다 — 새로 고침하면 GET 의 값(재고 미확인)으로 돌아간다.
+   */
+  const [postSourcingCost, setPostSourcingCost] = useState<SourcingCostResult | null>(null);
+  /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MI-SELLER-MARKET-COMPARISON-A §4 — **국내 ↔ 해외 최저 ↔ 차액**
    * ══════════════════════════════════════════════════════════════════════════
@@ -2611,6 +2630,8 @@ export function DomesticPriceIntelligencePanel({
       } | null;
     };
     setOverseasReference(j.overseasReference ?? null);
+    /** 🔵 SPRINT 16 — 같은 응답의 해외 원가 검토(재고 확인 포함). */
+    setPostSourcingCost((j as { sourcingCost?: SourcingCostResult | null }).sourcingCost ?? null);
     /** 🔵 A §4 — GET(재진입) 경로. 🔴 POST 쪽도 같이 세팅한다(한쪽만 하면 재분석에서 사라진다). */
     setMarketKrwComparison(j.marketKrwComparison ?? null);
     setDomesticReference(j.domesticReference ?? null);
@@ -2911,6 +2932,13 @@ export function DomesticPriceIntelligencePanel({
       webSearchEvidence,
     ],
   );
+  const onOverseasCostReviewChangeRef = useRef(onOverseasCostReviewChange);
+  onOverseasCostReviewChangeRef.current = onOverseasCostReviewChange;
+  const sourcingCostForScreen = postSourcingCost ?? data?.sourcingCost ?? null;
+  useEffect(() => {
+    onOverseasCostReviewChangeRef.current?.(sourcingCostForScreen);
+  }, [sourcingCostForScreen]);
+
   const onJudgementSummaryChangeRef = useRef(onJudgementSummaryChange);
   onJudgementSummaryChangeRef.current = onJudgementSummaryChange;
   useEffect(() => {
@@ -3240,6 +3268,8 @@ export function DomesticPriceIntelligencePanel({
         /** 🔵 서버가 「취급 제외라 시작하지 않았다」를 돌려주면 **그 문구를 그대로** 쓴다(사본 0). */
         setBrandExcludedNotice(json.domesticShop?.brandExcluded?.notice ?? null);
         setOverseasReference(json.overseasReference ?? null);
+        /** 🔵 SPRINT 16 — 「🔄 다시 분석」 경로에도 같은 줄(두 소비처). */
+        setPostSourcingCost((json as { sourcingCost?: SourcingCostResult | null }).sourcingCost ?? null);
         /** 🔵 A §4 — POST(🔄 다시 분석) 경로. */
         setMarketKrwComparison(json.marketKrwComparison ?? null);
         setDomesticReference(json.domesticReference ?? null);

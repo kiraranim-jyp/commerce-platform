@@ -10,7 +10,9 @@ import { BOUNDARY_STAGE_DROP_REASONS, INPUT_STAGE_DROP_REASONS } from "../_lib/u
 import { computeMarketAlert, type AlertCategory } from "@commerce/pricing";
 import { resolveMarketCategoryScopes } from "../../domestic-price-sources/_lib/category-scope";
 import { getSnapshot, saveSnapshotSearchRun } from "../../snapshots/_lib/snapshot";
+import { isPaidWebSearchAllowed, resolveSearchSkipReason } from "../_lib/check-invocation";
 import { computeMarketIntelligence, attachDerivedKrw } from "../_lib/market-intelligence";
+import { fetchShopifyJsStock } from "@commerce/crawler/src/shopify-js-stock";
 import { isCandidateInMiList } from "@/app/pipeline/commerce/candidate-eligibility";
 import { openAlertIfNotActive, resolveAlertsNotIn } from "../_lib/price-alerts";
 import {
@@ -27,6 +29,9 @@ import {
   listCeoJudgmentsForReuse,
   type CeoJudgmentReuse,
   recordSeenCandidates,
+  listSnapshotCandidateReviews,
+  recordStockEvidence,
+  reviewKey,
 } from "../_lib/candidate-review";
 
 /**
@@ -191,9 +196,11 @@ export async function POST(request: Request) {
   if (!auth.ok) return auth.response;
 
   const body = (await request.json().catch(() => null)) as
-    | { snapshotId?: string; candidateUrls?: unknown }
+    | { snapshotId?: string; candidateUrls?: unknown; invocation?: unknown }
     | null;
   const snapshotId = body?.snapshotId;
+  /** 🔴 SPRINT 12 — `/today` 일괄 확인만 유료 웹 검색을 끈다(opt-out · 태그 없으면 기존 동작). */
+  const paidWebSearchAllowed = isPaidWebSearchAllowed(body?.invocation);
   if (!snapshotId) {
     return NextResponse.json({ ok: false, error: "snapshotId가 필요합니다." }, { status: 400 });
   }
@@ -476,7 +483,7 @@ export async function POST(request: Request) {
        *       **외부에 과금** 되고(검색 1회당) 전 상품을 매일 돌면 상품 수만큼 곱해진다.
        *    🔴 상품당 **정확히 1회** 다 — 재시도도 2차 질의도 없다(CPO 계약).
        */
-      webSearch: true,
+      webSearch: paidWebSearchAllowed,
     });
   } catch (error) {
     domesticShop = {
@@ -575,6 +582,11 @@ export async function POST(request: Request) {
       Array.isArray(shop[key]) ? (shop[key] as unknown[]).length : 0;
     await saveSnapshotSearchRun(snapshotId, auth.user.workspaceId, {
       at: new Date().toISOString(),
+      /** 🔵 SPRINT 12 — 검색을 안 돌린 이유(새 기록부터 · 과거 기록 소급 0). */
+      searchSkipReason: resolveSearchSkipReason({
+        paidWebSearchAllowed,
+        poolSkipped: (m as { skipped?: string | null } | null)?.skipped ?? null,
+      }),
       search: m
         ? {
             /**
@@ -752,10 +764,22 @@ export async function POST(request: Request) {
             ...(domesticShop.webSearchEvidence ?? []),
           ]
         : null;
+    /**
+     * 🔵 SPRINT 17 — 저장된 재고 근거만 미리 읽는다(후보 복원이 아니다 · 분모·응답 모양 불변).
+     *    실패하면 빈 맵 — 저장 근거 없이 분석은 그대로 돈다.
+     */
+    const savedStockRecords = await listSnapshotCandidateReviews({ snapshotId, workspaceId: auth.user.workspaceId })
+      .then((rows) => new Map(rows.flatMap((r) => (r.stockEvidence ? [[reviewKey(r.candidateUrl), r.stockEvidence] as const] : []))))
+      .catch(() => new Map());
     intelligence = await computeMarketIntelligence(
       snapshotId,
       auth.user.workspaceId,
       transientEvidence,
+      /**
+       * 🔵 KIDS MI SPRINT 16 — 해외 SAME 재고 확인(Shopify `.js` · 후보당 1회 · 재시도 0).
+       * 🔴 이 POST 한 곳에서만 넘긴다 — GET 재진입은 네트워크를 만들지 않는다.
+       */
+      { overseasStockProbe: (url, sizes, observedAt) => fetchShopifyJsStock(url, sizes, observedAt), savedStockRecords },
     );
     if (intelligence) {
       const alert = computeMarketAlert({
@@ -929,12 +953,28 @@ export async function POST(request: Request) {
           priceStatus: e.priceStatus,
           soldOut: e.soldOut,
           matchReasons: e.matchReasons,
+          /** 🔵 SPRINT 6(migration 086) — 사이즈 선택지 원문 그대로(없으면 null). 재진입 복원용. */
+          sizes: e.sizes ?? null,
           source,
         })),
       });
     }
   } catch {
     /* 🔴 이력 저장 실패가 가격확인 자체의 성공/실패를 뒤집지 않는다(PART U 원칙). */
+  }
+
+  /**
+   * 🔵🔵 KIDS MI SPRINT 17 — 이번 분석에서 확인한 재고 근거를 저장한다(migration 087 · 이력 저장 «뒤» — 행이 먼저 있어야 한다).
+   * 🔴 기존 스냅샷 행에만 쓴다(새 행 0) · 실패·칸 없음은 분석 결과를 바꾸지 않는다.
+   */
+  try {
+    const toPersist = intelligence?._stockRecordsToPersist ?? {};
+    if (Object.keys(toPersist).length > 0) {
+      const r = await recordStockEvidence({ snapshotId, records: toPersist });
+      if (r.skipped || r.noRow > 0) console.warn(`[check] 재고 근거 저장 — 갱신 ${r.updated} · 대상 행 없음 ${r.noRow} · 건너뜀 ${r.skipped ?? "-"}`);
+    }
+  } catch {
+    /* 🔴 재고 근거 저장 실패가 가격확인 결과를 뒤집지 않는다. */
   }
 
   /**
@@ -1044,6 +1084,11 @@ export async function POST(request: Request) {
      *    값이 없으면 `null` — 「0건」으로 적지 않는다.
      */
     overseasReference: intelligence?.candidateOverseasPrice ?? null,
+    /**
+     * 🔵 KIDS MI SPRINT 16 — 해외 판매처 원가 검토(이번 분석의 재고 확인 근거 포함).
+     *    🔴 GET 은 재고 확인을 하지 않으므로 화면은 이 값을 «이번 분석» 동안 우선한다(저장 안 됨).
+     */
+    sourcingCost: intelligence?.sourcingCost ?? null,
     /**
      * 🔴🔴 WU-056 — **국내 축도 같은 자리로 내보낸다.**
      *

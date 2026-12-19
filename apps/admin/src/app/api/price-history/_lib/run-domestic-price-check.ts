@@ -141,6 +141,7 @@ import {
 // P0-A.30.2 ㉠ — 관측 전용 저장소. 🔴 가격 경로는 이 표를 읽지 않는다.
 import { hasVisionObservation, pickE1Candidate, recordVisionObservation } from "./vision-observation";
 import { hasObservationToday, recordPriceObservations } from "./price-observations";
+import { listedSizeOptions } from "./overseas-sourcing-cost";
 
 /**
  * N-4.07 2차(대표님 지시: "동일상품 매칭 → 검증 → 가격관측 → 일자별 이력 →
@@ -412,6 +413,17 @@ export interface GeminiTransientEvidence {
    *    (그 구분은 `ComparisonCandidate.soldOut` 주석이 owner 다)
    */
   soldOut: boolean | null;
+  /**
+   * 🔵 SPRINT 5 — 판정이 고른 후보의 **사이즈 선택지**(Evidence SIZE · 위치 OPTION · `listedSizeOptions`).
+   * 🟢 새 수집 0 · 새 HTTP 0 — `best.facts.evidence` 를 옮길 뿐이다.
+   * 🔴 판정·가격 집계 입력이 아니다 — 소싱 평가의 사이즈 호환 축만 읽는다. 없으면 null(미수집).
+   */
+  sizes?: string[] | null;
+  /**
+   * 🔵 SPRINT 14 — 후보 HTML 의 schema.org Offer 재고 근거(수집 시점 · 수량 아님).
+   * 🔴 `soldOut` 과 다른 칸이다 — 국내 가격 집계는 읽지 않는다. 해외 소싱 평가만 `soldOut` 이 null 일 때 보조로 읽는다.
+   */
+  availabilityEvidence?: import("@commerce/crawler/src/comparison-search/offer-availability").OfferAvailabilityEvidence | null;
   discoveredUrl: string;
   matchTruth: MatchTruth | null;
   verified: boolean;
@@ -2595,6 +2607,10 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
         imageUrl: best.imageUrl ?? null,
         /** 🔴 WU-132 ② — 실측값 그대로. `null` 을 「판매중」으로 바꾸지 않는다. */
         soldOut: best.soldOut ?? null,
+        /** 🔵 SPRINT 5 — 사이즈 선택지(없으면 null · 판정/집계 입력 아님). */
+        sizes: listedSizeOptions(best.facts?.evidence),
+        /** 🔵 SPRINT 14 — 재고 근거(있을 때만 · 판정/국내 집계 입력 아님). */
+        availabilityEvidence: best.availabilityEvidence ?? null,
         discoveredUrl: best.url,
         matchTruth: finalMatchTruth,
         verified: finalVerified,
