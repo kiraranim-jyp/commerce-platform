@@ -161,7 +161,8 @@ describe("B3-06 🔴🔴 P1/P2/P3 — 특히 `VERIFIED_CURRENT` 는 **반드시 
       (r) => r.priceAmount != null && r.priceCurrency,
     );
     expect(rows.length).toBeGreaterThan(0);
-    expect(rows.every((r) => r.priceStatus === null)).toBe(true);
+    /** 🔵 P0 F-1 — 저장분 null 은 복원에서 «미확인» 이 된다(확인됨으로 올리지 않는다). */
+    expect(rows.every((r) => r.priceStatus === "UNVERIFIED_SEARCH")).toBe(true);
     expect(rows.every((r) => priceState(r) === "UNVERIFIED")).toBe(true);
     const m = mount(rows);
     try {

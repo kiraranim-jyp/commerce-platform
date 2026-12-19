@@ -1,4 +1,5 @@
 import type { CandidateReviewRow, ReviewSource } from "./candidate-review";
+import { isExcludedCandidate, isExcludedOriginBrand } from "@commerce/crawler";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -132,6 +133,30 @@ function hostOf(url: string): string {
  *    단 그 게이트가 `matchReasons.length > 0` 을 요구하므로 **`match_reasons` 가
  *    저장된 행에서만** 성립한다(migration 081 이전 행은 빈 배열이다 · 분모를 갈라 적는다).
  */
+/**
+ * 🔵 P0 F-1 — 저장 시 상태가 기록되지 않은 행의 가격 상태. 🔴 «확인됨» 으로 올리지 않는다.
+ */
+export const UNRECORDED_PRICE_STATUS = "UNVERIFIED_SEARCH";
+
+/**
+ * 🔵🔵 P0 F-2(CPO 승인 2026-12-20) — **재진입 복원에도 취급 제외 브랜드 정책을 적용한다.**
+ *
+ * POST(`runDomesticPriceCheck`)는 원상품이 제외 브랜드면 검색 «전» 에 끝내고, 후보는 판정 «전» 에
+ * `isExcludedCandidate` 로 뺀다. 🔴 그런데 GET 재진입은 `candidate_reviews` 의 **과거 저장분** 을 그대로
+ * 되돌렸다 — 정책(2026-11-07 · 12-16 강화) 이전에 저장된 Main Story 후보가 다시 나타났다
+ * (운영 실측: Main Story 원상품 스냅샷 18개 · e3af88d7 재진입에 EXACT GBP 15,100).
+ * 🟢 술어는 crawler `excluded-brands` 하나다(사본 0). 🔴 `toSavedCandidateRows` 는 «거르지 않는다»
+ *    계약(B3-02)을 그대로 지키고, 거르기는 이 함수가 따로 한다.
+ * 🔴 판정·tier·가격·저장 행은 바꾸지 않는다 — 이번 응답에 싣지 않을 뿐이다(DB 쓰기 0).
+ */
+export function dropExcludedBrandSavedRows(
+  originBrand: string | null | undefined,
+  rows: readonly SavedCandidateRow[],
+): SavedCandidateRow[] {
+  if (isExcludedOriginBrand(originBrand)) return [];
+  return rows.filter((r) => !isExcludedCandidate({ brand: null, url: r.discoveredUrl, title: r.title }));
+}
+
 export function toSavedCandidateRows(rows: readonly CandidateReviewRow[]): SavedCandidateRow[] {
   return rows.map((r) => {
     const display = DISPLAY_SOURCE[r.source];
@@ -142,8 +167,17 @@ export function toSavedCandidateRows(rows: readonly CandidateReviewRow[]): Saved
       ...(display ? { source: display } : {}),
       imageUrl: r.imageUrl,
       soldOut: r.soldOut,
-      /** 🔴 null 이면 null 이다 — `VERIFIED_CURRENT` 로 추정하면 P2 가 P1 로 거짓 승격된다. */
-      priceStatus: r.priceStatus,
+      /**
+       * 🔴 null 을 `VERIFIED_CURRENT` 로 추정하지 않는다 — 그러면 P2 가 P1 로 거짓 승격된다.
+       * 🔵🔵 P0 F-1(CPO 승인 2026-12-20) — **상태가 기록되지 않은 낡은 저장분은 «미확인» 으로 되돌린다.**
+       *    운영 DB 실측: 금액·tier 가 있는 저장 행 중 상태 null **101행**(2026-10-20~10-31 · 스냅샷 51개)이고
+       *    그중 **8행이 소수 단위가 빠진 금액**(GBP 8,800·15,100·15,200·30,200 · CAD 21,800·57,600·131,600)이다.
+       *    확인된(`VERIFIED_CURRENT`) 행의 이상 금액은 **0** 이다. null 은 집계기·화면 자격 게이트를 둘 다
+       *    통과했으므로 재진입 화면의 해외 참고가격이 GBP 8,800 이 됐다.
+       *    🟢 방향은 «좁히기» 다(승격 0) — `ComparisonShopSearch` 가 이미 같은 규칙(`?? "UNVERIFIED_SEARCH"`)을 쓴다.
+       *    🔴 금액·통화·tier 는 그대로 싣는다(후보는 사라지지 않고 「상세 검증 전」으로 보인다).
+       */
+      priceStatus: r.priceStatus ?? UNRECORDED_PRICE_STATUS,
       discoveredUrl: r.candidateUrl,
       crossSellerVerdict: r.systemVerdict,
       matchTruth: r.matchTruth,

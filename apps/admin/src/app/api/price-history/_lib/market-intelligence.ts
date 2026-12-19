@@ -94,7 +94,8 @@ import {
  *    변환기는 **순수 함수** 다(판정 0 · 집계 0).
  */
 import { listSnapshotCandidateReviews, reviewKey } from "./candidate-review";
-import { toSavedCandidateRows, type SavedCandidateRow } from "./saved-candidate-rows";
+import { dropExcludedBrandSavedRows, toSavedCandidateRows, type SavedCandidateRow } from "./saved-candidate-rows";
+import { isExcludedOriginBrand } from "@commerce/crawler";
 import { evaluateOverseasSourcing, soldOutFromAvailability } from "./overseas-sourcing-cost";
 import {
   mergeStockEvidenceRecord,
@@ -365,10 +366,19 @@ export async function computeMarketIntelligence(
    * 🔴 저장된 후보를 **그대로** 되돌린다 — 판정 0 · 집계 0 · 가격 생성 0 · tier 생성 0.
    * 🔴 `null` = 복원 경로가 안 돌았다(POST `/check`) · `[]` = 돌았는데 저장이 없다.
    */
-  const savedCandidateRows = options?.restoreSavedCandidates
-    ? toSavedCandidateRows(await listSnapshotCandidateReviews({ snapshotId, workspaceId }))
-    : null;
   const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
+  /**
+   * 🔵 P0 F-2 — 복원분에도 취급 제외 브랜드 정책을 적용한다(`dropExcludedBrandSavedRows`).
+   *    🔴 원상품이 제외 브랜드면 저장분을 읽지도 않는다(POST 가 검색 «전» 에 끝내는 것과 같은 계약).
+   */
+  const savedCandidateRows = options?.restoreSavedCandidates
+    ? dropExcludedBrandSavedRows(
+        product.brand.value,
+        isExcludedOriginBrand(product.brand.value)
+          ? []
+          : toSavedCandidateRows(await listSnapshotCandidateReviews({ snapshotId, workspaceId })),
+      )
+    : null;
 
   const [originRecords, domesticHistory, domesticShopHistory] = await Promise.all([
     getPriceHistory(snapshotId, "SELLER_ORIGIN"),

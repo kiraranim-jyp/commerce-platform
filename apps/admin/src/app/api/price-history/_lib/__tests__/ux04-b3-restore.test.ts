@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  UNRECORDED_PRICE_STATUS,
   toSavedCandidateRows,
   type SavedCandidateRow,
 } from "../saved-candidate-rows";
@@ -322,7 +323,8 @@ describe("LOCK 🔵 source 복원 — 겹치는 둘만 매핑하고 **나머지�
     const rows = asRows(dump().unmapped);
     const out = toSavedCandidateRows(rows);
     out.forEach((o, i) => {
-      expect(o.priceStatus).toBe(rows[i].priceStatus);
+      /** 🔵 P0 F-1 — 상태 미기록(null)만 «미확인» 으로 되돌린다. 기록된 상태는 그대로다. */
+      expect(o.priceStatus).toBe(rows[i].priceStatus ?? UNRECORDED_PRICE_STATUS);
       expect(o.priceTier).toBe(rows[i].priceTier);
       expect(o.crossSellerVerdict).toBe(rows[i].systemVerdict);
       expect(o.matchTruth).toBe(rows[i].matchTruth);
@@ -352,11 +354,18 @@ describe("MAP 🔴 복원은 **옮기기만** 한다 — 값을 만들지 않는
     });
   });
 
-  it("MAP-2 🔴 `price_status` 가 null 이면 **null 그대로** 다 — 확인됨으로 추정하지 않는다", () => {
+  /**
+   * 🔵 P0 F-1(CPO 승인 2026-12-20) — 이 계약의 원래 단언은 「null 그대로」였다. 지키려던 것은
+   *    「확인됨으로 추정하지 않는다」이고 그것은 그대로 잠근다. 바뀐 것은 null 을 금액 자격 게이트가
+   *    통과시키지 않도록 «미확인» 으로 되돌린다는 것 하나다(운영 실측: null 행에 소수 단위가 빠진 금액 8건).
+   */
+  it("MAP-2 🔴 `price_status` 가 null 이면 **미확인(UNVERIFIED_SEARCH)** 이다 — 확인됨으로 추정하지 않는다", () => {
     const rows = asRows(dump().legacy.rows);
     /** 🔴 이 표본은 081 **이전** 분모라 전건 null 이다(그것이 이 축의 분모다). */
     expect(rows.every((r) => r.priceStatus === null)).toBe(true);
-    expect(toSavedCandidateRows(rows).every((o) => o.priceStatus === null)).toBe(true);
+    const out = toSavedCandidateRows(rows);
+    expect(out.every((o) => o.priceStatus === UNRECORDED_PRICE_STATUS)).toBe(true);
+    expect(out.some((o) => o.priceStatus === "VERIFIED_CURRENT")).toBe(false);
   });
 
   it("MAP-3 🟢 `candidate_domain` 이 null 이면 **그 URL 의 host** 를 쓴다(지어내지 않는다)", () => {
