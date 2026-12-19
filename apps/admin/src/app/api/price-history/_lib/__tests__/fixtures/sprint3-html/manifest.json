@@ -1,0 +1,66 @@
+{
+  "_note": "CORE MI SPRINT 3 — 실제 HTML 재생 입력 목록. URL 은 GT fixture(wu-059 · wu-068)에서 그대로 옮겼다(계약이 대조한다). capture 는 정상 사용자 브라우저에서 확보한 자료가 도착했을 때만 채운다 — 지어내지 않는다. 쿠키·세션 토큰·인증 헤더·개인정보는 넣지 않는다.",
+  "captureSchema": {
+    "capturedAt": "ISO-8601(시간대 포함)",
+    "method": "HTML_SOURCE | BROWSER_SAVE | RENDERED_DOM",
+    "pageState": "OK | SOLD_OUT | REDIRECTED | ERROR | BLOCKED",
+    "collector": "확보한 사람/브라우저(정상 이용)",
+    "files": {
+      "candidateHtml": "파일명",
+      "candidateShopifyJson": "Shopify 후보만 — /products/<handle>.json 응답(선택)",
+      "originHtml": "원상품 페이지(선택 · C14 는 필요)"
+    },
+    "sha256": "파일명 → SHA-256",
+    "sensitiveRemoved": "민감정보 제거 여부(true/false)와 무엇을 지웠는지"
+  },
+  "entries": [
+    {
+      "gtId": "C11",
+      "searchId": "S3",
+      "humanGt": "SAME",
+      "originUrl": "https://www.junioredition.com/en-kr/products/curious-turnip-all-over-swim-cap-by-bobo-choses",
+      "candidateUrl": "https://bobochoses.co.jp/ja/products/b126ai018-curious-turnip-all-over-swim-cap",
+      "capture": null
+    },
+    {
+      "gtId": "C37",
+      "searchId": "S3",
+      "humanGt": "SAME",
+      "originUrl": "https://www.junioredition.com/en-kr/products/curious-turnip-all-over-swim-cap-by-bobo-choses",
+      "candidateUrl": "https://bobochoses.co.jp/products/b126ai018-curious-turnip-all-over-swim-cap",
+      "capture": null
+    },
+    {
+      "gtId": "C14",
+      "searchId": "S6",
+      "humanGt": "SAME",
+      "originUrl": "https://bobochoses.co.jp/products/b226ac117-b-c-embossed-tracksuit-jacket",
+      "candidateUrl": "https://kihanan.com/products/drop2-2026aw-bobochoses-b-c-embossed-tracksuit-jacket-b226ac117",
+      "capture": null
+    },
+    {
+      "gtId": "S1-1",
+      "searchId": "S1",
+      "humanGt": "SAME",
+      "originUrl": "https://www.junioredition.com/en-kr/collections/bobo-choses/products/booty-ghosts-long-sleeve-t-shirt-by-bobo-choses",
+      "candidateUrl": "https://www.rboutique.com/en-us/products/booty-ghosts-cotton-t-shirt-bobo-choses-38533",
+      "capture": null
+    },
+    {
+      "gtId": "S2-1",
+      "searchId": "S2",
+      "humanGt": "SAME",
+      "originUrl": "https://www.junioredition.com/en-kr/collections/bobo-choses/products/hug-hairy-monster-t-shirt-by-bobo-choses",
+      "candidateUrl": "https://www.stockmann.ee/et-ee/bobo-choses-trikoosark-hug-monster/18119748633-1.html",
+      "capture": null
+    },
+    {
+      "gtId": "S3-1",
+      "searchId": "S3",
+      "humanGt": "SAME",
+      "originUrl": "https://www.junioredition.com/en-kr/products/curious-turnip-all-over-swim-cap-by-bobo-choses",
+      "candidateUrl": "https://www.stadtlandkind.ch/en/products/uv-sun-hat-curious-turnip-green",
+      "capture": null
+    }
+  ]
+}

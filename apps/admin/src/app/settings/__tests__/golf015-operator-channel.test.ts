@@ -221,10 +221,25 @@ describe("GOLF-01.5 ③ operator_key는 관계만 말한다 — 값을 합치지
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const here = join(process.cwd(), "src", "app");
-    const readers = [
-      join(here, "api", "comparison-shops", "_lib", "comparison-shop.ts"),
-      join(here, "settings", "page.tsx"),
-    ];
+    /**
+     * 🔵 MI REAL-WORLD SPRINT 1(CPO 2026-12-16) — 「시장조사 사이트 관리」 화면이 제거돼 표시 자리(settings/page.tsx)가
+     *    사라졌다 ⟹ 읽는 자리는 매핑 하나다. 🔴 화면이 다시 이 값을 읽으면 아래 단언이 FAIL 한다(제거가 되살아난 것).
+     *    🟢 집계 금지는 **앱 전체** 로 넓혀 강화한다(파일 두 개만 보던 것보다 범위가 크다).
+     */
+    expect(readFileSync(join(here, "settings", "page.tsx"), "utf8")).not.toMatch(/operatorKey/);
+    const { readdirSync, statSync } = await import("node:fs");
+    const walk = (d: string): string[] =>
+      readdirSync(d).flatMap((n) => {
+        const p = join(d, n);
+        if (n === "__tests__" || n === "node_modules") return [];
+        return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
+      });
+    for (const f of walk(here)) {
+      expect(readFileSync(f, "utf8"), `${f}에서 operatorKey를 집계에 쓰고 있다`).not.toMatch(
+        /(groupBy|group_by|reduce|Map)\s*\([^)]*operatorKey/,
+      );
+    }
+    const readers = [join(here, "api", "comparison-shops", "_lib", "comparison-shop.ts")];
     for (const f of readers) {
       const src = readFileSync(f, "utf8");
       expect(src).toMatch(/operator[_K]?[ekK]ey/);

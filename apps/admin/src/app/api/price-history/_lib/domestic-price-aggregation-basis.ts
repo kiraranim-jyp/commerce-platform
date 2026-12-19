@@ -1,4 +1,5 @@
 import { type CrossSellerAxis, type MatchTruth } from "@commerce/crawler";
+import { BRAND_UNCONFIRMED_BLOCKERS } from "@commerce/crawler/src/comparison-search/brand-unconfirmed";
 import type {
   DomesticAggregationBasis,
   DomesticAggregationBasisSource,
@@ -94,6 +95,7 @@ export const DOMESTIC_AGGREGATION_EXCLUSION_REASON: Readonly<Record<DomesticAggr
   CODE_CONFIRMED: null,
   SELLER_CONFIRMED: null,
   NAME_ONLY: "상품명만 일치 — 품번 확인 또는 판매자 확정 전에는 가격 근거로 쓰지 않습니다",
+  AXIS_SCORE: "여러 특징이 일치(품번·정확한 상품명 미확인) — 판매자 확인 전에는 국내 시장가에 반영하지 않습니다",
   NOT_SAME: "동일상품 근거가 확인되지 않았습니다",
   SELLER_DIFFERENT: "판매자가 다른 상품으로 확정했습니다",
 };
@@ -139,9 +141,27 @@ export interface DomesticAggregationBasisInput {
    * 🔴 `undefined` 는 「사유를 모른다」 — 판정기가 돌지 않은 과거 행(교차판매처 판정 이전)이다.
    */
   judgementBlockers?: readonly unknown[] | null;
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-F(CPO 결정 B) — 동일상품 판정이 **어느 핵심 조합** 으로 섰는가
+   *    (`compareCrossSellerProducts` · `crossSellerIdentityBasis` 그대로).
+   * 🔴 `BRAND_NAME` 이면 matchTruth 가 식별자 등급이어도 **품번 근거가 아니다** ⟹ CODE_CONFIRMED 금지 ·
+   *    엔진 자동확정 자격 금지 ⟹ 셀러 확인 전에는 NAME_ONLY. 🔴 없으면(null/undefined) 예전과 같다.
+   */
+  identityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null;
+  /**
+   * 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 교차판매처 판정이 «실제로 돌았다» 는 표지(그 verdict 그대로).
+   *    🔴 이 칸이 있으면 `NAME_ONLY` 는 **정확한 상품명 근거(identityBasis BRAND_NAME)** 가 있을 때만 준다 —
+   *       축 합계 HOLD · 텍스트 점수만의 `TEXT_CONFIRMED` 를 「상품명만 일치」로 적지 않는다.
+   *    🔴 `undefined`(판정 산출을 받지 못한 호출부 · 저장분 복원)는 **기존 매핑 그대로** 다.
+   */
+  crossSellerVerdict?: string | null;
 }
 
-const BRAND_NOT_VERIFIED_BLOCKERS: ReadonlySet<string> = new Set(["BRAND_UNCONFIRMED", "BRAND_MISMATCH"]);
+/**
+ * 🔵 KIDS 필수정보 흐름 — 「브랜드 미확인」 부류(원본 누락 · 후보 누락 · 옛 이름)는
+ *    `BRAND_UNCONFIRMED_BLOCKERS` 가 owner 다. 🔴 집계 자격은 셋 모두 **같다**(진단만 갈렸다).
+ */
+const BRAND_NOT_VERIFIED_BLOCKERS: ReadonlySet<string> = new Set([...BRAND_UNCONFIRMED_BLOCKERS, "BRAND_MISMATCH"]);
 
 /** 🔵 판정 사유 목록에 «브랜드 미확인/불일치» 가 있는가(문자열·객체 둘 다 읽는다). */
 export function hasBrandNotVerifiedBlocker(blockers: readonly unknown[] | null | undefined): boolean {
@@ -188,7 +208,10 @@ export function resolveDomesticAggregationProvenance(
 
   /** ② 🔵 **근거 우선** — 판정 엔진이 식별자 등급(EXACT/STRONG)을 준 것만 근거다.
    *    🔴 MI-D1-P3-ALIGN — `TEXT_CONFIRMED` 는 품번 축이 있어도 여기서 자격을 얻지 않는다. */
-  if (!brandNotVerified && truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) {
+  /** 🔵 CORE SPRINT 3 STEP 4-F — 브랜드+상품명 SAME 은 품번 근거가 아니다(위 칸 주석). */
+  const nameOnlyIdentity = input.identityBasis === "BRAND_NAME";
+
+  if (!nameOnlyIdentity && !brandNotVerified && truth != null && CODE_CONFIRMING_TRUTHS.has(truth)) {
     return { basis: "CODE_CONFIRMED", source: "JUDGEMENT_EVIDENCE" };
   }
 
@@ -197,12 +220,23 @@ export function resolveDomesticAggregationProvenance(
 
   /** ④ 🔴 엔진 자동확정 — 자격은 주지만 **출처를 사람으로 적지 않는다**.
    *    🔴 브랜드 미확인이면 엔진 자동확정도 자격이 아니다(위와 같은 이유). */
-  if (input.verified === true && !brandNotVerified) {
+  if (input.verified === true && !brandNotVerified && !nameOnlyIdentity) {
     return { basis: "SELLER_CONFIRMED", source: "JUDGEMENT_AUTO_CONFIRM" };
   }
 
   /** ⑤ 🔴 상품명 근거만 — D1 「브랜드+상품명」 ⟹ 셀러 확인 전까지 제외. */
-  if (truth === "TEXT_CONFIRMED") return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  if (nameOnlyIdentity) return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  /**
+   * ⑤-a 🔵 세션 5(CPO 최종 판정 A) — **판정 SAME · 핵심 조합 없음 = 축 점수 근거.** Identity 는 SAME 으로 두고(헌장 §12)
+   *    근거 유형만 `AXIS_SCORE` 로 가른다 ⟹ CODE_CONFIRMED·NAME_ONLY 어느 쪽도 아니다 · 셀러 확인 전 집계 제외.
+   */
+  if (input.crossSellerVerdict === "SAME" && input.identityBasis == null) {
+    return { basis: "AXIS_SCORE", source: "JUDGEMENT_EVIDENCE" };
+  }
+  /** ⑤-b 🔵 세션 4 — 판정이 돌았는데 핵심 조합이 없다 ⟹ 「상품명만 일치」가 **아니다**(근거 부족 · 제외). */
+  if (truth === "TEXT_CONFIRMED" && input.crossSellerVerdict == null) {
+    return { basis: "NAME_ONLY", source: "JUDGEMENT_EVIDENCE" };
+  }
 
   /**
    * ⑥ 🔴 SIMILAR · CONFLICT · INSUFFICIENT_EVIDENCE · null 은 근거가 없다.
@@ -222,7 +256,86 @@ export function resolveDomesticAggregationBasis(input: DomesticAggregationBasisI
   return resolveDomesticAggregationProvenance(input).basis;
 }
 
+/**
+ * 🔵🔵 CORE SPRINT 3 후속 — **저장된 행(근거 칸 null)의 읽기 쪽 재계산.**
+ *
+ *    저장 칸에는 `identityBasis` 가 없다. 그런데 후속 계약으로 판정 SAME 의 matchTruth 가 뜻을 «하나씩» 갖게 됐다 —
+ *    `TEXT_CONFIRMED` = 브랜드+정확 상품명(BRAND_NAME) · 식별자 등급 = 품번 · `SIMILAR` = 축 합계. 그래서 저장된
+ *    `cross_seller_verdict === "SAME"` 만 넘기면 위 owner 가 같은 근거(NAME_ONLY / AXIS_SCORE / CODE_CONFIRMED)를 낸다.
+ *    🔴 SAME 이 아닌 저장 verdict(PRESUMED_SAME 등 · 4-G 이전 저장분)는 **넘기지 않는다** — 그 행들의 결과가 바뀌지 않는다.
+ *    🔴 저장 행을 고치지 않는다(읽는 쪽 재계산 · backfill 0). 🔴 판단은 위 owner 하나(사본 금지).
+ */
+export function resolveStoredLinkAggregationBasis(input: {
+  matchTruth: MatchTruth | null;
+  verified?: boolean;
+  crossSellerVerdict?: string | null;
+  judgementBlockers?: readonly unknown[] | null;
+}): DomesticAggregationBasis {
+  const judgedSame = input.crossSellerVerdict === "SAME";
+  return resolveDomesticAggregationBasis({
+    matchTruth: input.matchTruth,
+    verified: input.verified,
+    judgementBlockers: input.judgementBlockers,
+    ...(judgedSame
+      ? {
+          crossSellerVerdict: "SAME" as const,
+          identityBasis: input.matchTruth === "TEXT_CONFIRMED" ? ("BRAND_NAME" as const) : null,
+        }
+      : {}),
+  });
+}
+
 /** 🔵 **집계 자격** — 🔴 이 술어가 금액 집계 투입의 유일한 식별 근거 게이트다. */
+/**
+ * 🔵🔵 CORE SPRINT 3 STEP 4-F(CPO 결정 B) — **국내 가격 집계 자격** 을 판정·근거와 «다른 칸» 으로 말한다.
+ *
+ *    Identity verdict          `cross_seller_verdict`(SAME / PRESUMED_SAME …) — 동일상품 판정
+ *    Match basis               `aggregation_basis`(CODE_CONFIRMED / NAME_ONLY …) — 판정 근거
+ *    Aggregation eligibility   이 함수 — INCLUDED / EXCLUDED / SELLER_CONFIRMATION_REQUIRED
+ *
+ * 🟢 세 값 모두 **기존 칸** 으로 표현된다(migration 0). 자격은 저장하지 않고 근거에서 «파생» 한다 —
+ *    `qualifiesForDomesticPriceAggregation` 와 같은 결과(INCLUDED ⟺ 자격)다.
+ */
+export type DomesticAggregationEligibility = "INCLUDED" | "EXCLUDED" | "SELLER_CONFIRMATION_REQUIRED";
+
+export function domesticAggregationEligibility(basis: DomesticAggregationBasis): DomesticAggregationEligibility {
+  if (qualifiesForDomesticPriceAggregation(basis)) return "INCLUDED";
+  if (basis === "NAME_ONLY" || basis === "AXIS_SCORE") return "SELLER_CONFIRMATION_REQUIRED";
+  return "EXCLUDED";
+}
+
+/**
+ * 🔴🔴 **저장 경계** — migration **085** check 제약에 있는 여섯 값만 `domestic_product_links.aggregation_basis` 에 쓴다
+ *    (CPO 확정 2026-12-16 · 085 를 정식 저장 계약으로 포함). 🔴 다른 값으로 위장하지 않는다(NOT_SAME/NAME_ONLY 로 바꿔 적지 않는다).
+ *    🟢 085 가 **아직 적용되지 않은 DB** 에서는 저장 계층(`domestic-product-link.ts`)이 check 위반을 보고
+ *       그 칸만 `null` 로 바꿔 재시도한다 — 결과는 085 이전 동작과 같다(가격 공급 경로를 끊지 않는다).
+ */
+export const STORABLE_AGGREGATION_BASES: ReadonlySet<DomesticAggregationBasis> = new Set<DomesticAggregationBasis>([
+  "CODE_CONFIRMED",
+  "SELLER_CONFIRMED",
+  "NAME_ONLY",
+  "AXIS_SCORE",
+  "NOT_SAME",
+  "SELLER_DIFFERENT",
+]);
+export function storableAggregationBasis(basis: DomesticAggregationBasis): DomesticAggregationBasis | null {
+  return STORABLE_AGGREGATION_BASES.has(basis) ? basis : null;
+}
+
+/**
+ * 🔵🔵🔵 CORE SPRINT 3 STEP 4-G — **정식 링크(`domestic_product_links`) 생성 자격** — 이 술어 하나가 owner 다.
+ *    🟢 **서버의 최종 `crossSellerVerdict === "SAME"` 일 때만** 참이다(CPO 확정 2026-12-16 · 4-G 검수).
+ *    🔴🔴 품번 근거(EXACT/STRONG_IDENTIFIER)는 SAME 판정의 «근거» 이지 최종 판정을 우회하는 저장 허가가 아니다 —
+ *       D2 제외 등으로 최종이 HOLD/EXCLUDE 면 품번이 맞아도 링크를 만들지 않는다.
+ *    🔴 HOLD(PRESUMED_SAME · SIMILAR · UNKNOWN · 판정 없음)·EXCLUDE(CONFLICT) ⟹ 거짓 — 셀러 확인이 있어도 같다
+ *       (셀러 확인은 «재판정 SAME» 뒤의 집계 자격을 연다 · 링크 생성 근거가 아니다).
+ *    🔴 `matchTruth` 는 이 술어의 입력이 아니다(집계 근거 계산에서만 쓴다).
+ *    🔴 입력은 **서버가 계산한 값** 만 받는다(클라이언트 판정·근거 위조 경로 없음).
+ */
+export function isPermanentLinkAllowed(input: { crossSellerVerdict: string | null }): boolean {
+  return input.crossSellerVerdict === "SAME";
+}
+
 export function qualifiesForDomesticPriceAggregation(basis: DomesticAggregationBasis): boolean {
   return basis === "CODE_CONFIRMED" || basis === "SELLER_CONFIRMED";
 }

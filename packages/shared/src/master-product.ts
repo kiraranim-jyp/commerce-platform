@@ -185,6 +185,8 @@ export const MASTER_FIELD_GROUP = {
   priceRawText: "SOURCE",
   breadcrumbPath: "SOURCE",
   jsonLdCategory: "SOURCE",
+  /** 🔵 4-D — 수집 시점 원상품 페이지 증거(출처 데이터 · 판정 입력 아님). */
+  pageEvidence: "SOURCE",
   shopifyTags: "SOURCE",
   shopifyProductType: "SOURCE",
 

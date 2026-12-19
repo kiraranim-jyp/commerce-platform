@@ -48,8 +48,13 @@ const base: ProductFacts = {
 const babyLine: ProductFacts = { ...base, sourceUrl: "https://b.com/products/x", sizeLabels: ["6-12M", "12-18M"] };
 
 const cmp = (x: ProductFacts, y: ProductFacts) => compareCrossSellerProducts(x, y);
-const blockersOf = (x: ProductFacts, y: ProductFacts) =>
-  (cmp(x, y)?.blockers ?? []).map((b: { blocker?: string } | string) => (typeof b === "string" ? b : (b.blocker ?? "")));
+/** 🔵 세션 4 — 핵심 조합이면 색상·소재 차이는 관측(`observedDifferences`)으로 옮겨진다. 이 계약은 «감지» 를 재므로 두 칸을 함께 본다. */
+const blockersOf = (x: ProductFacts, y: ProductFacts) => {
+  const m = cmp(x, y);
+  return [...(m?.blockers ?? []), ...(m?.observedDifferences ?? [])].map((b: { blocker?: string } | string) =>
+    typeof b === "string" ? b : (b.blocker ?? ""),
+  );
+};
 const reasonsOf = (x: ProductFacts, y: ProductFacts) => (cmp(x, y)?.reasons ?? []).join(" | ");
 
 describe("A. 사이즈 라인 차이는 보류가 아니다", () => {
@@ -85,8 +90,15 @@ describe("B. 무차별 제거가 아니다", () => {
     expect(conflicts).toContain("MODEL_CODE");
   });
 
-  it("🔴 소재가 다르면 보류가 그대로 선다", () => {
-    expect(blockersOf(base, { ...babyLine, materialText: "100% Polyester" })).toContain("MATERIAL");
+  /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 브랜드+품번 / 브랜드+상품명 핵심 조합이면 SAME(제외 조건 우선). 🔴 차이는 지우지 않고 observedDifferences·conflicts 에 보존한다. 소재 차이 «단독» 으로 SAME 을 막지 않는다 — 그 차이는 관측으로 남는다. */
+  it("🟢 소재가 달라도 핵심 조합이면 보류가 아니라 **관측** 으로 남는다", () => {
+    const r = cmp(base, { ...babyLine, materialText: "100% Polyester" });
+    expect((r.observedDifferences ?? []).map((b) => b.blocker)).toContain("MATERIAL");
+  });
+
+  it("🔴 핵심 조합이 아니면(상품명 다름) 소재 차이는 그대로 보류다", () => {
+    const other = { ...babyLine, brandModelCode: null, title: "Other Print Tee", coreTitleTokens: ["other", "print"], materialText: "100% Polyester" };
+    expect(blockersOf(base, other)).toContain("MATERIAL");
   });
 });
 

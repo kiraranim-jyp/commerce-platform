@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { deriveMatchTruth } from "@commerce/crawler";
 import { priceTierFromLink } from "../../../domestic-price-sources/_lib/domestic-product-link";
-import { domesticMatchDisplay, isDefaultVisibleTier, tierDisplay } from "../../../../pipeline/commerce/match-display";
+import { domesticMatchDisplay, identityMatchDisplay, isDefaultVisibleTier, tierDisplay } from "../../../../pipeline/commerce/match-display";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -55,9 +55,10 @@ describe("STAGE4-H — Generic-only 후보가 A 아래에서 어디로 가는가
 
   it("H-4 🟢 대조군 — 현재(BASE)의 `PRESUMED_SAME` 은 **보존되고 COMPARISON 이다**", () => {
     const truth = deriveMatchTruth(LOW, "unavailable", "PRESUMED_SAME", NONE, NONE, false);
-    expect(truth).toBe("TEXT_CONFIRMED");
-    expect(priceTierFromLink({ matchTruth: truth, verified: false } as never)).toBe("COMPARISON");
-    const display = domesticMatchDisplay(truth);
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — PRESUMED 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 위장 제거). 「보존 · COMPARISON · 🟡 노출」은 증거 등급·Identity 가 그대로 지킨다(운영 호출 그대로 verdict 를 넘긴다). */
+    expect(truth).toBe("SIMILAR");
+    expect(priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: "PRESUMED_SAME" } as never)).toBe("COMPARISON");
+    const display = identityMatchDisplay(truth, "PRESUMED_SAME");
     expect(display.tier).toBe("PRESUMED_SAME");
     expect(isDefaultVisibleTier("PRESUMED_SAME")).toBe(true);
   });
@@ -69,8 +70,10 @@ describe("STAGE4-H — Generic-only 후보가 A 아래에서 어디로 가는가
    */
   it("H-5 🟢 `crossSellerReserved` — 품번이 exact 여도 `PRESUMED_SAME` 은 EXACT 가 못 된다", () => {
     const reserved = deriveMatchTruth(LOW, "exact", "PRESUMED_SAME", NONE, NONE, false);
-    expect(reserved, "🔴 추정이 확정 식별자로 승격되면 그 상한이 풀린 것이다").toBe("TEXT_CONFIRMED");
-    expect(priceTierFromLink({ matchTruth: reserved, verified: false } as never)).toBe("COMPARISON");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — PRESUMED 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 위장 제거). 「보존 · COMPARISON · 🟡 노출」은 증거 등급·Identity 가 그대로 지킨다(운영 호출 그대로 verdict 를 넘긴다). */
+    expect(reserved, "🔴 추정이 확정 식별자로 승격되면 그 상한이 풀린 것이다").toBe("SIMILAR");
+    expect(reserved).not.toBe("STRONG_IDENTIFIER");
+    expect(priceTierFromLink({ matchTruth: reserved, verified: false, crossSellerVerdict: "PRESUMED_SAME" } as never)).toBe("COMPARISON");
     /** 🟢 대조 — 같은 품번 exact 인데 verdict 가 SAME 이면 식별자 경로가 열린다. */
     const confirmed = deriveMatchTruth(LOW, "exact", "SAME", NONE, NONE, false);
     expect(confirmed).toBe("STRONG_IDENTIFIER");

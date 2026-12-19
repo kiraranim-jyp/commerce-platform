@@ -262,7 +262,8 @@ describe("SP-07 §호출부 — 켜는 곳이 «하나» 다", () => {
   it("`webSearch: true` 는 **「지금 확인」 라우트 하나** 에만 있다", () => {
     for (const c of CALLERS) {
       const code = stripComments(readFileSync(join(LIB, c.file), "utf8").replace(/\r\n/g, "\n"));
-      if (c.on) expect(code, c.file).toContain("webSearch: true");
+      /** 🔵 SPRINT 12 — 「지금 확인」 라우트는 «일괄 확인만 끄는» 술어로 켠다(그 외 호출자는 여전히 0). */
+      if (c.on) expect(code, c.file).toContain("webSearch: paidWebSearchAllowed");
       else expect(code, `${c.file} 가 유료 검색을 켰다`).not.toContain("webSearch");
     }
   });

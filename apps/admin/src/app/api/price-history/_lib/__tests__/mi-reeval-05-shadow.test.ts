@@ -2,7 +2,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { ALL_AXES, compareAxis, extractKeywords, type AxisComparison, type KeywordAxis } from "./mi-reeval-shadow-keywords";
-import { SAME05_BASELINE, SAME05_PAIRS, same05Judge } from "./core-same05-gt";
+/** 🔴 HISTORICAL CONTROL(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — 과거 기준선 계약 ⟹ 과거 판정기 고정 사본으로 잰다(기대값 불변). */
+import { SAME05_BASELINE, SAME05_PAIRS, same05JudgeHistorical as same05Judge } from "./core-same05-gt";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════

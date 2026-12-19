@@ -84,7 +84,8 @@ describe("① 🔴 품번 exact 만으로 브랜드를 확인하지 않는다 (C
    */
   it("C3-1 후보 brand 가 비면 `BRAND_UNCONFIRMED` 가 **그대로 선다**", () => {
     const m = compareCrossSellerProducts(ORIGIN, brandBlank);
-    expect(m.blockers.map((b) => b.blocker)).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(m.blockers.map((b) => b.blocker)).toContain("CANDIDATE_BRAND_UNCONFIRMED");
     expect(m.verdict).not.toBe("SAME");
     /** 🟢 그런데 **품번은 축으로 이미 세어진다** — 증거가 없는 게 아니라 브랜드만 모른다. */
     expect(m.axes.map((a) => a.axis)).toContain("MODEL_CODE");
@@ -149,17 +150,28 @@ describe("② 🔴🔴 AUDIENCE_LINE 보류는 유지된다 (C1 NO-GO · false S
    *    「연령 라인이 달라도 **핵심 상품명 토큰이 사실상 동일** 할 때만 비차단」 —
    *    위 넷은 그래픽 이름이 **서로 다르다**. 🔴 새 규칙이고 표본 설계가 선행이다.
    */
-  it("A-1 🔴 BABY↔CHILD 는 **여전히 보류다** — 없애면 다른 그래픽이 샌다", () => {
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 이 계약이 「정책이 열리면 FAIL 로 뒤집힌다」고 적어 둔 그 정책이 열렸다: 브랜드+상품명(연령 어휘 제외 · 집합 동일)이 확인되면 품번이 달라도 SAME. 🔴 차이는 지우지 않고 `observedDifferences`·`conflicts` 에 보존한다.
+   *    위 주석이 제안한 «좁힌 범위» 그대로다 — 연령 라인 차이는 **핵심 상품명 토큰이 동일할 때만**
+   *    비차단이고, 다른 그래픽 4쌍(cross-seller-matching.test.ts 의 negative 13건)은 그대로 막힌다.
+   */
+  it("A-1 🟢 **같은 그래픽** 의 BABY↔CHILD 는 브랜드+상품명 SAME 이다(연령 라인은 관측)", () => {
     const m = compareCrossSellerProducts(ORIGIN, babySameGraphic);
-    expect(m.blockers.map((b) => b.blocker)).toContain("AUDIENCE_LINE");
-    expect(m.verdict).not.toBe("SAME");
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+    expect((m.observedDifferences ?? []).map((b) => b.blocker)).toContain("AUDIENCE_LINE");
   });
 
-  it("A-2 🟢 그 사실은 `reasons` 에 **보류로** 적힌다(관측으로 내리지 않았다)", () => {
+  it("A-2 🟢 그 사실은 `reasons` 에 **관측으로** 적힌다(핵심 조합 판정에서만 · 지우지 않는다)", () => {
     const m = compareCrossSellerProducts(ORIGIN, babySameGraphic);
-    expect(m.reasons.some((r) => r.startsWith("보류: 연령 라인"))).toBe(true);
-    /** 🔴 「관측:」으로 내려가 있으면 C1 이 되돌아온 것이다 — 여기서 FAIL 로 잡는다. */
-    expect(m.reasons.some((r) => r.startsWith("관측: 연령 라인"))).toBe(false);
+    expect(m.reasons.some((r) => r.startsWith("관측: 연령 라인"))).toBe(true);
+    expect(m.reasons.some((r) => r.startsWith("보류: 연령 라인"))).toBe(false);
+  });
+
+  it("A-2b 🔴 그래픽 이름이 **하나라도 다르면** 연령 라인 보류가 그대로 선다(C1 전면 해제가 아니다)", () => {
+    const otherGraphic = facts({ ...babySameGraphic, coreTitleTokens: ["juicy", "tomatoes"], title: "Bobo Choses Baby Juicy Tomatoes T-Shirt" });
+    const m = compareCrossSellerProducts(ORIGIN, otherGraphic);
+    expect(m.verdict).not.toBe("SAME");
   });
 
   it("A-3 🟢 **그리고 그 보류 하나에만 의존하지 않는다** — 상품 형태도 따로 막는다", () => {
@@ -208,9 +220,17 @@ describe("③ 🔴 MODEL_CODE 충돌은 전면 해제하지 않는다 (C2 금지
       colorText: "light blue",
     });
     const m = compareCrossSellerProducts(ORIGIN, otherModelOtherColor);
-    expect(m.verdict).toBe("CONFLICT");
-    const said = [...m.conflicts.map((c) => c.conflict), ...m.blockers.map((b) => b.blocker)];
-    /** 🟢 품번이 풀려도 **색상이 남는다**(이중 방어 · C2 를 열 때의 전제다). */
+    /**
+     * 🔵 CPO 최종 판정 C(세션 5) — 「품번 불일치 + 색상 불일치 ⟹ 차단」 불승인: 브랜드+정확한 상품명이면 SAME 이고 두 차이는 각각 관측 근거로 보존한다.
+     * 🔴🔴 **추적 사례** — 이 쌍은 사람 DIFFERENT 인데 정책상 SAME 이다(브랜드+상품명 「booty ghosts」 일치).
+     *    CPO: 새 하드 제외로 막지 말고 **실제 페이지 근거(상품명·디자인)로 재평가** 한다 ⟹ 근거 확보 전까지 이 기대를 «현재 정책» 으로 고정한다.
+     *    🟢 브랜드+상품명 SAME 은 NAME_ONLY ⟹ 셀러 확인 전 국내 시장가 집계에 들어가지 않는다(오염 경로 없음).
+     */
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+    const said = [...m.conflicts.map((c) => c.conflict), ...(m.observedDifferences ?? []).map((b) => b.blocker)];
+    /** 🟢 품번·색상 차이는 **지워지지 않는다** — 근거로 보존된다. */
     expect(said.some((s) => String(s).startsWith("COLOR"))).toBe(true);
+    expect(said).toContain("MODEL_CODE");
   });
 });

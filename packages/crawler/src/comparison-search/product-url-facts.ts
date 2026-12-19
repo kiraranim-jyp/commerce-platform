@@ -7,7 +7,7 @@ import { decodeHtmlEntities } from "./html-entities";
 import { extractMarketEvidence } from "./market-evidence";
 /** 🔵 CORE-SAME-SPRINT-02 — 후보 상세설명의 품번을 기존 MODEL_CODE 증거로 «보강» 한다(새 축 0). */
 import { recoverModelCodeFromDetail } from "./model-code-from-detail";
-import { attachProductEvidence } from "./product-evidence";
+import { attachPageEvidence, attachProductEvidence, extractOptionEvidence, extractPageEvidence } from "./product-evidence";
 import { productFactsFromListing, productFactsFromShopifyProduct } from "./seller-facts";
 import { jsonLdProductDescription, jsonLdProductImages } from "./jsonld-product-description";
 import { classifyUrlShape, toCrawlerUrl } from "./url-shape";
@@ -22,6 +22,7 @@ import { fetchWithDomainRateLimit } from "../rate-limit/domain-rate-limiter";
 /** 🔴 MI-020 — **순수 함수** 하나만 가져온다(HTML 문자열 → JSON-LD). Playwright 없다. */
 /** 🔴 WU-053 — microdata 도 **순수 리더** 로만 가져온다(Product scope 1개 게이트 내장). */
 import { extractFromJsonLd, extractMicrodataFromHtml } from "../product-data-extractor";
+import { extractOfferAvailability } from "./offer-availability";
 import type { ComparisonCandidate } from "./types";
 
 /**
@@ -196,6 +197,8 @@ export function shopifyVariantPrice(
 /** 🔴 상품명을 «지어내지 않는다» — 둘 중 실제로 있는 것만 읽고, 없으면 null 이다. */
 const OG_TITLE_RE = /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i;
 const TITLE_RE = /<title[^>]*>([^<]+)<\/title>/i;
+/** 🔵 CORE SPRINT 3 — 첫 `<h1>` 의 텍스트(안쪽 태그 허용 · 브랜드 별칭 조회 전용). */
+const H1_RE = /<h1[^>]*>([\s\S]{1,400}?)<\/h1>/i;
 
 function titleFromHtml(html: string): string | null {
   const raw = OG_TITLE_RE.exec(html)?.[1] ?? TITLE_RE.exec(html)?.[1] ?? null;
@@ -255,14 +258,63 @@ export function brandFromHtml(html: string): string | null {
     const hit = re.exec(html)?.[1];
     if (!hit) continue;
     const clean = decodeHtmlEntities(hit).replace(/\s+/g, " ").trim();
-    if (clean) return clean;
+    if (clean && !isSellerNameInBrandField(clean, html)) return clean;
   }
-  const ogTitle = OG_TITLE_RE.exec(html)?.[1];
-  if (ogTitle) {
-    const viaAlias = lookupBrandByAliasInTitle(decodeHtmlEntities(ogTitle).replace(/\s+/g, " ").trim());
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4 — 상품명 «자리» 를 og:title 하나에서 셋으로 넓힌다.
+   *
+   * 🔴 고친 결함(donokids 34건 · mmse01 2026-12-07): 제목이 `[보보쇼즈] … #226AC009` 로
+   *    브랜드·품번을 상품명 한 줄에 적는데, og:title 이 없는 페이지면 별칭 조회가 **돌지
+   *    않아** brand = null ⟹ `BRAND_UNCONFIRMED` ⟹ 후보 브랜드 칸이 비어 품번 B-접두 정규화
+   *    (MI-STOCK-CODE-01)도 막혔다. 🟢 같은 제목을 Evidence 층(`attachProductEvidence`)은
+   *    이미 BRAND 증거로 읽고 있었다 — 판정 입력(`facts.brand`)만 끊겨 있었다.
+   * 🟢 순서: og:title → `<title>` → 첫 `<h1>`. 셋 다 «상품명 자리» 다.
+   * 🔴 규칙은 그대로다 — **등록 별칭만** · 경계 조건 동일 · 본문(B-4)은 여전히 보지 않는다 ·
+   *    구조화 자리(위 루프)가 있으면 그쪽이 이긴다(추가 전용).
+   */
+  const titleSpots = [OG_TITLE_RE.exec(html)?.[1], TITLE_RE.exec(html)?.[1], H1_RE.exec(html)?.[1]];
+  for (const spot of titleSpots) {
+    if (!spot) continue;
+    const text = decodeHtmlEntities(spot.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+    const viaAlias = lookupBrandByAliasInTitle(text);
     if (viaAlias) return viaAlias;
   }
   return null;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 KIDS-SAME-SOURCING-01 · A — **브랜드 칸에 적힌 «판매처 이름» 을 브랜드로 쓰지 않는다**
+ * ════════════════════════════════════════════════════════════════════════════════
+ *
+ * 실측(WU-143 · 2026-10): biskuit.kr 은 JSON-LD `Product.brand` 에 `"비스킷"`(샵 이름)을 적고
+ * `og:site_name` 도 `"비스킷"` 이다. 상품명은 `[보보쇼즈] … B226AC009 - 비스킷` 이다.
+ * ⟹ 기존 코드는 `facts.brand = "비스킷"` 이 되어 브랜드 불일치(거짓 신호)를 냈다.
+ *
+ * 🔴 발화 조건 **셋이 동시에** 성립할 때만 그 칸을 버린다(좁게):
+ * ```
+ * ① 브랜드 칸 값 == 같은 페이지의 og:site_name(판매처 자기 이름)
+ * ② 같은 페이지 상품명 자리(og:title · <title> · 첫 <h1>)에 **등록 브랜드 별칭** 이 있다
+ * ③ 그 등록 브랜드가 브랜드 칸 값과 **다르다**
+ * ```
+ * 🟢 브랜드 공식몰(og:site_name == 브랜드 == 제목 브랜드)은 ③ 에서 걸러져 **그대로** 다.
+ * 🟢 상품명에 등록 브랜드가 없으면 **버리지 않는다** — 미등록 브랜드 공식몰을 비우지 않는다.
+ * 🔴 대체값을 지어내지 않는다 — 버린 뒤에는 기존 상품명 자리 경로(WU-151)가 그대로 돈다.
+ * 🔴 원본 Evidence(`extractPageEvidence`)는 건드리지 않는다 — 칸의 원문은 PAGE_BRAND_FIELD 로 남는다.
+ */
+const OG_SITE_NAME_RE = /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i;
+const sameName = (x: string, y: string) => x.normalize("NFKC").replace(/\s+/g, "").toLowerCase() === y.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+export function isSellerNameInBrandField(fieldValue: string, html: string): boolean {
+  const siteRaw = OG_SITE_NAME_RE.exec(html)?.[1];
+  if (!siteRaw) return false;
+  const site = decodeHtmlEntities(siteRaw).replace(/\s+/g, " ").trim();
+  if (!site || !sameName(fieldValue, site)) return false;
+  for (const spot of [OG_TITLE_RE.exec(html)?.[1], TITLE_RE.exec(html)?.[1], H1_RE.exec(html)?.[1]]) {
+    if (!spot) continue;
+    const titleBrand = lookupBrandByAliasInTitle(decodeHtmlEntities(spot.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim());
+    if (titleBrand) return !sameName(titleBrand, fieldValue);
+  }
+  return false;
 }
 
 /**
@@ -416,7 +468,17 @@ export async function factsFromProductUrl(url: string): Promise<ProductUrlFactsR
      *       증거를 단다(두 객체가 서로 다른 증거를 들고 다니지 않게).
      *    🔴 **판정 입력이 아니다**(계약 P2) ⟹ verdict · tier · 가격은 **변하지 않는다**.
      */
-    const suppliedFacts = attachProductEvidence(recoverModelCodeFromDetail(facts));
+    /**
+     * 🔵 CORE SPRINT 3 4-D — JSON 경로도 **같은 어휘** 로 옵션·변형 SKU 증거와 속성 상태를 단다
+     *    (이미 받은 응답 재사용 · 추가 HTTP 0 · 판정 입력 아님).
+     */
+    const suppliedFacts = attachPageEvidence(attachProductEvidence(recoverModelCodeFromDetail(facts)), {
+      result: extractOptionEvidence({
+        options: body.options,
+        variantSkus: (body.variants ?? []).map((v) => (v as { sku?: string | null }).sku ?? null),
+      }),
+      fetched: true,
+    });
     return {
       status: "OK",
       crawlerUrl,
@@ -609,7 +671,14 @@ async function htmlPath(
    *       DESCRIPTION source 의 증거도 그만큼만 나온다 — 그것이 **정상 상태** 다.
    *    🟢 TITLE source 는 이 경로에서도 **그대로 산다**(C27 이 그 자리다).
    */
-  const suppliedFacts = attachProductEvidence(recoverModelCodeFromDetail(facts));
+  /**
+   * 🔵 CORE SPRINT 3 4-D — **공통 페이지 Evidence 추출기**(원상품과 같은 함수)로 이미 받은 HTML 을 한 번 더 읽는다.
+   *    추가 HTTP 0 · 판정 입력 아님(계약 P2) · 기존 칸 덮어쓰기 0(P3).
+   */
+  const suppliedFacts = attachPageEvidence(attachProductEvidence(recoverModelCodeFromDetail(facts)), {
+    result: extractPageEvidence({ html, url: finalUrl }),
+    fetched: true,
+  });
   /**
    * 🔴 WU-151 — 고도몰 **판매가** 필드가 **마지막 자리** 다(추가 전용).
    *    구조화 데이터(JSON-LD · microdata)가 값을 주면 그쪽이 언제나 이긴다 ⟹
@@ -655,6 +724,16 @@ async function htmlPath(
        * 🔴 **대체 사진을 만들지 않는다** — 못 읽으면 `null` 이고 화면이 「NO IMAGE」를 적는다.
        */
       imageUrl: imageFromHtmlMeta(html),
+      /**
+       * 🔵 KIDS MI SPRINT 14 — **이미 받은 `html`** 의 schema.org Product/Offer 재고(추가 HTTP 0).
+       * 🔴 이 상품에 연결된 Product 의 Offer 에서만 읽는다(여러 Product 면 URL 로 연결 · 못 하면 UNKNOWN).
+       * 🔴 `soldOut` 은 **세우지 않는다** — 그 칸은 국내 가격 집계(`soldOut !== true` 필터)도 읽는다.
+       *    재고 근거만으로 국내 집계 결과를 바꾸지 않기 위해 근거는 별도 칸에만 싣는다(소싱 평가만 읽는다).
+       * 🔴 UNKNOWN 이면 칸을 만들지 않는다.
+       */
+      ...((a) => (a.status === "UNKNOWN" ? {} : { availabilityEvidence: a }))(
+        extractOfferAvailability(html, { url: crawlerUrl, sku: null, observedAt: new Date().toISOString() }),
+      ),
       confidence: 0,
       brand: brand ?? undefined,
       /**

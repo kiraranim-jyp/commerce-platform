@@ -28,6 +28,9 @@
  */
 const BLOCKER_TEXT: Record<string, string> = {
   BRAND_UNCONFIRMED: "브랜드 미확인",
+  /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 어느 쪽이 비었는지를 셀러의 말로 가른다. */
+  SOURCE_BRAND_UNCONFIRMED: "원본 브랜드 미확인",
+  CANDIDATE_BRAND_UNCONFIRMED: "후보 브랜드 미확인",
   BRAND_MISMATCH: "브랜드 불일치",
   NO_TITLE_OVERLAP: "상품명 겹침 없음",
   MODEL_CODE: "품번 충돌",
@@ -77,6 +80,8 @@ export type BlockerIdentityAxis = "BRAND" | "MODEL_CODE" | "TITLE";
  */
 const BLOCKER_IDENTITY_AXIS: Record<string, BlockerIdentityAxis> = {
   BRAND_UNCONFIRMED: "BRAND",
+  SOURCE_BRAND_UNCONFIRMED: "BRAND",
+  CANDIDATE_BRAND_UNCONFIRMED: "BRAND",
   BRAND_MISMATCH: "BRAND",
   MODEL_CODE: "MODEL_CODE",
   NO_TITLE_OVERLAP: "TITLE",

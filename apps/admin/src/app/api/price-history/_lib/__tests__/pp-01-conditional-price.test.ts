@@ -81,7 +81,8 @@ describe("PP-01 C1~C5 — 모집단과 값의 출처", () => {
   /** 🔴 PP-C3/C4 — `matchTruth`·`priceTier` 는 운영 반환값 그대로다(재계산 0). */
   it("PP-C3/C4 🔴 운영 owner 의 값을 그대로 쓴다", () => {
     expect(RUNNER).toContain("matchTruth: evidenceDecision.truth");
-    expect(RUNNER).toContain("priceTier: priceTierFromLink({ matchTruth: evidenceDecision.truth, verified })");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — tier 는 증거 등급(verdict 포함)에서 파생 ⟹ 호출이 verdict 를 «추가로» 넘긴다(기존 두 인자는 그대로 단언). */
+    expect(RUNNER).toMatch(/priceTier: priceTierFromLink\(\{\s*matchTruth: evidenceDecision\.truth,\s*verified,\s*crossSellerVerdict: best\.crossSellerVerdict \?\? null,\s*\}\)/);
     expect(CODE).toContain('matchTruth: j.kind === "JUDGED" && isBest ? j.matchTruth : null');
     expect(CODE).toContain('tier: j.kind === "JUDGED" && isBest ? j.priceTier : null');
     expect(CODE, "🔴 하니스가 tier 를 재계산한다").not.toContain("priceTierFromLink(");

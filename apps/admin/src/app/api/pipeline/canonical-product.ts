@@ -439,6 +439,8 @@ function buildCanonicalProductRaw(
        하므로 판정 결과를 버리지 않고 여기까지 들고 온다. */
     selectedVariant: productData.selectedVariant,
     breadcrumbPath: productData.breadcrumbPath,
+    /** 🔵 4-D — 수집 시점 원상품 페이지 증거(있을 때만 · 판정 입력 아님). */
+    ...(productData.pageEvidence ? { pageEvidence: productData.pageEvidence } : {}),
     jsonLdCategory: productData.jsonLdCategory,
     shopifyTags: productData.shopifyTags,
     shopifyProductType: productData.shopifyProductType,

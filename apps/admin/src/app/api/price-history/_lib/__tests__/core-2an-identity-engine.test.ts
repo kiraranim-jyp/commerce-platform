@@ -226,17 +226,24 @@ describe("CORE-2AN 계약 — 네 단계의 경계를 고정한다(네트워크 
       base({ sourceUrl: "https://b.example/products/y", urlSlug: "y", brandModelCode: "B226AB040" }),
     );
     expect(codeOnly.codeOnlyConflict, "🔴 품번 충돌 단독 케이스가 아니다").toBe(true);
-    expect(codeOnly.c0, "🔵 AGE-LINE-POLICY-01(CPO GO) — 품번 단독 충돌은 보류로 내려온다(tier 는 EXCLUDED 유지)").toBe("PRESUMED_SAME");
+    /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 브랜드+품번 / 브랜드+상품명 핵심 조합이면 SAME(제외 조건 우선). 🔴 차이는 지우지 않고 observedDifferences·conflicts 에 보존한다. 브랜드+상품명이 같고 품번만 다르다 ⟹ SAME(집계 자격은 D1 이 NAME_ONLY 로 가른다). */
+    expect(codeOnly.c0, "🔵 CORE SPRINT 3 — 품번 단독 충돌 + 브랜드+상품명 일치 ⟹ SAME").toBe("SAME");
     expect(codeOnly.c1, "🔴 C1 이 내려가지 않았다 — 조기 반환이 그대로다").not.toBe("CONFLICT");
     expect(codeOnly.axes.length, "🟢 내려가면 TITLE/DETAIL 축이 계산된다").toBeGreaterThan(0);
 
-    /** ② 색상 충돌 — C1 에서도 **그대로 막혀야** 한다(다른 conflict 정책 불변). */
+    /** ② 색상 충돌 — C1 에서도 **그대로 막혀야** 한다(다른 conflict 정책 불변).
+     *  🔵 세션 4(CPO 최종 판정 1) — 같은 품번 + 색상만 다르면 이제 **판정기 자체가 SAME** 이다(색상은 하드 제외 아님)
+     *     ⟹ 이 «연쇄 완화» 보호를 재는 입력을 **핵심 조합이 아닌** 쌍(상품명 다름 · 품번 다름)으로 옮겼다 — 조합이 없으면
+     *     색상 충돌은 여전히 CONFLICT 다(세션 5 · 판정 C 로 「품번+색상 이중 차이 차단」은 불승인).
+     *     같은 품번 쌍의 새 동작은 `core-sprint3-identity-same.test.ts` D-4 가 잰다. */
     const colorConflict = shoot(
       base({ brandModelCode: "B226AC009", colorText: "blue" }),
       base({
         sourceUrl: "https://b.example/products/y",
         urlSlug: "y",
-        brandModelCode: "B226AC009",
+        brandModelCode: "B226AC042",
+        coreTitleTokens: ["other", "design"],
+        title: "Other Design Sweater",
         colorText: "red",
       }),
     );
@@ -328,7 +335,13 @@ describe("CORE-2AN 계약 — 네 단계의 경계를 고정한다(네트워크 
           'if (conflicts.length > 0 && !skipConflictReturn) { return { verdict: "CONFLICT", axes: [],',
         );
         /** 🔴 예외 조건이 **넓어지면** 여기서 멈춘다 — 셋 다 있어야 한다. */
+        /** 🔵🔵 CORE SPRINT 3 STEP 4-E(CPO 결정 A · 2026-12-16) — 브랜드+품번 / 브랜드+상품명 핵심 조합이면 SAME(제외 조건 우선). 🔴 차이는 지우지 않고 observedDifferences·conflicts 에 보존한다. 예외는 여전히 **품번 충돌 하나뿐** 일 때만이다(대상·색상·상품군·구성 충돌이 있으면 그대로 CONFLICT). */
         expect(CROSS).toContain('ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE"');
+        /** 🔵 CORE SPRINT 3 세션 3·4(CPO 판정) — 핵심 조합 예외는 **D2 하드 충돌이 하나도 없을 때만**(세션 4: 색상은 하드 아님).
+         *  🔴 다른 품번 + 다른 색상(두 독립 차이)은 예외에서 빠진다 — 그 조건까지 잠근다. */
+        expect(CROSS).toContain("conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict))");
+        /** 🔴 세션 5 — 불승인된 「품번 불일치 + 색상 불일치 차단」 규칙이 되살아나면 FAIL. */
+        expect(CROSS).not.toContain("colorWithOtherModel");
         expect(CROSS).toContain('modelCode === "conflict" && sameDesignIgnoringAgeWords(x, y)');
         expect(CROSS).toContain('blocker: "MODEL_CODE_AGE_LINE"');
     expect(CROSS, "🔴 SAME 게이트에 조건이 더해졌다").toContain(

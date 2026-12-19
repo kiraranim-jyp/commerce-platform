@@ -1,3 +1,4 @@
+import { combineStockRecords, parseStockEvidenceRecord, type StockEvidenceRecord } from "./overseas-stock-probe";
 import { canonicalizeProductUrl } from "@commerce/crawler";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -59,6 +60,10 @@ export interface CandidateReviewRow {
   priceStatus: string | null;
   soldOut: boolean | null;
   matchReasons: string[];
+  /** 🔵 SPRINT 6(migration 086) — 후보 사이즈 선택지 원문. null 은 **미수집**(칸이 없는 DB 포함). */
+  sizes?: string[] | null;
+  /** 🔵 SPRINT 17(migration 087) — 재고 근거 레코드. 값이 있을 때만 칸이 선다(없음·칸 없는 DB·모양 불일치 = 칸 없음). */
+  stockEvidence?: StockEvidenceRecord;
   humanVerdict: HumanVerdict | null;
   /** 🔵 D2 — 사람이 적은 판단 근거. 🔴 Identity 정책 입력이 **아니다**(보존·복원 전용). */
   humanNote: string | null;
@@ -97,6 +102,8 @@ export interface SeenCandidateInput {
   priceStatus?: string | null;
   soldOut?: boolean | null;
   matchReasons?: string[];
+  /** 🔵 SPRINT 6(migration 086) — 후보 사이즈 선택지 원문(`listedSizeOptions` 산출 그대로). 없으면 null. */
+  sizes?: string[] | null;
   source: ReviewSource;
 }
 
@@ -125,6 +132,12 @@ const toRow = (r: any): CandidateReviewRow => ({
   priceStatus: r.price_status ?? null,
   soldOut: typeof r.sold_out === "boolean" ? r.sold_out : null,
   matchReasons: Array.isArray(r.match_reasons) ? r.match_reasons : [],
+  /** 🔴 문자열 배열이고 비어 있지 않을 때만 — 그 외(없음·칸 없는 DB·빈 배열)는 null(미수집). */
+  sizes:
+    Array.isArray(r.candidate_sizes) && r.candidate_sizes.length > 0 && r.candidate_sizes.every((x: unknown) => typeof x === "string")
+      ? r.candidate_sizes
+      : null,
+  ...((rec) => (rec ? { stockEvidence: rec } : {}))(parseStockEvidenceRecord(r.stock_evidence)),
   humanVerdict: isHumanVerdict(r.human_verdict) ? r.human_verdict : null,
   /**
    * 🔵 D2(STAGE 2) — **사람이 적은 근거를 돌려준다.** 🔴 그 전까지 이 칸은 저장은
@@ -450,6 +463,76 @@ async function findReviewId(
   return (data as { id?: string } | null)?.id ?? null;
 }
 
+/**
+ * 🔵 SPRINT 6 — migration 086(`candidate_sizes`)이 아직 적용되지 않은 DB 에서 쓰기가 통째로 실패하지 않게 한다.
+ * 🔴 판별은 «그 칸 이름» 이 오류 문구에 있을 때만 — 다른 오류는 재시도하지 않는다(실패는 그대로 실패).
+ */
+const SIZES_COLUMN = "candidate_sizes";
+export function isMissingSizesColumn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (error.code === "PGRST204" || error.code === "42703") && String(error.message ?? "").includes(SIZES_COLUMN);
+}
+export function withoutSizesColumn<T extends Record<string, unknown>>(row: T): Omit<T, typeof SIZES_COLUMN> {
+  const { [SIZES_COLUMN]: _drop, ...rest } = row;
+  return rest;
+}
+
+/**
+ * 🔵🔵 KIDS MI SPRINT 17 — 재고 근거 저장(`stock_evidence` · migration 087).
+ *
+ * 🔴 저장 대상은 «이 스냅샷의 기존 행» 뿐이다(`snapshot_id` + 정규화 URL — 복원 GET 과 같은 축).
+ *    행을 새로 만들지 않는다(출처를 지어내지 않는다 · 082 가 승인하지 않은 출처 포함).
+ * 🔴 DB 의 기존 값과 다시 합친다(`combineStockRecords` · 수집 시각 기준) — 중복 실행·순서가 바뀐 실행에도 최신이 이긴다.
+ * 🔴 사람 판단·다른 칸은 쓰지 않는다(`stock_evidence` 한 칸만 갱신).
+ * 🔴 087 미적용 DB 는 그 칸 오류만 조용히 건너뛴다(이력·분석은 그대로) · 실패해도 throw 하지 않는다.
+ */
+const STOCK_COLUMN = "stock_evidence";
+export function isMissingStockColumn(error: { code?: string; message?: string } | null | undefined): boolean {
+  if (!error) return false;
+  return (error.code === "PGRST204" || error.code === "42703") && String(error.message ?? "").includes(STOCK_COLUMN);
+}
+
+export async function recordStockEvidence(input: {
+  snapshotId: string;
+  records: Readonly<Record<string, StockEvidenceRecord>>;
+}): Promise<{ updated: number; noRow: number; skipped: "NO_CLIENT" | "NO_COLUMN" | "LOOKUP_FAILED" | null }> {
+  const supabase = getSupabaseAdmin();
+  const byKey = new Map<string, StockEvidenceRecord>();
+  for (const [url, rec] of Object.entries(input.records)) {
+    const k = reviewKey(url);
+    byKey.set(k, combineStockRecords(byKey.get(k) ?? null, rec)!);
+  }
+  if (byKey.size === 0) return { updated: 0, noRow: 0, skipped: null };
+  if (!supabase) return { updated: 0, noRow: byKey.size, skipped: "NO_CLIENT" };
+  const { data, error } = await supabase
+    .from("candidate_reviews")
+    .select("id, candidate_url, stock_evidence")
+    .eq("snapshot_id", input.snapshotId)
+    .in("candidate_url", [...byKey.keys()]);
+  if (error) {
+    if (isMissingStockColumn(error)) return { updated: 0, noRow: 0, skipped: "NO_COLUMN" };
+    console.warn(`[candidate-review] 재고 근거 대상 조회 실패(${error.code}):`, error.message);
+    return { updated: 0, noRow: 0, skipped: "LOOKUP_FAILED" };
+  }
+  const rows = (data ?? []) as { id: string; candidate_url: string; stock_evidence: unknown }[];
+  let updated = 0;
+  const found = new Set<string>();
+  for (const row of rows) {
+    const next = byKey.get(row.candidate_url);
+    if (!next) continue;
+    found.add(row.candidate_url);
+    const merged = combineStockRecords(parseStockEvidenceRecord(row.stock_evidence), next);
+    const { error: upErr } = await supabase.from("candidate_reviews").update({ [STOCK_COLUMN]: merged }).eq("id", row.id);
+    if (upErr) {
+      if (isMissingStockColumn(upErr)) return { updated, noRow: 0, skipped: "NO_COLUMN" };
+      console.warn(`[candidate-review] 재고 근거 저장 실패(${upErr.code}):`, upErr.message);
+      continue;
+    }
+    updated++;
+  }
+  return { updated, noRow: byKey.size - found.size, skipped: null };
+}
+
 export async function recordSeenCandidates(input: {
   snapshotId: string;
   originCode: string | null;
@@ -488,6 +571,8 @@ export async function recordSeenCandidates(input: {
     price_status: c.priceStatus ?? null,
     sold_out: c.soldOut ?? null,
     match_reasons: c.matchReasons ?? null,
+    /** 🔵 SPRINT 6(migration 086) — 없으면 null(빈 배열로 만들지 않는다). */
+    candidate_sizes: c.sizes && c.sizes.length > 0 ? c.sizes : null,
     source: c.source,
     last_seen_at: now,
   }));
@@ -515,7 +600,9 @@ export async function recordSeenCandidates(input: {
   let written = 0;
   const fresh = rows.filter((r) => !idByKey.has(r.candidate_url));
   if (fresh.length > 0) {
-    const { error } = await supabase.from("candidate_reviews").insert(fresh);
+    let { error } = await supabase.from("candidate_reviews").insert(fresh);
+    /** 🔵 SPRINT 6 — 086 미적용 DB 하위호환: 사이즈 칸만 빼고 한 번 더 쓴다(다른 칸은 그대로). */
+    if (isMissingSizesColumn(error)) ({ error } = await supabase.from("candidate_reviews").insert(fresh.map(withoutSizesColumn)));
     if (error) {
       /** 🔴 경쟁 삽입(`23505`)은 다음 조회에서 갱신되므로 이력 하나를 잃는 것이 전부다. */
       console.warn(`[candidate-review] 이력 신규 저장 실패(${error.code}):`, error.message);
@@ -528,7 +615,8 @@ export async function recordSeenCandidates(input: {
     if (!id) continue;
     /** 🔴 `workspace_id`/`snapshot_id`/`candidate_url` 는 키라서 **다시 쓰지 않는다**. */
     const { workspace_id: _w, snapshot_id: _s, candidate_url: _u, ...observed } = row;
-    const { error } = await supabase.from("candidate_reviews").update(observed).eq("id", id);
+    let { error } = await supabase.from("candidate_reviews").update(observed).eq("id", id);
+    if (isMissingSizesColumn(error)) ({ error } = await supabase.from("candidate_reviews").update(withoutSizesColumn(observed)).eq("id", id));
     if (error) {
       console.warn(`[candidate-review] 이력 갱신 실패(${error.code}):`, error.message);
       continue;

@@ -15,7 +15,8 @@ import {
 } from "@commerce/crawler/src/comparison-search/product-evidence";
 import { recoverModelCodeFromDetail } from "@commerce/crawler/src/comparison-search/model-code-from-detail";
 import { stripComments } from "@/app/pipeline/commerce/__tests__/source-text";
-import { SAME05_BASELINE, SAME05_PAIRS, same05Judge, same05Tally } from "./core-same05-gt";
+/** 🔴 HISTORICAL CONTROL(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — 과거 기준선 계약 ⟹ 과거 판정기 고정 사본으로 잰다(기대값 불변). */
+import { SAME05_BASELINE, SAME05_PAIRS, same05JudgeHistorical as same05Judge, same05Tally } from "./core-same05-gt";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════
@@ -397,7 +398,22 @@ describe("CORE-DESC-EVIDENCE-01 §8 — 🔴 Evidence 는 비교 입력이 아�
       "COLOR",
       "MATERIAL",
     ]);
-    expect([...PROBE_EVIDENCE_AXES]).toEqual(["FIT", "COMPOSITION", "SET", "OPTION_SKU", "IMAGE"]);
+    /**
+     * 🔴 **CORE SPRINT 3 STEP 4-D 에서 «의도된 변경» 으로 갱신했다**(CPO 대형 지시 §2-1 — 사이즈·연령 라인·상품군 추출).
+     *    관측 전용 축 5 → **8**(SIZE · AUDIENCE · CATEGORY). 🟢 구성원 단언은 그대로 두고, 새 셋이
+     *    **판정 축(Identity)이 아니다** 를 위 겹침 단언 + 아래 단언으로 다시 잠근다.
+     */
+    expect([...PROBE_EVIDENCE_AXES]).toEqual([
+      "FIT",
+      "COMPOSITION",
+      "SET",
+      "OPTION_SKU",
+      "IMAGE",
+      "SIZE",
+      "AUDIENCE",
+      "CATEGORY",
+    ]);
+    for (const axis of ["SIZE", "AUDIENCE", "CATEGORY"]) expect(ident.has(axis)).toBe(false);
   });
 
   it("계약 8-d — 추출기가 «판정 어휘» 를 만들지 않는다", () => {

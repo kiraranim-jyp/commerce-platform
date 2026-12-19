@@ -355,7 +355,8 @@ describe("파이프라인 배선 — 판정이 실제 검색 경로를 타고 �
     // 국내 축: 같은 규칙.
     expect(deriveMatchTruth("low", "unavailable", "SAME")).toBe("STRONG_IDENTIFIER");
     expect(deriveMatchTruth("very_high", "exact", "CONFLICT")).toBe("CONFLICT");
-    expect(deriveMatchTruth("very_high", "unavailable", "PRESUMED_SAME")).toBe("TEXT_CONFIRMED");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — PRESUMED 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) · 식별자 등급이 아니라는 성질은 그대로.
+    expect(deriveMatchTruth("very_high", "unavailable", "PRESUMED_SAME")).toBe("SIMILAR");
     // 판정이 없으면(하위호환) 기존 경로 그대로다.
     expect(deriveMatchTruth("very_high", "exact")).toBe("EXACT_IDENTIFIER");
   });

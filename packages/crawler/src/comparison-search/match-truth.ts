@@ -148,6 +148,8 @@ export function deriveMatchTruth(
    * 🔴 생략하면(undefined) 예전과 «똑같이» 동작한다. 넘기지 않는 호출부는 그대로 둔다.
    */
   colorUnverified?: boolean | null,
+  /** 🔵 CORE SPRINT 3 세션 3 — 교차판매처 SAME 의 핵심 조합(`compareCrossSellerProducts`.identityBasis). */
+  identityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null,
 ): MatchTruth {
   /**
    * 🔴 변경 B — 아래 CONFLICT 조기반환 «앞» 에 있어야 한다. 뒤에 두면 이미
@@ -174,6 +176,23 @@ export function deriveMatchTruth(
   // 반증하면 텍스트 점수가 얼마든 상관없다.
   if (crossSeller === "CONFLICT") return "CONFLICT";
 
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 3(CPO 판정 2-2) — **브랜드+상품명 SAME 은 품번 근거가 아니다.**
+   *    matchTruth 는 «근거의 세기» 이고(EXACT/STRONG_IDENTIFIER = 식별자 근거 · priceTier EXACT ·
+   *    D1 CODE_CONFIRMED · 자동확정), 그 의미를 바꾸지 않는다 ⟹ 이 경우는 `TEXT_CONFIRMED`(=NAME_ONLY)다.
+   *    🟢 동일상품 «판정» 은 `crossSellerVerdict === "SAME"` 이 말한다 — 화면 등급은 그 칸을 먼저 읽는다
+   *       (`identityDisplayTier` · match-display.ts). 품번 충돌보다 **먼저** 둔다(판정기가 이미 봤다).
+   */
+  if (crossSeller === "SAME" && identityBasis === "BRAND_NAME") return "TEXT_CONFIRMED";
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — **축 합계 SAME 도 품번 근거가 아니다.**
+   *    판정기가 핵심 조합 없이(`identityBasis === null` — 판정이 돌았고 조합이 없다) SAME 을 냈으면
+   *    아래 식별자 경로(실제 품번 exact/partial)를 먼저 보고, 없으면 `STRONG_IDENTIFIER` 대신 `SIMILAR`
+   *    (🔵 후속 정정 — 처음엔 `TEXT_CONFIRMED` 였다 · 그 값은 «정확한 상품명» 전용이라 위장이었다).
+   *    🔴 `undefined`(판정 산출을 넘기지 않는 기존 호출부)는 **기존 매핑 그대로** 다.
+   */
+  const axisSumSame = crossSeller === "SAME" && identityBasis === null;
+
   if (modelCode === "conflict") return "CONFLICT";
 
   // exact/partial(=식별자 증거가 있음)은 텍스트 등급이 low여도 승격한다 — CPO 지시
@@ -192,7 +211,8 @@ export function deriveMatchTruth(
    * 없다 — 그러면 «확정하지 않는다».
    *
    * 🔴 점수를 깎는 것이 아니다. 아래 텍스트·교차판매처 경로로 «내려보낼 뿐» 이고,
-   * 그 경로가 PRESUMED_SAME 이면 TEXT_CONFIRMED(=참고 가격)가 된다. 「다른
+   * 그 경로가 PRESUMED_SAME 이면 SIMILAR(증거 등급 PRESUMED_SAME · Price Tier COMPARISON)이 된다
+   * (🔵 CORE SPRINT 3 후속 — 전엔 TEXT_CONFIRMED 였다). 「다른
    * 상품이다」라고 단정하지도 않는다 — CONFLICT 로 보내지 않는 이유가 그것이다.
    *
    * 🔴 그리고 「확인 못 했다」는 여기 들어오지 않는다(BRAND_UNCONFIRMED 제외).
@@ -255,6 +275,16 @@ export function deriveMatchTruth(
   const textOnly: MatchTruth =
     level === "low" ? "INSUFFICIENT_EVIDENCE" : HIGH_OR_ABOVE.has(level) ? "TEXT_CONFIRMED" : "SIMILAR";
   if (!crossSeller) return textOnly;
+  /**
+   * 🔵🔵🔵 CORE SPRINT 3 후속(CPO 확정 2026-12-16) — **SAME·PRESUMED_SAME 판정에서 `TEXT_CONFIRMED` 는 «정확한 상품명» 전용이다.**
+   *    그 자리는 위 `SAME + BRAND_NAME` 한 줄이다. 축 합계 SAME·PRESUMED_SAME 은 텍스트 점수가 높아도 `TEXT_CONFIRMED` 를
+   *    내지 않는다(아래 `fromCross` 와 함께 `judgedText` 로 상한). 🔴 `INSUFFICIENT_EVIDENCE` 로 일괄 치환하지 않는다.
+   *    🟡 판정 SIMILAR·UNKNOWN 의 텍스트 등급(high 이상 = TEXT_CONFIRMED)은 **기존 승인 정책 P0-A.29-F R1**(「교차판매처는
+   *       텍스트 등급을 올리지도 내리지도 않는다」)대로 **그대로** 둔다 — 그 칸을 바꾸면 tier COMPARISON → REFERENCE 가 되어
+   *       기존 집계 보장과 R1 계약이 함께 바뀐다 ⟹ CPO 결정 사안(보고서). 증거 등급은 그 칸을 `TEXT_SCORE` 로 따로 부른다.
+   *    🟢 판정 없음(`!crossSeller`) 레거시 경로는 바로 위에서 이미 돌려줬다(불변).
+   */
+  const judgedText: MatchTruth = textOnly === "TEXT_CONFIRMED" ? "SIMILAR" : textOnly;
   //
   // P0-A.29-F R1(CEO 지시, 2026-09-20) — **SIMILAR 은 «닮았다» 가 아니라
   // «반증이 없다» 는 뜻이다. 그것으로 등급을 올리지 않는다.**
@@ -280,15 +310,26 @@ export function deriveMatchTruth(
   //    430701 ↔ Bobo B226AC114)가 그 길로 살아 있다. 이번에 막는 것은 근거가
   //    「축 하나」뿐인 경우 하나다.
   if (crossSeller === "SIMILAR") return textOnly;
+  /**
+   * 🔵🔵🔵 CORE SPRINT 3 후속 — 축 합계 SAME 과 PRESUMED_SAME 은 **식별자·정확 상품명 근거가 없다** ⟹ `SIMILAR`.
+   *    🔴 「SAME 인가 · 추정인가」는 matchTruth 가 아니라 **verdict** 가 말한다 — Price Tier·화면·정렬은
+   *       `matchEvidenceClass`(match-truth-rank.ts)가 verdict + 근거로 AXIS_SCORE / PRESUMED_SAME 을 가른다
+   *       (둘이 같은 matchTruth 여도 등급 순서 AXIS_SCORE > PRESUMED_SAME 이라 역전이 없다).
+   *    🟢 품번 근거 SAME(`identityBasis` BRAND_CODE·BRAND_CODE_NAME · undefined 레거시 호출부)은 기존 그대로 `STRONG_IDENTIFIER`.
+   */
   const fromCross: MatchTruth =
     crossSeller === "SAME"
-      ? "STRONG_IDENTIFIER"
+      ? axisSumSame
+        ? "SIMILAR"
+        : "STRONG_IDENTIFIER"
       : crossSeller === "PRESUMED_SAME"
-        ? "TEXT_CONFIRMED"
+        ? "SIMILAR"
         // 남은 것은 UNKNOWN 뿐이다(SIMILAR 는 위에서 돌아갔고, CONFLICT 는 맨
         // 위에서 끝났다). rank 1 이라 아래 비교에서 절대 승격시키지 않는다 —
         // «판단 근거가 없다» 가 텍스트 근거를 깎지는 않는다.
         : "INSUFFICIENT_EVIDENCE";
   // 둘 중 근거가 강한 쪽. 오늘 잘 동작하는 매칭을 새 규칙이 조용히 깎지 않게 한다.
-  return MATCH_TRUTH_RANK[fromCross] > MATCH_TRUTH_RANK[textOnly] ? fromCross : textOnly;
+  /** 🔴 상한(`judgedText`)은 SAME·PRESUMED_SAME 에만 — UNKNOWN 은 R1 그대로 텍스트 등급을 쓴다. */
+  const textFloor = crossSeller === "SAME" || crossSeller === "PRESUMED_SAME" ? judgedText : textOnly;
+  return MATCH_TRUTH_RANK[fromCross] > MATCH_TRUTH_RANK[textFloor] ? fromCross : textFloor;
 }

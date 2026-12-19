@@ -1,4 +1,11 @@
-import { extractForeignModelCode, searchDomesticShops } from "@commerce/crawler";
+import {
+  EXCLUDED_BRAND_LABEL,
+  EXCLUDED_BRAND_NOTICE,
+  dropExcludedBrandCandidates,
+  extractForeignModelCode,
+  isExcludedOriginBrand,
+  searchDomesticShops,
+} from "@commerce/crawler";
 import { sourceFitsScopes } from "@commerce/category";
 import {
   buildCrossSellerSearchQueries,
@@ -124,6 +131,13 @@ export async function POST(request: Request) {
   // **그 위에 얹는 필터**라 판매자가 켜 둔 샵을 우리가 몰래 끄지 않는다:
   // 카테고리를 못 정하면(null) 필터 자체가 걸리지 않고, category_scope를
   // 주장하지 않은 소스(빈 배열)는 언제나 통과한다(sourceFitsScopes 주석).
+  /**
+   * 🔵 CPO 2026-12-16 — Main Story 영구 제외. 원상품 브랜드가 취급 제외 브랜드면 **검색을 시작하지 않는다**
+   *    (외부 HTTP 0 · 판정 0). 운영 경로(`runDomesticPriceCheck` 입구)와 같은 술어 · 같은 문구 owner.
+   */
+  if (isExcludedOriginBrand(body.brand)) {
+    return NextResponse.json({ ok: true, results: [], brandExcluded: { brand: EXCLUDED_BRAND_LABEL, notice: EXCLUDED_BRAND_NOTICE } });
+  }
   const categoryScopes = resolveCategoryScopes({
     title: body.title,
     description: body.description,
@@ -212,7 +226,9 @@ export async function POST(request: Request) {
    *    걸러 왔고 **이 라우트에만 그 가드가 없었다.** 근거와 실측은
    *    `_lib/attach-match-truth.ts` 의 `excludeSelfReference` 주석에 있다.
    */
-  const { results: deduped, excluded: selfReferenceExcluded } = excludeSelfReference(rawResults, body.sourceUrl);
+  const { results: notSelf, excluded: selfReferenceExcluded } = excludeSelfReference(rawResults, body.sourceUrl);
+  /** 🔵 CPO 2026-12-16 — 취급 제외 브랜드 후보를 판정 전에 뺀다(다른 판매처의 Main Story 상품 포함 · 사본 금지). */
+  const { results: deduped } = dropExcludedBrandCandidates(notSelf);
   const results = await attachMatchTruth(deduped, foreignModelCode, dna.color ?? null, body.brand ?? null);
 
   logDomesticFunnel(searchTerm, rawResults, results, selfReferenceExcluded);

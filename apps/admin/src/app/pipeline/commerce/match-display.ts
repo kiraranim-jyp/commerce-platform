@@ -1,5 +1,6 @@
 import type { MatchTruth } from "@commerce/crawler/src/comparison-search/match-truth";
 import type { ProductMatchTruth } from "@commerce/crawler/src/comparison-search/product-identity";
+import { matchEvidenceClass } from "@commerce/crawler/src/comparison-search/match-truth-rank";
 
 /**
  * MATCHING-UNIFY-1(CPO 지시, 2026-09-06) — 국내/해외 가격비교의 매칭 상태를
@@ -274,6 +275,48 @@ export function domesticMatchDisplay(truth: MatchTruth): MatchDisplay {
     case "INSUFFICIENT_EVIDENCE":
       return TIERS.UNKNOWN;
   }
+}
+
+/**
+ * 🔵🔵 CORE SPRINT 3 세션 3(CPO 판정 2-2) — **화면의 동일상품 등급은 Identity 를 먼저 읽는다.**
+ *
+ *    Identity  `crossSellerVerdict`(DB `cross_seller_verdict`) — SAME 이면 화면 🟢 동일상품
+ *    근거      `matchTruth` — 브랜드+상품명 SAME 은 `TEXT_CONFIRMED`(품번 근거 아님 · 의미 불변)
+ * 🔴 `CONFLICT` 근거는 Identity 보다 먼저다(반증은 덮지 않는다). 그 외에는 `domesticMatchDisplay` 그대로다.
+ * 🟢 기존 데이터에서 crossSeller SAME 은 언제나 식별자 등급이었으므로(deriveMatchTruth) 과거 행의 표시는 바뀌지 않는다.
+ */
+export function identityMatchDisplay(truth: MatchTruth, crossSellerVerdict?: string | null): MatchDisplay {
+  if (truth !== "CONFLICT" && crossSellerVerdict === "SAME") return TIERS.SAME;
+  /**
+   * 🔵 CORE SPRINT 3 후속 — PRESUMED_SAME 의 matchTruth 는 이제 `SIMILAR` 다(전엔 TEXT_CONFIRMED 로 위장).
+   *    화면 등급은 Identity 가 말한다 ⟹ 🟡 동일상품 추정 그대로(변경 전과 같은 배지). 🔴 반증(CONFLICT)·식별자 등급은 덮지 않는다.
+   */
+  /** 🔴 matchTruth 가 `SIMILAR`(PRESUMED 의 새 모양)일 때만 — 식별자 등급(EXACT/STRONG)을 깎지 않는다(그 등급이 이긴다). */
+  if (truth === "SIMILAR" && crossSellerVerdict === "PRESUMED_SAME") return TIERS.PRESUMED_SAME;
+  return domesticMatchDisplay(truth);
+}
+
+/**
+ * 🔵🔵 CORE SPRINT 3 후속 — **근거 문장도 증거 등급을 먼저 읽는다.**
+ *    축 합계 SAME·PRESUMED_SAME 은 matchTruth 가 `SIMILAR` 라 `domesticEvidenceNote` 만 쓰면 「닮았다는 것 말고는 근거가
+ *    없음」으로 읽힌다 — 판정 SAME 인 후보에 그 문장은 거짓이다. 등급이 없거나 그 둘이 아니면 기존 문장 그대로다.
+ */
+export function matchEvidenceNote(
+  truth: MatchTruth,
+  crossSellerVerdict?: string | null,
+  aggregationBasis?: string | null,
+): string {
+  const cls = matchEvidenceClass({ matchTruth: truth, crossSellerVerdict, aggregationBasis });
+  if (cls === "AXIS_SCORE") {
+    return "품번·정확한 상품명 근거 없이 여러 축(브랜드·상품군·색상·소재·대상)이 맞아 동일상품으로 판정 — 셀러 확인 전 국내 집계 제외 · 엔진 자동 판정";
+  }
+  if (cls === "NAME_ONLY" && crossSellerVerdict === "SAME") {
+    return "브랜드와 정확한 상품명이 일치(품번 근거 아님) — 셀러 확인 전 국내 집계 제외 · 엔진 자동 판정";
+  }
+  if (cls === "PRESUMED_SAME") {
+    return "같은 상품으로 추정되나 확정 근거가 모자람(보류) — 국내 집계 제외 · 엔진 자동 판정";
+  }
+  return domesticEvidenceNote(truth);
 }
 
 /**

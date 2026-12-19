@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { SAME05_PAIRS, type Same05Pair, same05Judge } from "./core-same05-gt";
+import { isBrandUnconfirmedBlocker } from "@commerce/crawler/src/comparison-search/brand-unconfirmed";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════════
@@ -23,7 +24,7 @@ const ax = (r: Row, n: string) => r.j.cross.axes.find((a) => String(a.axis) === 
 
 /** 🔴 CPO 가 지목한 그 집합 — `code unavailable` + TITLE 축 있음 + BRAND 보류 없음. */
 const COHORT = ROWS.filter(
-  (r) => r.j.code === "unavailable" && ax(r, "TITLE") && !bk(r, "BRAND_UNCONFIRMED") && !bk(r, "BRAND_MISMATCH"),
+  (r) => r.j.code === "unavailable" && ax(r, "TITLE") && !r.j.cross.blockers.some((b) => isBrandUnconfirmedBlocker(String(b.blocker))) && !bk(r, "BRAND_MISMATCH"),
 );
 
 /** 🔴 **값을 지어내지 않는다** — 없으면 `null` 로 적는다. */

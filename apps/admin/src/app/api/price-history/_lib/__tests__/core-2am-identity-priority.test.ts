@@ -217,7 +217,9 @@ describe("CORE-2AM 계약 — Identity 순서와 조기 반환을 바이트로 �
   it("AM-4 🟢 BRAND 는 **축을 만들지 않는다** — 게이트와 blocker 뿐이다", () => {
     expect(CROSS_FLAT, "🔴 BRAND 축이 생기면 「브랜드만으로 SAME」 위험이 생긴다").not.toContain('axes.push({ axis: "BRAND"');
     expect(CROSS_FLAT).toContain('blockers.push({ blocker: "BRAND_MISMATCH"');
-    expect(CROSS_FLAT).toContain('blockers.push({ blocker: "BRAND_UNCONFIRMED"');
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(CROSS_FLAT).toMatch(/blockers\.push\(\{\s*blocker: "SOURCE_BRAND_UNCONFIRMED"/);
+    expect(CROSS_FLAT).toContain('blockers.push({ blocker: "CANDIDATE_BRAND_UNCONFIRMED"');
     expect(CROSS_FLAT).toContain("if (!blocked && brandOk && corePoints >= SAME_MIN_AXES) return \"SAME\";");
   });
 

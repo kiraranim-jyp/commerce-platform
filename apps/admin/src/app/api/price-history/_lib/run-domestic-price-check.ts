@@ -113,6 +113,10 @@ import { reviewKey } from "./candidate-review";
 import {
   type DomesticAggregationBasis,
   resolveDomesticAggregationProvenance,
+  storableAggregationBasis,
+  qualifiesForDomesticPriceAggregation,
+  DOMESTIC_AGGREGATION_EXCLUSION_REASON,
+  isPermanentLinkAllowed,
 } from "./domestic-price-aggregation-basis";
 import type { DomesticPriceSource } from "../../domestic-price-sources/_lib/domestic-price-source";
 import { listDomesticPriceSources, recordDomesticSourceCheckAttempt } from "../../domestic-price-sources/_lib/domestic-price-source";
@@ -137,6 +141,7 @@ import {
 // P0-A.30.2 ㉠ — 관측 전용 저장소. 🔴 가격 경로는 이 표를 읽지 않는다.
 import { hasVisionObservation, pickE1Candidate, recordVisionObservation } from "./vision-observation";
 import { hasObservationToday, recordPriceObservations } from "./price-observations";
+import { listedSizeOptions } from "./overseas-sourcing-cost";
 
 /**
  * N-4.07 2차(대표님 지시: "동일상품 매칭 → 검증 → 가격관측 → 일자별 이력 →
@@ -346,7 +351,13 @@ export interface GeminiTransientEvidence {
      * 🔴 SEARCH-PROVIDER-07 — **여섯 번째 출처.** 「그 외는 Gemini」로 두지 않는다.
      *    🔴 이 출처만 **외부에 과금** 된다 ⟹ 섞으면 비용 보고가 출처를 잃는다.
      */
-    | "WEB_SEARCH";
+    | "WEB_SEARCH"
+    /**
+     * 🔵 CORE SPRINT 3 4-G — **등록부(국내 판매처) 검색 후보** 인데 정식 링크로 저장하지 «않은» 것.
+     *    🔴 일시 샵이 아니다 — `transientEvidenceSink` 로 가지 않고 `sellerConfirmationEvidence` 로만 간다.
+     *    🟢 079 `candidate_reviews.source` check 가 이미 `DOMESTIC_REGISTRY` 를 허용한다(검토 저장 가능).
+     */
+    | "DOMESTIC_REGISTRY";
   /** 🔴 가상 shopId 가 아니라 **실제 판매처 도메인** 이다. */
   domain: string;
   /**
@@ -402,6 +413,17 @@ export interface GeminiTransientEvidence {
    *    (그 구분은 `ComparisonCandidate.soldOut` 주석이 owner 다)
    */
   soldOut: boolean | null;
+  /**
+   * 🔵 SPRINT 5 — 판정이 고른 후보의 **사이즈 선택지**(Evidence SIZE · 위치 OPTION · `listedSizeOptions`).
+   * 🟢 새 수집 0 · 새 HTTP 0 — `best.facts.evidence` 를 옮길 뿐이다.
+   * 🔴 판정·가격 집계 입력이 아니다 — 소싱 평가의 사이즈 호환 축만 읽는다. 없으면 null(미수집).
+   */
+  sizes?: string[] | null;
+  /**
+   * 🔵 SPRINT 14 — 후보 HTML 의 schema.org Offer 재고 근거(수집 시점 · 수량 아님).
+   * 🔴 `soldOut` 과 다른 칸이다 — 국내 가격 집계는 읽지 않는다. 해외 소싱 평가만 `soldOut` 이 null 일 때 보조로 읽는다.
+   */
+  availabilityEvidence?: import("@commerce/crawler/src/comparison-search/offer-availability").OfferAvailabilityEvidence | null;
   discoveredUrl: string;
   matchTruth: MatchTruth | null;
   verified: boolean;
@@ -523,6 +545,33 @@ export interface WeakCandidateEvidence {
   priceStatus: string | null;
   market: CandidateMarket;
   basis: CandidateMarketBasis;
+}
+
+/**
+ * 🔵🔵 CORE SPRINT 3 STEP 4-G — **「판매자 확인 필요」 후보**(일반 검토 화면 구역의 입력).
+ *
+ *    NOT_LINKED              서버 판정이 HOLD(PRESUMED_SAME·SIMILAR·UNKNOWN) — 🔴 정식 링크를 만들지 않았다.
+ *    LINKED_PENDING_CONFIRMATION  서버 판정 SAME 이지만 근거가 NAME_ONLY/AXIS_SCORE — 링크는 있고 국내 시장가 제외.
+ *
+ * 🔴 **집계 입력이 아니다** — `priceTier` 칸이 없다(타입 수준에서 MI 에 들어갈 수 없다 · WeakCandidateEvidence 와 같은 원칙).
+ * 🔴 모든 값은 **서버가 이번 조회에서 다시 수집·판정한 값** 이다 — 클라이언트가 보낸 판정/근거를 쓰지 않는다.
+ */
+export interface SellerConfirmationEvidence extends WeakCandidateEvidence {
+  linkStatus: "NOT_LINKED" | "LINKED_PENDING_CONFIRMATION";
+  /** 서버 Identity — SAME / HOLD(EXCLUDE 는 이 배열에 오지 않는다). */
+  identityStatus: "SAME" | "HOLD";
+  /**
+   * 🔴 DIP-01 경계 — 판정/가격 자격 칸(matchTruth·aggregationBasis·priceTier·verified)을 **싣지 않는다**.
+   *    화면은 셀러의 말(exclusionReason)만 쓰고, 이 배열은 MI·가격 집계 입력이 아니다.
+   */
+  /** 🔴 셀러의 말 — 내부 토큰 노출 금지. */
+  exclusionReason: string;
+  brand: string | null;
+  modelCode: string | null;
+  /** 사람(셀러/CEO)이 이미 동일상품으로 확인했는가 — 확인했는데도 HOLD 면 «재판정 HOLD» 를 그대로 보여준다. */
+  sellerConfirmedSame: boolean;
+  /** 이번 서버 재수집·재판정 시각(ISO). */
+  verifiedAt: string;
 }
 
 export interface DomesticPriceCheckResult {
@@ -674,6 +723,8 @@ export interface DomesticPriceCheckResult {
    * 🔴 `null` = 그 경로가 돌지 않았다 · `[]` = 돌았는데 버려진 후보가 0.
    */
   weakCandidateEvidence?: WeakCandidateEvidence[] | null;
+  /** 🔵 4-G — 「판매자 확인 필요」 구역 입력(정식 링크 미생성 HOLD + 링크는 있으나 근거 확인 대기 SAME). */
+  sellerConfirmationEvidence?: SellerConfirmationEvidence[] | null;
   /**
    * 🔴 SEARCH-PROVIDER-07 — 검색 자체의 계측(질의 · 호출 수 · organic · 건너뛴 이유 · 실패).
    * 🔴🔴 `skipped`/`failed` 를 **「결과 0」으로 읽지 않는다** — 「못 물어봤다」와 다르다.
@@ -1228,7 +1279,10 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
    *    점수(`scoreCandidateMatch`)도 선택 규칙도 게이트도 **건드리지 않는다**.
    * 🔴 그래서 다른 브랜드 후보의 순서 · confidence · 판정은 **전과 완전히 같다**.
    */
-  const candidates = notSelf.filter((c) => !isExcludedCandidate({ brand: c.brand, url: c.url }));
+  /** 🔵 CPO 2026-12-16 — 페이지 facts 의 brand 와 상품명까지 넘긴다(전엔 검색 결과의 `c.brand` 만 봐서 facts brand 가 «Main Story» 여도 지나갔다). */
+  const candidates = notSelf.filter(
+    (c) => !isExcludedCandidate({ brand: c.brand ?? c.facts?.brand ?? null, url: c.url, title: c.title }),
+  );
   const brandExcluded = notSelf.length - candidates.length;
   if (brandExcluded > 0) {
     console.log(`[BRAND-EXCLUDED] candidates dropped before judging (${input.domain}): ${brandExcluded}건`);
@@ -1291,6 +1345,8 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
     crossSellerBlockers: best.crossSellerBlockers,
     crossSellerConflicts: best.crossSellerConflicts,
     colorUnverified: isColorUnverified(input.foreignColor, best.facts?.colorText),
+    /** 🔵 CORE SPRINT 3 STEP 4-E — 브랜드+상품명 SAME 은 자동확정하지 않는다(decision.ts). */
+    crossSellerIdentityBasis: best.crossSellerIdentityBasis ?? null,
   });
 
   const { verified, matchReasons: evidenceMatchReasons } = applyEvidenceDecision(
@@ -1328,7 +1384,12 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
     matchReasons,
     evidenceDecision,
     // 🔴 최종 owner. 새로 계산하지 않고 그 함수를 부른다.
-    priceTier: priceTierFromLink({ matchTruth: evidenceDecision.truth, verified }),
+    /** 🔵 CORE SPRINT 3 후속 — 증거 등급(verdict 포함)에서 파생한다(축 합계 SAME·PRESUMED 의 matchTruth 는 SIMILAR). */
+    priceTier: priceTierFromLink({
+      matchTruth: evidenceDecision.truth,
+      verified,
+      crossSellerVerdict: best.crossSellerVerdict ?? null,
+    }),
   };
 }
 
@@ -1942,6 +2003,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
    *    이 배열은 집계에 쓰이지 않으므로 출처별 분리가 비용 보고를 왜곡하지 않는다).
    */
   const weakCandidateEvidence: WeakCandidateEvidence[] = [];
+  /** 🔵 4-G — 정식 링크로 승격하지 않은(또는 근거 확인 대기) 등록부 후보. */
+  const sellerConfirmationEvidence: SellerConfirmationEvidence[] = [];
   if (input.webSearch) {
     const pool = await collectWebSearchUrls({
       /**
@@ -2421,6 +2484,10 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       axes: best.crossSellerAxes,
       /** 🔴 MI-STOCK-CODE-01 — 브랜드 미확인/불일치면 품번이 맞아도 집계 자격 없음(후보는 유지). */
       judgementBlockers: best.crossSellerBlockers,
+      /** 🔵 CORE SPRINT 3 STEP 4-F — 브랜드+상품명 SAME ⟹ 셀러 확인 전 NAME_ONLY. */
+      identityBasis: best.crossSellerIdentityBasis ?? null,
+      /** 🔵 세션 4 — 판정이 돌았으면 NAME_ONLY 는 정확한 상품명 근거(BRAND_NAME)일 때만. */
+      crossSellerVerdict: best.crossSellerVerdict ?? null,
     });
 
     /* 🔴🔴 MI-GEMINI-005 ⑤ — **여기서 멈춘다.** Gemini 후보는 판정까지만 쓰고
@@ -2540,6 +2607,10 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
         imageUrl: best.imageUrl ?? null,
         /** 🔴 WU-132 ② — 실측값 그대로. `null` 을 「판매중」으로 바꾸지 않는다. */
         soldOut: best.soldOut ?? null,
+        /** 🔵 SPRINT 5 — 사이즈 선택지(없으면 null · 판정/집계 입력 아님). */
+        sizes: listedSizeOptions(best.facts?.evidence),
+        /** 🔵 SPRINT 14 — 재고 근거(있을 때만 · 판정/국내 집계 입력 아님). */
+        availabilityEvidence: best.availabilityEvidence ?? null,
         discoveredUrl: best.url,
         matchTruth: finalMatchTruth,
         verified: finalVerified,
@@ -2562,7 +2633,12 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
          */
         priceTier: priceTierWithVerifiedSame({
           url: best.url,
-          autoTier: priceTierFromLink({ matchTruth: finalMatchTruth, verified: finalVerified }),
+          /** 🔵 CORE SPRINT 3 후속 — 증거 등급은 verdict 를 함께 읽는다(축 합계 SAME·PRESUMED 의 matchTruth 는 SIMILAR). */
+          autoTier: priceTierFromLink({
+            matchTruth: finalMatchTruth,
+            verified: finalVerified,
+            crossSellerVerdict: best.crossSellerVerdict ?? null,
+          }),
           verifiedSameUrlKeys: input.verifiedSameUrlKeys,
         }),
         /**
@@ -2642,6 +2718,74 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
      * findCachedVisionEvidence 가 (스냅샷, 소스) 로 기존 행을 찾고 프롬프트 판 ·
      * 모델 · 이미지 URL 이 «전부» 같을 때만 재사용한다.
      */
+    /**
+     * ══════════════════════════════════════════════════════════════════════════
+     * 🔵🔵🔵 CORE SPRINT 3 STEP 4-G — **정식 링크 저장 경계**(CPO 확정 · 결정 C)
+     * ══════════════════════════════════════════════════════════════════════════
+     *    정식 링크(`domestic_product_links`)는 **서버의 최종 판정이 SAME** 일 때만 만든다(품번 근거만으로 우회 금지 · CPO 4-G 검수).
+     *    🔴 HOLD(PRESUMED_SAME·SIMILAR·UNKNOWN)는 저장하지 않고 「판매자 확인 필요」 임시 후보로 보낸다.
+     *    🔴 EXCLUDE(CONFLICT)는 저장하지 않는다(진단 구역 weak 로만 남긴다).
+     *    🔴 셀러가 이미 SAME 이라 했어도 **이번 재수집·재판정이 SAME 이 아니면** 링크를 만들지 않는다(1-4).
+     *    🔴 Vision(유료) «앞» 이다 — 저장하지 않을 후보에 비용을 쓰지 않는다.
+     *    🟢 기존 HOLD 행은 건드리지 않는다(삭제·백필 0) — 이 분기는 **신규 upsert** 만 막는다.
+     */
+    const exclusionText = (basis: string) =>
+      (DOMESTIC_AGGREGATION_EXCLUSION_REASON as Record<string, string | null>)[basis] ?? "판매자 확인 전에는 국내 시장가에 반영하지 않습니다";
+    const confirmationRow = (linkStatus: SellerConfirmationEvidence["linkStatus"], identityStatus: SellerConfirmationEvidence["identityStatus"], reason: string): SellerConfirmationEvidence => ({
+      dropGate: linkStatus === "NOT_LINKED" ? "HOLD_NOT_LINKED" : "SAME_PENDING_CONFIRMATION",
+      source: "DOMESTIC_REGISTRY",
+      domain: result.domain,
+      title: best.title,
+      imageUrl: best.imageUrl ?? null,
+      soldOut: best.soldOut ?? null,
+      discoveredUrl: best.url,
+      crossSellerVerdict: best.crossSellerVerdict ?? null,
+      confidence: best.confidence ?? null,
+      matchReasons: finalMatchReasons,
+      crossSellerBlockers: (best.crossSellerBlockers ?? []).map((b) => (typeof b === "string" ? b : b.blocker)),
+      crossSellerConflicts: (best.crossSellerConflicts ?? []).map((c) => (typeof c === "string" ? c : c.conflict)),
+      priceAmount: best.price?.amount ?? null,
+      priceCurrency: best.price?.currency ?? null,
+      priceStatus: best.priceStatus ?? null,
+      ...classifyCandidateMarket({
+        domain: result.domain,
+        currency: best.price?.currency ?? null,
+        isRegisteredDomesticShop: registeredDomains.has(result.domain.trim().toLowerCase()),
+        marketEvidence: best.marketEvidence ?? null,
+      }),
+      linkStatus,
+      identityStatus,
+      exclusionReason: reason,
+      brand: best.facts?.brand ?? null,
+      modelCode: best.facts?.brandModelCode ?? null,
+      sellerConfirmedSame: ceoConfirmedSameForShop,
+      verifiedAt: new Date().toISOString(),
+    });
+    if (!isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null })) {
+      if (best.crossSellerVerdict === "CONFLICT" || finalMatchTruth === "CONFLICT") {
+        /** 🔴 진단 행은 WeakCandidateEvidence 칸만 싣는다 — 셀러 확인 칸(linkStatus 등)은 넣지 않는다. */
+        const { linkStatus: _l, identityStatus: _i, exclusionReason: _e, brand: _b, modelCode: _m, sellerConfirmedSame: _s, verifiedAt: _v, ...weakOnly } =
+          confirmationRow("NOT_LINKED", "HOLD", "");
+        weakCandidateEvidence.push({ ...weakOnly, dropGate: "EXCLUDE_NOT_LINKED" });
+      } else {
+        sellerConfirmationEvidence.push(
+          confirmationRow(
+            "NOT_LINKED",
+            "HOLD",
+            ceoConfirmedSameForShop
+              ? "판매자가 동일상품으로 확인했지만 이번 서버 재판정이 «보류» 입니다 — 정식 동일상품으로 등록하지 않았습니다"
+              : "동일상품 근거가 아직 부족합니다 — 판매자 확인 후 서버가 다시 판정합니다",
+          ),
+        );
+      }
+      continue;
+    }
+    if (!qualifiesForDomesticPriceAggregation(aggregationProvenance.basis) && aggregationProvenance.basis !== "SELLER_DIFFERENT") {
+      sellerConfirmationEvidence.push(
+        confirmationRow("LINKED_PENDING_CONFIRMATION", "SAME", exclusionText(aggregationProvenance.basis)),
+      );
+    }
+
     let visionEvidence: VisionEvidence | undefined;
     const foreignImageUrl = input.dna.imageUrls[0] ?? null;
     const domesticImageUrl = best.imageUrl ?? null;
@@ -2678,7 +2822,11 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
        * 🔴 여기서 계산하지 않는다 — 위에서 **한 번** 구한 값 그대로다(transient 와 동일).
        * 🔴 084 미적용 환경에서는 저장 계층이 이 칸을 **빼고** 저장한다(폴백 · 링크 저장 우선).
        */
-      aggregationBasis: aggregationProvenance.basis,
+      /**
+       * 🔴🔴 세션 5 — **저장 경계**: `AXIS_SCORE` 는 084 check 에 없다 ⟹ `null` 로 적는다(위장 금지 · 낡은 CODE_CONFIRMED 를 남기지 않는다).
+       *    읽는 쪽(market-intelligence)은 `null` 이면 matchTruth 폴백 ⟹ TEXT_CONFIRMED ⟹ 집계 제외.
+       */
+      aggregationBasis: storableAggregationBasis(aggregationProvenance.basis),
       aggregationBasisSource: aggregationProvenance.source,
       /**
        * MATCHING-FIX-01 Phase C — 여기 세 칸은 지금까지 null 하드코딩이었다
@@ -2915,6 +3063,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
      *    「경로가 안 돌았다」가 아니다 — 이 배열은 **항상** 돈다(모든 생산자 공통 경로).
      */
     weakCandidateEvidence,
+    sellerConfirmationEvidence,
     webSearchMetrics,
     webSearchUrlMetrics,
     webSearchPriceEnrichCalls,

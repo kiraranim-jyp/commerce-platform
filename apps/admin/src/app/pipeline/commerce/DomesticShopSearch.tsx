@@ -12,6 +12,7 @@ import {
   defaultLimitForTier,
   domesticEvidenceNote,
   domesticMatchDisplay,
+  identityMatchDisplay,
   // MI-MATCHING-INTEGRATION-2 — "애초에 목록에 설 수 있는 후보인가"를 정하는
   // 단 하나의 문. 국내/해외 두 표가 같은 함수를 부른다.
   mayShowCandidate,
@@ -81,8 +82,9 @@ export function tierForCandidate(c: Pick<Candidate, "matchTruth" | "matchLevel">
  * 묶기 위한 매핑. tierForCandidate()는 "가격 반영 정책"을 말하는 축이라 그대로
  * 두고(회귀 테스트가 있다), 여기서는 "화면에서 어느 그룹에 넣을지"만 정한다.
  * 판정값 자체는 변환하지 않는다 — domesticMatchDisplay가 이미 하는 매핑을 쓴다. */
-function displayTierForCandidate(c: Pick<Candidate, "matchTruth" | "matchLevel">): MatchDisplayTier {
-  if (c.matchTruth) return domesticMatchDisplay(c.matchTruth).tier;
+function displayTierForCandidate(c: Pick<Candidate, "matchTruth" | "matchLevel" | "crossSellerVerdict">): MatchDisplayTier {
+  /** 🔵 CORE SPRINT 3 세션 3 — Identity(crossSellerVerdict) 먼저. */
+  if (c.matchTruth) return identityMatchDisplay(c.matchTruth, c.crossSellerVerdict).tier;
   // 구버전 응답(matchTruth 없음) 폴백 — 기존 배지 폴백과 같은 기준을 쓴다.
   if (c.matchLevel === "very_high" || c.matchLevel === "high") return "SAME";
   if (c.matchLevel === "medium") return "PRESUMED_SAME";
@@ -479,7 +481,7 @@ function CandidateRowTable({ rows }: { rows: CandidateRow[] }) {
                 <td className="px-2 py-1.5">
                   {c?.matchTruth ? (
                     (() => {
-                      const d = domesticMatchDisplay(c.matchTruth);
+                      const d = identityMatchDisplay(c.matchTruth, c.crossSellerVerdict);
                       return (
                         <div className="space-y-0.5">
                           <span

@@ -14,6 +14,7 @@ import {
 // 루트로 import하면 Node 전용 모듈(tls/fs)이 브라우저 번들에 끌려 들어와
 // next build가 깨진다 — 순수 함수 파일만 직접 가리켜서 배럴을 우회한다.
 import { sortDomesticCandidatesByTrust } from "@commerce/crawler/src/comparison-search/display-priority";
+import { matchEvidenceClass } from "@commerce/crawler/src/comparison-search/match-truth-rank";
 import type { MatchTruth } from "@commerce/crawler/src/comparison-search/match-truth";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 /** 🔴 WU-022 — transient 후보 구역. 저장되지 않는 값만 다루는 **표시 전용** 컴포넌트다. */
@@ -67,8 +68,9 @@ import {
  * 🔴 이 파일에 `candidate-reviews` POST 를 다시 쓰지 않는다(CPO §4).
  */
 import { useCandidateReview } from "./use-candidate-review";
+import type { SellerConfirmationRow } from "./SellerConfirmationSection";
 // MATCHING-UNIFY-1 — 국내 가격비교 표와 같은 라벨을 쓰기 위한 공통 매핑.
-import { domesticEvidenceNote, domesticMatchDisplay } from "./match-display";
+import { domesticMatchDisplay, matchEvidenceNote, identityMatchDisplay } from "./match-display";
 /**
  * 🔴🔴 WU-141-R3 §4 — **가격 판단 owner 는 「📊 시장 판매 판단」 하나다.**
  *    되물음 문구의 「해외 가격이 있는가」도 **그 함수들** 에서 읽는다(사본 0).
@@ -160,6 +162,7 @@ import type { ProfitabilityNumbers } from "./profitability";
 import type { MarketSignal as WorkflowMarketSignal } from "./workflow";
 // UX 2.2 — 이 패널을 어느 무게로 그릴지는 화면이 아니라 단계가 정한다.
 import type { MiPresentation } from "./stage-focus";
+import type { SourcingCostResult } from "@/app/api/price-history/_lib/overseas-sourcing-cost";
 
 interface SampleListing {
   mallName: string | null;
@@ -325,6 +328,10 @@ interface RecheckResult {
  * (85~94%, 셀러 확인 필요) / ⚪ 유사상품(70~84%, 가격비교 미반영). */
 export interface DomesticCandidate {
   id: string;
+  /** 🔵 CORE SPRINT 3 세션 3 — 저장 칸 `cross_seller_verdict`(Identity). 링크 API 가 이미 내려준다(선언만). */
+  crossSellerVerdict?: string | null;
+  /** 🔵 CORE SPRINT 3 후속 — 저장 칸 `aggregation_basis`(CODE_CONFIRMED / NAME_ONLY / AXIS_SCORE …). 증거 등급의 1차 출처. */
+  aggregationBasis?: string | null;
   matchType: "EXACT" | "HIGH_CONFIDENCE" | "REVIEW_REQUIRED";
   matchConfidence: number;
   matchedTitle: string | null;
@@ -420,11 +427,13 @@ export function candidateProvenanceNote(c: DomesticCandidate): string {
 
 export function candidateLabel(c: DomesticCandidate): { icon: string; text: string; note: string } {
   if (c.matchTruth) {
-    const d = domesticMatchDisplay(c.matchTruth);
+    /** 🔵 CORE SPRINT 3 세션 3 — Identity(저장 칸 cross_seller_verdict) 먼저 · 근거 문장은 matchTruth 그대로. */
+    const d = identityMatchDisplay(c.matchTruth, c.crossSellerVerdict);
     const base = { icon: d.icon, text: d.label };
     // 🔴 Phase D — 🟢 안에서도 «무슨 근거였는지»가 다르다. 등급(=가격 반영 여부)은
     // 그대로 두고 근거 문장만 붙인다(match-display.ts domesticEvidenceNote 주석 참고).
-    const evidence = domesticEvidenceNote(c.matchTruth);
+    /** 🔵 CORE SPRINT 3 후속 — 근거 문장도 증거 등급(verdict + 저장 근거)을 먼저 읽는다. */
+    const evidence = matchEvidenceNote(c.matchTruth, c.crossSellerVerdict, c.aggregationBasis);
     // 가격 반영 여부는 판정이 아니라 기존 정책의 결과를 그대로 옮긴 문구다
     // (EXACT/STRONG만 동일상품 가격, 나머지는 참고 또는 제외).
     const policy =
@@ -722,6 +731,11 @@ const BRAND_MARKET_CONFIDENCE_LABEL: Record<"HIGH" | "MEDIUM" | "LOW", string> =
 
 export interface PriceHistoryResponse {
   ok: boolean;
+  /**
+   * 🔵 KIDS MI SPRINT 7 — 해외 소싱 원가 검토(GET 이 MI 반환을 그대로 펼친 칸 · 표시 전용).
+   *    🔴 구버전 응답에는 없다(optional) — 없으면 그 구역이 렌더되지 않는다.
+   */
+  sourcingCost?: SourcingCostResult | null;
   product: { title: string; brand: string; sourceUrl: string };
   currentPrice: {
     sellingPriceKrw: number | null;
@@ -1939,6 +1953,11 @@ export type { PriceLevel };
 export interface MarketComparisonInput {
   rows: GeminiTransientRow[] | null;
   /**
+   * 🔵 CORE SPRINT 3 STEP 4-G — **「판매자 확인 필요」 후보**(서버가 정식 링크로 승격하지 않은 HOLD +
+   *    링크는 있으나 근거 확인 대기인 SAME). 🔴 가격 집계 입력이 아니다 — 결론 영역의 확인 구역만 그린다.
+   */
+  sellerConfirmationRows?: SellerConfirmationRow[] | null;
+  /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 S5-WIRE — **「왜 보류인지」의 근거 4항목**
    * ══════════════════════════════════════════════════════════════════════════
@@ -2277,6 +2296,7 @@ export function DomesticPriceIntelligencePanel({
    * 🔴 위 콜백과 **합치지 않는다** — `MarketComparisonInput` 계약은 불변이다(CPO ⒜).
    */
   onJudgementSummaryChange,
+  onOverseasCostReviewChange,
   /** 🔴 WU-132 ④ — 검토 구역의 원본 ↔ 후보 육안 비교용. */
   originImageUrl = null,
   originTitle = null,
@@ -2423,6 +2443,12 @@ export function DomesticPriceIntelligencePanel({
    */
   onJudgementSummaryChange?: (input: JudgementSummaryInput | null) => void;
   /**
+   * 🔵 KIDS MI SPRINT 7 — **세 번째 채널**: GET 응답의 `sourcingCost` 를 그대로 올린다(가공 0).
+   * 🔴 이 패널은 운영에서 `presentation="HIDDEN"` 으로 훅만 돈다 ⟹ 화면은 받는 쪽(Workspace)이 그린다.
+   * 🔴 `null` = 아직 결과 없음 — 받는 쪽은 아무것도 그리지 않는다.
+   */
+  onOverseasCostReviewChange?: (input: SourcingCostResult | null) => void;
+  /**
    * 🔴 WU-132 ④ — 원상품 대표 이미지/제목. 검토 구역이 「원본 ↔ 후보」 사진을
    *    나란히 그리는 데만 쓴다. 🔴 판정·가격·집계에 들어가지 않는다.
    */
@@ -2502,6 +2528,8 @@ export function DomesticPriceIntelligencePanel({
    * 🟢 그래서 이 state 는 **후보 카드 구역에만** 쓰인다(소비처 둘 중 하나에만).
    */
   const [weakCandidateEvidence, setWeakCandidateEvidence] = useState<GeminiTransientRow[] | null>(null);
+  /** 🔵 4-G — 「판매자 확인 필요」 후보(서버 응답 그대로 · 두 fetch 경로 모두 set). */
+  const [sellerConfirmationEvidence, setSellerConfirmationEvidence] = useState<SellerConfirmationRow[] | null>(null);
   /**
    * 🔵🔵 IDENTITY-EVIDENCE-API-UI-1 — `/check` 응답의 **근거 대조**.
    * 🔴 `null`(경로 미실행) 과 `{candidates:[]}`(돌았는데 대조 0) 을 **가른다** —
@@ -2516,6 +2544,12 @@ export function DomesticPriceIntelligencePanel({
   const [overseasReference, setOverseasReference] = useState<OverseasPriceSummary | null>(null);
   /** 🔴 WU-056 — 국내 축도 같은 모양이다. **별 state** 다(권위 집계와 섞지 않는다). */
   const [domesticReference, setDomesticReference] = useState<OverseasPriceSummary | null>(null);
+  /**
+   * 🔵 KIDS MI SPRINT 16 — **이번 분석(POST)의 해외 원가 검토** — 재고 확인 근거가 들어 있다.
+   *    🔴 GET 은 재고 확인을 하지 않으므로(네트워크 0) 이 값이 있으면 화면은 이것을 우선한다.
+   *    🔴 저장되지 않는다 — 새로 고침하면 GET 의 값(재고 미확인)으로 돌아간다.
+   */
+  const [postSourcingCost, setPostSourcingCost] = useState<SourcingCostResult | null>(null);
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MI-SELLER-MARKET-COMPARISON-A §4 — **국내 ↔ 해외 최저 ↔ 차액**
@@ -2592,9 +2626,12 @@ export function DomesticPriceIntelligencePanel({
         webSearchEvidence?: GeminiTransientRow[] | null;
         /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **MI 입력이 아니다**(표시 전용). */
         weakCandidateEvidence?: GeminiTransientRow[] | null;
+            sellerConfirmationEvidence?: SellerConfirmationRow[] | null;
       } | null;
     };
     setOverseasReference(j.overseasReference ?? null);
+    /** 🔵 SPRINT 16 — 같은 응답의 해외 원가 검토(재고 확인 포함). */
+    setPostSourcingCost((j as { sourcingCost?: SourcingCostResult | null }).sourcingCost ?? null);
     /** 🔵 A §4 — GET(재진입) 경로. 🔴 POST 쪽도 같이 세팅한다(한쪽만 하면 재분석에서 사라진다). */
     setMarketKrwComparison(j.marketKrwComparison ?? null);
     setDomesticReference(j.domesticReference ?? null);
@@ -2610,6 +2647,8 @@ export function DomesticPriceIntelligencePanel({
     setWebSearchEvidence(j.domesticShop?.webSearchEvidence ?? null);
     /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보. 🔴 **여기 한 자리에만** 넣는다. */
     setWeakCandidateEvidence(j.domesticShop?.weakCandidateEvidence ?? null);
+    /** 🔵 4-G — 같은 응답의 「판매자 확인 필요」 후보. */
+    setSellerConfirmationEvidence(j.domesticShop?.sellerConfirmationEvidence ?? null);
     /**
      * 🔵 IDENTITY-EVIDENCE-API-UI-1 — 🔴 `?? null` 이 **경로 미실행** 을 그대로 보존한다
      *    (빈 배열로 바꾸지 않는다 — 그러면 「대조 대상 0」과 구분이 사라진다).
@@ -2781,6 +2820,8 @@ export function DomesticPriceIntelligencePanel({
             (`reference-price-profitability-axis-1` C-5 ·
              `reference-profitability-production-wiring-1` W4-4b).
             뒤에 끼우면 그 둘이 깨진다 — 계약을 고치는 대신 내 줄을 옮겼다. */
+      /* 🔵 4-G — 서버가 낸 「판매자 확인 필요」 후보를 결론 영역으로 올린다(계산 0). */
+      sellerConfirmationRows: sellerConfirmationEvidence,
       confidenceBasis: data?.confidenceBasis ?? null,
       /* 🔵 S5-WIRE-2 — 서버가 이미 낸 CASE 별 결론/설명. 여기서 만들지 않는다. */
       sellingSummary: data?.sellingSummary ?? null,
@@ -2803,6 +2844,8 @@ export function DomesticPriceIntelligencePanel({
     domesticListingEvidence,
     /** 🔴 E2E-03 — **deps 를 빠뜨리면 첫 응답 뒤 값이 갱신되지 않는다**(같은 함정의 네 번째 칸). */
     webSearchEvidence,
+    /** 🔵 4-G — deps 에서 빠지면 첫 응답 뒤 확인 구역이 갱신되지 않는다(이 파일이 여러 번 밟은 함정). */
+    sellerConfirmationEvidence,
     domesticReference,
     overseasReference,
     /** 🔴 deps 에 빠지면 첫 응답 뒤 비교값이 갱신되지 않는다(이 파일이 네 번 겪은 함정). */
@@ -2889,6 +2932,13 @@ export function DomesticPriceIntelligencePanel({
       webSearchEvidence,
     ],
   );
+  const onOverseasCostReviewChangeRef = useRef(onOverseasCostReviewChange);
+  onOverseasCostReviewChangeRef.current = onOverseasCostReviewChange;
+  const sourcingCostForScreen = postSourcingCost ?? data?.sourcingCost ?? null;
+  useEffect(() => {
+    onOverseasCostReviewChangeRef.current?.(sourcingCostForScreen);
+  }, [sourcingCostForScreen]);
+
   const onJudgementSummaryChangeRef = useRef(onJudgementSummaryChange);
   onJudgementSummaryChangeRef.current = onJudgementSummaryChange;
   useEffect(() => {
@@ -3176,6 +3226,7 @@ export function DomesticPriceIntelligencePanel({
             webSearchEvidence?: GeminiTransientRow[] | null;
             /** 🔵 DIP-01 — ⑧ 게이트가 버린 후보(표시 전용 · MI 입력 아님). */
             weakCandidateEvidence?: GeminiTransientRow[] | null;
+            sellerConfirmationEvidence?: SellerConfirmationRow[] | null;
             /* 🔴 이 경로의 `identityEvidence` 는 **최상위** 다 — 아래 json 타입에 따로 선언한다. */
             /**
              * 🔵 **취급 제외 브랜드라 검색을 시작하지 않았다**(CEO 결정 2026-11-07).
@@ -3209,12 +3260,16 @@ export function DomesticPriceIntelligencePanel({
         setWebSearchEvidence(json.domesticShop?.webSearchEvidence ?? null);
         /** 🔵 DIP-01 UI — 「🔄 다시 분석」 경로에도 같은 줄이 필요하다(두 소비처). */
         setWeakCandidateEvidence(json.domesticShop?.weakCandidateEvidence ?? null);
+        /** 🔵 4-G — 「🔄 다시 분석」 경로에도 같은 줄(두 소비처). */
+        setSellerConfirmationEvidence(json.domesticShop?.sellerConfirmationEvidence ?? null);
         /** 🔵 IDENTITY-EVIDENCE-API-UI-1 — **「🔄 다시 분석」 경로에도 같은 줄** 이 필요하다. */
         setIdentityEvidence((json as { identityEvidence?: IdentityEvidencePayload | null }).identityEvidence ?? null);
         setUrlCandidateNotice(describeUrlCandidateMetrics(json.domesticShop?.urlCandidateMetrics ?? null));
         /** 🔵 서버가 「취급 제외라 시작하지 않았다」를 돌려주면 **그 문구를 그대로** 쓴다(사본 0). */
         setBrandExcludedNotice(json.domesticShop?.brandExcluded?.notice ?? null);
         setOverseasReference(json.overseasReference ?? null);
+        /** 🔵 SPRINT 16 — 「🔄 다시 분석」 경로에도 같은 줄(두 소비처). */
+        setPostSourcingCost((json as { sourcingCost?: SourcingCostResult | null }).sourcingCost ?? null);
         /** 🔵 A §4 — POST(🔄 다시 분석) 경로. */
         setMarketKrwComparison(json.marketKrwComparison ?? null);
         setDomesticReference(json.domesticReference ?? null);
@@ -3949,6 +4004,7 @@ export function MiPanelView({
    *    넣지 않는다(요약은 「판정된 후보」의 수다).
    */
   weakCandidateEvidence?: GeminiTransientRow[] | null;
+            sellerConfirmationEvidence?: SellerConfirmationRow[] | null;
   /**
    * 🔵🔵 IDENTITY-EVIDENCE-API-UI-1 — 원본 ↔ 후보 **근거 대조**(표시 전용).
    * 🔴 `null` = 그 경로가 돌지 않았다 · `{candidates:[]}` = 돌았는데 대조 0.
@@ -4111,6 +4167,7 @@ export function MiPanelView({
   // 계산하지 않는다(레이더가 자체 임계값을 만들지 않는 이유).
   const searchSignal = marketSignals.signals.find((s) => s.key === "searchInterest");
   const searchInterest: RadarSearchInterest = searchSignal?.level ?? "unknown";
+  const bestTruthCandidate = candidates.find((c) => c.matchTruth);
   const radar = computeRadar({
     // recommendation이 없으면(가격 근거 자체가 없는 상태) CASE도 없다 —
     // 없는 판정을 지어내지 않고 null을 넘겨 "확인 불가"로 떨어뜨린다.
@@ -4121,7 +4178,15 @@ export function MiPanelView({
     domesticAveragePriceKrw: domesticCompetition.averagePriceKrw,
     domesticBasis: domesticMarketSplit.basis,
     searchInterest,
-    bestMatchTruth: (candidates.find((c) => c.matchTruth)?.matchTruth ?? null) as RadarMatchTruth | null,
+    bestMatchTruth: (bestTruthCandidate?.matchTruth ?? null) as RadarMatchTruth | null,
+    /** 🔵 CORE SPRINT 3 후속 — 증거 등급(축 합계 SAME·PRESUMED 는 matchTruth 가 SIMILAR 다). */
+    bestEvidenceClass: bestTruthCandidate
+      ? matchEvidenceClass({
+          matchTruth: bestTruthCandidate.matchTruth,
+          crossSellerVerdict: bestTruthCandidate.crossSellerVerdict ?? null,
+          aggregationBasis: bestTruthCandidate.aggregationBasis ?? null,
+        })
+      : null,
   });
   /* MI-UX-FINAL-4(CEO 지시, 2026-09-13) — 여기 있던 radarNotes(레이더 옆 "판단
      요약" 두 줄)와 국내 가격 추세/이력 파생값들을 지웠다.

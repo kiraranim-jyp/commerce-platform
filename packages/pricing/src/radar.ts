@@ -90,6 +90,12 @@ export interface RadarInput {
   searchInterest: RadarSearchInterest;
   /** 가장 강한 후보의 판정. 후보가 하나도 없으면 null. */
   bestMatchTruth: RadarMatchTruth | null;
+  /**
+   * 🔵 CORE SPRINT 3 후속 — 그 후보의 **증거 등급**(`matchEvidenceClass` 산출 · 국내 후보만).
+   *    축 합계 SAME·PRESUMED_SAME 은 matchTruth 가 `SIMILAR` 라 그것만 보면 LOW 로 떨어진다 —
+   *    등급이 있으면 등급이 먼저다(변경 전과 같은 MEDIUM). 🔴 없으면(undefined/null) 기존 matchTruth 규칙 그대로.
+   */
+  bestEvidenceClass?: string | null;
 }
 
 /**
@@ -196,6 +202,14 @@ function marketDemandAxis(input: RadarInput): RadarAxisState {
  * 새 매칭 알고리즘을 만들지 않는다 — 기존 판정값을 읽기만 한다.
  */
 function matchConfidenceAxis(input: RadarInput): RadarAxisState {
+  if (input.bestEvidenceClass === "CODE_CONFIRMED") return { status: "SCORED", level: "HIGH" };
+  if (
+    input.bestEvidenceClass === "NAME_ONLY" ||
+    input.bestEvidenceClass === "AXIS_SCORE" ||
+    input.bestEvidenceClass === "PRESUMED_SAME"
+  ) {
+    return { status: "SCORED", level: "MEDIUM" };
+  }
   switch (input.bestMatchTruth) {
     case "EXACT_IDENTIFIER":
     case "STRONG_IDENTIFIER":

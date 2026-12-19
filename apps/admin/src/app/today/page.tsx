@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { BULK_RECHECK_INVOCATION } from "@/app/api/price-history/_lib/check-invocation";
 import { PLATFORM_ADAPTERS } from "@commerce/marketplace";
 import { priceAgeTier } from "@commerce/pricing";
 import type { PlatformId } from "@commerce/shared";
@@ -168,7 +169,8 @@ export default function TodayPage() {
           fetch("/api/price-history/check", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ snapshotId }),
+            /** 🔴 SPRINT 12(CPO) — 일괄 확인은 유료 웹 검색을 돌리지 않는다. */
+            body: JSON.stringify({ snapshotId, invocation: BULK_RECHECK_INVOCATION }),
           }).catch(() => null),
         ),
       );

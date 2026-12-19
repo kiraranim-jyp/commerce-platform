@@ -99,6 +99,7 @@ import { MarketPriceComparison } from "./commerce/MarketPriceComparison";
  * 🔴 값을 만들지 않는다 — 패널이 올려보낸 입력을 그대로 그린다(재계산 0).
  */
 import { ProductJudgementSummary } from "./commerce/ProductJudgementSummary";
+import { OverseasCostReviewView, type OverseasCostReview } from "./commerce/OverseasCostReviewView";
 import type { JudgementSummaryInput } from "./commerce/judgement-summary";
 import { resolveSellVerdict, type ScopedSellVerdict } from "./commerce/sell-verdict-scope";
 import { applyChannelNoticeOverride, type ChannelNoticeOverrideEdit } from "@commerce/listing";
@@ -874,6 +875,11 @@ export function CommerceWorkspace({
    * 🔴 `null` = 「아직 분석 결과가 없다」 ⟹ 그 자리는 **아무것도 그리지 않는다**.
    */
   const [judgementSummary, setJudgementSummary] = useState<JudgementSummaryInput | null>(null);
+  /**
+   * 🔵 KIDS MI SPRINT 7 — 해외 판매처 원가 검토(세 번째 채널 · 패널이 GET 응답의 원가 검토 결과를 그대로 올린다).
+   * 🔴 이 파일은 값을 만들지 않는다 — 들고만 있는다. null 이면 구역을 그리지 않는다.
+   */
+  const [overseasCostReview, setOverseasCostReview] = useState<OverseasCostReview | null>(null);
   /**
    * 🔴🔴 WU-149 STEP 1 — **여기 있던 넷을 지웠다**: `domesticEvidenceOpen` ·
    * `overseasEvidenceOpen` · `marketEvidenceRequest` · `openMarketEvidence()`.
@@ -3782,6 +3788,8 @@ export function CommerceWorkspace({
         <div id={PRICE_COMPARISON_ANCHOR_ID} className="scroll-mt-4">
           <MarketPriceComparison
             rows={marketComparison?.rows ?? null}
+            /** 🔵 CORE SPRINT 3 4-G — 「판매자 확인 필요」 구역 입력(서버 응답 그대로). */
+            sellerConfirmationRows={marketComparison?.sellerConfirmationRows ?? null}
             /**
              * 🔵🔵 CORE-E2E-CLOSE-04 — **식별자만** 내려보낸다.
              * 🔴 여기에 저장 state 를 만들지 않았다(CPO §4) — owner 는 그 컴포넌트의
@@ -3994,6 +4002,10 @@ export function CommerceWorkspace({
               {priceCalculationDetail}
             </div>
           )}
+          {/* 🔵 KIDS MI SPRINT 7 — 해외 판매처 원가 검토. 시장 판단 영역 «아래» · 기본 접힘 · 값이 없으면 렌더 0. */}
+          <div className="mt-2">
+            <OverseasCostReviewView review={overseasCostReview} />
+          </div>
         </div>
       )}
 
@@ -4138,6 +4150,8 @@ export function CommerceWorkspace({
                * 🔴 이 파일은 값을 **만들지 않는다** — 들고만 있는다.
                */
               onJudgementSummaryChange={setJudgementSummary}
+              /** 🔵 KIDS MI SPRINT 7 — 세 번째 채널(해외 판매처 원가 검토). 값은 서버 응답 그대로. */
+              onOverseasCostReviewChange={setOverseasCostReview}
               /**
                * 🔴 WU-132 ④ — 후보 검토 구역의 **원본 ↔ 후보** 육안 비교용. 아래 두
                *    가격비교 패널에 넘기는 그 값과 **같은 값** 이다(두 화면이 서로 다른

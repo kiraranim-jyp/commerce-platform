@@ -161,7 +161,13 @@ function makeSource() {
   };
 }
 
-function searchHit() {
+/**
+ * 🔵 CORE SPRINT 3 STEP 4-G(CPO 결정 C) — 정식 링크는 **서버 판정 SAME**(또는 실제 품번 근거)일 때만 생긴다.
+ *    이 파일이 지키는 성질(「저장 경로가 링크·관측을 실제로 남긴다」)은 그대로이므로, 후보를
+ *    **서버 판정이 SAME 인 후보**(searchDomesticShops → withConfidence 가 내는 칸)로 명시한다.
+ *    🔴 판정 없는 TEXT_ONLY 후보가 저장되지 않는다는 반대 성질은 아래 6) 이 잠근다.
+ */
+function searchHit(crossSellerVerdict: "SAME" | null = "SAME") {
   return [
     {
       shopId: "source-1",
@@ -177,6 +183,7 @@ function searchHit() {
           confidence: 0.97,
           matchLevel: "very_high" as const,
           matchReasons: ["브랜드 일치", "상품명 일치"],
+          ...(crossSellerVerdict ? { crossSellerVerdict } : {}),
         },
       ],
     },
@@ -289,5 +296,22 @@ describe("DOMESTIC-PRICE-TRIGGER-1: 분석 직후 조사가 실제로 남기는 
     expect(result?.linksCreatedOrUpdated).toBe(1);
     expect(result?.pricesRecorded).toBe(0);
     expect(result?.sourceErrors.some((e) => e.includes("타임아웃"))).toBe(true);
+  });
+
+  it("6) 🔴 4-G — 판정 없는 TEXT_ONLY 후보는 정식 링크·관측을 남기지 않고 「판매자 확인 필요」로 간다", async () => {
+    hoisted.searchDomesticShops.mockResolvedValue(searchHit(null));
+    const result = await runTrigger();
+
+    expect(hoisted.upsertCalls).toHaveLength(0);
+    expect(hoisted.storedLinks).toHaveLength(0);
+    expect(hoisted.observationBatches).toHaveLength(0);
+    expect(result?.linksCreatedOrUpdated).toBe(0);
+    // 후보는 사라지지 않는다 — 셀러 확인 구역으로 간다
+    expect(result?.sellerConfirmationEvidence).toHaveLength(1);
+    expect(result?.sellerConfirmationEvidence?.[0]).toMatchObject({
+      linkStatus: "NOT_LINKED",
+      identityStatus: "HOLD",
+      discoveredUrl: `https://${SHOP_DOMAIN}/product/b226ac043`,
+    });
   });
 });

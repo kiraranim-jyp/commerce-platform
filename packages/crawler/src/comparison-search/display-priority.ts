@@ -23,7 +23,7 @@
  */
 /** 🔴 WU-026 — **leaf 에서 가져온다.** `./match-truth` 로 가면 판정 로직 → fetch 스택이
  *  값 사슬로 따라와 브라우저 번들에 서버 전용 모듈이 들어간다(실측). */
-import { MATCH_TRUTH_RANK, type MatchTruth } from "./match-truth-rank";
+import { MATCH_EVIDENCE_CLASS_RANK, matchEvidenceClass, MATCH_TRUTH_RANK, type MatchTruth } from "./match-truth-rank";
 
 export interface DomesticCandidateTrust {
   verified: boolean;
@@ -31,6 +31,22 @@ export interface DomesticCandidateTrust {
   matchReasons: string[];
   /** null이면 레거시 데이터(마이그레이션 030 이전 저장) — legacy fallback 경로로 처리한다. */
   matchTruth?: MatchTruth | null;
+  /**
+   * 🔵 CORE SPRINT 3 후속 — 축 합계 SAME 과 PRESUMED_SAME 이 같은 matchTruth(`SIMILAR`)를 갖게 됐다.
+   *    순서는 **증거 등급**(verdict + 저장 근거)이 정한다 — 이 두 칸이 없으면 matchTruth 만으로 등급을 매긴다(기존과 같은 순서).
+   */
+  crossSellerVerdict?: string | null;
+  aggregationBasis?: string | null;
+}
+
+/** 🔴 등급 → matchTruth 순위 → 점수 순서. 등급은 `matchEvidenceClass` 하나가 소유한다(사본 금지). */
+function evidenceClassRank(c: DomesticCandidateTrust): number {
+  const cls = matchEvidenceClass({
+    matchTruth: c.matchTruth,
+    crossSellerVerdict: c.crossSellerVerdict ?? null,
+    aggregationBasis: c.aggregationBasis ?? null,
+  });
+  return cls == null ? -1 : MATCH_EVIDENCE_CLASS_RANK[cls];
 }
 
 /** 레거시(matchTruth=null) 전용 fallback — 신규 데이터 경로에서는 쓰지 않는다. */
@@ -45,6 +61,8 @@ export function compareDomesticCandidateTrust<T extends DomesticCandidateTrust>(
   if (aHasTruth !== bHasTruth) return aHasTruth ? -1 : 1;
 
   if (aHasTruth && bHasTruth) {
+    const classDiff = evidenceClassRank(b) - evidenceClassRank(a);
+    if (classDiff !== 0) return classDiff;
     const rankDiff = MATCH_TRUTH_RANK[b.matchTruth as MatchTruth] - MATCH_TRUTH_RANK[a.matchTruth as MatchTruth];
     if (rankDiff !== 0) return rankDiff;
     return b.matchConfidence - a.matchConfidence;

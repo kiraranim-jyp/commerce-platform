@@ -36,6 +36,13 @@ export async function GET(request: Request) {
         matchedBrand: l.matchedBrand,
         matchReasons: l.matchReasons,
         matchTruth: l.matchTruth,
+        /**
+         * 🔵🔵 CORE SPRINT 3 후속 — **Identity 와 저장 근거를 화면까지 옮긴다**(새 판정 0 · 저장 칸 그대로).
+         *    축 합계 SAME·PRESUMED_SAME 의 matchTruth 는 `SIMILAR` 다 — 이 두 칸 없이는 화면이 둘을 ⚪ 유사상품으로 그린다.
+         *    🔴 전엔 화면 타입만 선언돼 있고 이 응답이 싣지 않았다(Panel `crossSellerVerdict` 가 항상 undefined).
+         */
+        crossSellerVerdict: l.crossSellerVerdict,
+        aggregationBasis: l.aggregationBasis,
         verified: l.verified,
         externalUrl: l.externalUrl,
         /**

@@ -1,0 +1,84 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`B — 실제 수집 기록으로 다섯 원본 검증 > B-9 다섯 원본 결과(기록 기준 스냅샷) 1`] = `
+[
+  {
+    "candidates": 10,
+    "cheaperThanOrigin": false,
+    "lowestLandedCost": null,
+    "lowestProductPrice": "ORIGIN:junioredition.com:GBP 37",
+    "official": [
+      "scoutandcokids.com:GBP 37:CODE",
+    ],
+    "reasons": {
+      "AVAILABILITY_UNKNOWN": 1,
+      "IDENTITY_NOT_SAME": 5,
+      "NOT_OVERSEAS_MARKET": 1,
+      "NO_EXCHANGE_RATE": 1,
+      "PRICE_UNVERIFIED": 1,
+    },
+    "reference": [
+      "cissywears.com:GBP 37",
+    ],
+    "sid": "S1",
+  },
+  {
+    "candidates": 14,
+    "cheaperThanOrigin": false,
+    "lowestLandedCost": null,
+    "lowestProductPrice": "ORIGIN:junioredition.com:GBP 37",
+    "official": [
+      "thefrontshop.com:USD 58:CODE",
+      "scoutandcokids.com:GBP 37:CODE",
+    ],
+    "reasons": {
+      "AVAILABILITY_UNKNOWN": 1,
+      "IDENTITY_NOT_SAME": 6,
+      "NOT_OVERSEAS_MARKET": 3,
+      "NO_EXCHANGE_RATE": 1,
+      "PRICE_UNVERIFIED": 1,
+    },
+    "reference": [
+      "tinyapple.net:USD 58",
+    ],
+    "sid": "S2",
+  },
+  {
+    "candidates": 1,
+    "cheaperThanOrigin": false,
+    "lowestLandedCost": null,
+    "lowestProductPrice": "ORIGIN:junioredition.com:GBP 21.6",
+    "official": [],
+    "reasons": {
+      "IDENTITY_NOT_SAME": 1,
+    },
+    "reference": [],
+    "sid": "S3",
+  },
+  {
+    "candidates": 0,
+    "cheaperThanOrigin": false,
+    "lowestLandedCost": null,
+    "lowestProductPrice": "ORIGIN:junioredition.com:GBP 119",
+    "official": [],
+    "reasons": {},
+    "reference": [],
+    "sid": "S5",
+  },
+  {
+    "candidates": 3,
+    "cheaperThanOrigin": false,
+    "lowestLandedCost": null,
+    "lowestProductPrice": "ORIGIN:bobochoses.co.jp:JPY 26400",
+    "official": [],
+    "reasons": {
+      "AVAILABILITY_UNKNOWN": 1,
+      "IDENTITY_NOT_SAME": 2,
+    },
+    "reference": [
+      "bobochoses.com:EUR 120",
+    ],
+    "sid": "S6",
+  },
+]
+`;

@@ -117,7 +117,12 @@ export type { MarketEvidence } from "./market-evidence";
  * 🔴 `OBSERVED_DIFFERENCE_BLOCKERS` 자체는 **Identity 정책** 이라 고치지 않는다 —
  *    내보내는 것은 **읽는 함수** 뿐이다.
  */
-export { hasObservedDifference, OBSERVED_DIFFERENCE_BLOCKER_LIST } from "./cross-seller";
+export {
+  hasObservedDifference,
+  OBSERVED_DIFFERENCE_BLOCKER_LIST,
+  BRAND_UNCONFIRMED_BLOCKERS,
+  isBrandUnconfirmedBlocker,
+} from "./cross-seller";
 export { extractLooxlooOptions } from "./looxloo";
 export { extractDeuxbebeOptions } from "./deuxbebe";
 /** N-4.18-Q3 PART H-3-4 — dHash 이미지 교차비교(Evidence 저장까지만, confidence/
@@ -137,6 +142,8 @@ export { normalizeMatchingTitle } from "./title-normalize";
  * scoreCandidateMatch/classifyMatchLevel/decideCandidateEvidence 전부 미변경. */
 export { deriveMatchTruth, isColorUnverified, MATCH_TRUTH_RANK } from "./match-truth";
 export type { MatchTruth } from "./match-truth";
+export { matchEvidenceClass, MATCH_EVIDENCE_CLASS_RANK } from "./match-truth-rank";
+export type { MatchEvidenceClass, MatchEvidenceClassInput } from "./match-truth-rank";
 /** P-9-A(대표님 지시, 2026-08-30) — 국내 동일상품 후보를 verified 우선(그 안에서
  * 식별자 근거 우선, 그다음 confidence)으로 화면에 보여준다. 새 판정 로직이 아니라
  * 이미 API가 돌려주는 필드만으로 정렬 순서를 정하는 presentation-layer 함수. */
@@ -162,6 +169,7 @@ export {
   EXCLUDED_BRAND_LABEL,
   EXCLUDED_BRAND_NAMES,
   EXCLUDED_BRAND_NOTICE,
+  dropExcludedBrandCandidates,
   isExcludedCandidate,
   isExcludedOriginBrand,
 } from "./excluded-brands";

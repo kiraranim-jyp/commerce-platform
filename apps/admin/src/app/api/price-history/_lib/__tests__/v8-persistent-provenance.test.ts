@@ -182,7 +182,8 @@ describe("V8 C. 영속 배선", () => {
     expect(SRC).toContain("const aggregationProvenance = resolveDomesticAggregationProvenance({");
     /** 🟢 그리고 **두 경로가 그 값을 참조** 한다. */
     expect(SRC).toContain("domesticAggregationBasis: aggregationProvenance.basis,");
-    expect(SRC).toContain("aggregationBasis: aggregationProvenance.basis,");
+/** 🔵 세션 5 — 같은 산출을 **저장 경계**(084 check 밖 값 ⟹ null · 위장 금지)를 거쳐 넘긴다. 산출은 여전히 한 번이다. */
+    expect(SRC).toContain("aggregationBasis: storableAggregationBasis(aggregationProvenance.basis),");
     expect(SRC).toContain("aggregationBasisSource: aggregationProvenance.source,");
     /** 🔴 축을 넘겨야 「브랜드+품번+상품명」이 두 경로에서 같은 답이 된다. */
     const at = SRC.indexOf("const aggregationProvenance");
@@ -191,9 +192,8 @@ describe("V8 C. 영속 배선", () => {
 
   it("⑮ 🔵 읽는 쪽은 **저장값 우선 · null 이면 재계산**(backfill 0)", () => {
     const SRC = read(MI);
-    expect(SRC).toContain(
-      "l.aggregationBasis ?? resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified })",
-    );
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 읽기 쪽 재계산 owner 가 `resolveStoredLinkAggregationBasis` 로 옮겨졌다(저장 verdict SAME 을 함께 읽는다 · 판단은 여전히 `resolveDomesticAggregationProvenance` 하나). */
+    expect(SRC).toMatch(/l\.aggregationBasis \?\?\s*resolveStoredLinkAggregationBasis\(\{\s*matchTruth: l\.matchTruth,\s*verified: l\.verified,\s*crossSellerVerdict: l\.crossSellerVerdict,\s*\}\)/);
     /** 🔴 `null` 을 「자격 없음」으로 읽지 않는다 — 그러면 기존 90행이 전부 제외된다. */
     expect(SRC).not.toContain('l.aggregationBasis ?? "NOT_SAME"');
     expect(SRC).not.toContain("l.aggregationBasis === null ? \"NOT_SAME\"");

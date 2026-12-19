@@ -1,0 +1,119 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`C8 — 비용 근거 커버리지(기록 기준) > C8-1 측정 결과 스냅샷(기록 데이터 · 고정 환율) 1`] = `
+{
+  "allSixKnown": 0,
+  "candidate": {
+    "currency": {
+      "AUD": 1,
+      "CAD": 4,
+      "EUR": 3,
+      "GBP": 6,
+      "JPY": 2,
+      "KRW": 4,
+      "SGD": 1,
+      "USD": 7,
+    },
+    "market": {
+      "KR": 3,
+      "OVERSEAS": 24,
+      "UNKNOWN": 1,
+    },
+    "priceStatus": {
+      "PRICE_UNAVAILABLE": 1,
+      "UNVERIFIED_SEARCH": 3,
+      "VERIFIED_CURRENT": 24,
+    },
+    "size": {
+      "미수집": 6,
+      "수집됨 · COMPATIBLE": 12,
+      "수집됨 · NO_OVERLAP_FOUND": 10,
+    },
+    "verdict": {
+      "CONFLICT": 5,
+      "PRESUMED_SAME": 12,
+      "SAME": 11,
+    },
+  },
+  "classification": {
+    "공식": 3,
+    "제외:IDENTITY_NOT_SAME": 14,
+    "제외:NOT_OVERSEAS_MARKET": 4,
+    "제외:NO_EXCHANGE_RATE": 2,
+    "제외:PRICE_UNVERIFIED": 2,
+    "참고": 3,
+  },
+  "costLineStatus": {
+    "agencyFee": {
+      "UNKNOWN": 22,
+    },
+    "customsDuty": {
+      "UNKNOWN": 22,
+    },
+    "importVat": {
+      "UNKNOWN": 22,
+    },
+    "paymentFxFee": {
+      "UNKNOWN": 22,
+    },
+    "product": {
+      "ACTUAL": 22,
+    },
+    "shipping": {
+      "ESTIMATED": 22,
+    },
+  },
+  "landedComputable": 0,
+  "officialCheaperThanOriginByProductPrice": 0,
+  "originRows": [
+    {
+      "currency": "GBP",
+      "sid": "S1",
+      "sizes": "수집됨",
+      "soldOut": false,
+    },
+    {
+      "currency": "GBP",
+      "sid": "S2",
+      "sizes": "수집됨",
+      "soldOut": false,
+    },
+    {
+      "currency": "GBP",
+      "sid": "S3",
+      "sizes": "수집됨",
+      "soldOut": false,
+    },
+    {
+      "currency": "GBP",
+      "sid": "S5",
+      "sizes": "수집됨",
+      "soldOut": false,
+    },
+    {
+      "currency": "JPY",
+      "sid": "S6",
+      "sizes": "수집됨",
+      "soldOut": null,
+    },
+  ],
+  "productAndShipping": 22,
+  "sample": {
+    "candidates": 28,
+    "origins": 5,
+    "quotable": 22,
+  },
+}
+`;
+
+exports[`C8 — 비용 근거 커버리지(기록 기준) > C8-4 반사실: 수입 형태별 관세·부가세 판정 분포(운영 아님) 1`] = `
+{
+  "COMMERCIAL_IMPORT": {
+    "관세 APPLICABLE(금액 없음) / 부가세 APPLICABLE(금액 없음)": 22,
+  },
+  "PERSONAL_CLEARANCE": {
+    "관세 NEEDS_REVIEW(금액 없음) / 부가세 NEEDS_REVIEW(금액 없음)": 1,
+    "관세 NOT_APPLICABLE / 부가세 NOT_APPLICABLE": 21,
+  },
+}
+`;

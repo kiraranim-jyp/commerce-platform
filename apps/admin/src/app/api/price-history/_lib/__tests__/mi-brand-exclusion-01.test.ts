@@ -72,13 +72,22 @@ describe("MI-BRAND-EXCLUSION-01 — Main Story 한정 제외(네트워크 0)", (
     expect(isExcludedCandidate({ brand: null, url: "not a url" })).toBe(false);
   });
 
-  it("A-4 🔴 후보 «제목» 은 보지 않는다 — 새 추출 규칙을 만들지 않았다", () => {
+  it("A-4 🔵 [CPO 2026-12-16 정책 갱신] brand 가 비어 있을 때만 제목·URL 경로의 경계 있는 귀속 표기를 읽는다 · 다른 브랜드는 그대로", () => {
     /**
-     * 「by Main Story」 같은 귀속 문구를 읽는 것은 **새 규칙** 이고 CPO 가 열지 않았다.
-     * 🟢 실측에서 필요하지도 않다 — 그 후보들은 `brand` 가 채워져 있고, brand 가 비어 있던
-     *    1건(donokids)은 **원상품이 Main Story** 라 진입점에서 먼저 끊긴다.
+     * 🔴 이전 계약(2026-11-07): 「후보 제목은 보지 않는다」. CPO 가 2026-12-16 「다른 판매처에서 Main Story 상품을
+     *    다시 발견하는 것도 막는다 — 단 판매처 전체가 아니라 상품 브랜드·식별 기준」으로 범위를 열었다 ⟹ 대상 이동·강화.
      */
-    expect(isExcludedCandidate({ brand: null, url: "https://junioredition.com/products/bubble-sweatshirt-by-main-story" })).toBe(false);
+    // 🟢 잡는다 — 저장소 실측 두 모양
+    expect(isExcludedCandidate({ brand: null, url: "https://junioredition.com/products/bubble-sweatshirt-by-main-story" })).toBe(true);
+    expect(isExcludedCandidate({ brand: null, url: "https://www.donokids.com/goods/1", title: "[[메인스토리] Bubble Sweatshirt _Conker Stripe #AW26MS185]" })).toBe(true);
+    // 🔴 유지 — 선언된 다른 브랜드는 믿는다(멀티브랜드 판매처의 다른 브랜드 상품을 지우지 않는다)
+    expect(isExcludedCandidate({ brand: "Bobo Choses", url: "https://junioredition.com/products/x-by-main-story", title: "Main Story print" })).toBe(false);
+    // 🔴 유지 — 경계 없는 표기 · 다른 낱말
+    for (const t of ["Main Storybook tee", "Story Loris dress", "Mainstory Kids hoodie", "메인스토리북 세트", "The domain story"]) {
+      expect(isExcludedCandidate({ brand: null, url: "https://shop.example/p/1", title: t }), t).toBe(false);
+    }
+    // 🔴 유지 — 같은 멀티브랜드 판매처의 다른 브랜드 상품(판매처 전체 차단 0)
+    expect(isExcludedCandidate({ brand: null, url: "https://junioredition.com/products/hug-hairy-monster-t-shirt-by-bobo-choses" })).toBe(false);
   });
 
   /* ═══════ B. 실데이터 — 5/5 가 잡히고 6/6 이 그대로다 ═════════════════════ */

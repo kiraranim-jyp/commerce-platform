@@ -209,7 +209,7 @@ function warnConnectGuardNotObserved(hostname: string): void {
   console.log(`[WU-026-guard] connect-time lookup not observed · host=${hostname}`);
 }
 
-async function fetchGuarded(url: string, init?: RequestInit): Promise<Response> {
+async function fetchGuarded(url: string, init?: RequestInit, opts?: { followRedirects?: boolean }): Promise<Response> {
   /**
    * 🔴🔴 WU-026 — **connect 시점 훅이 꽂힌 dispatcher 없이 요청하지 않는다.**
    *    만들 수 없으면 `outboundDispatcher()` 가 **던진다**(fail-closed). 그래야
@@ -247,7 +247,8 @@ async function fetchGuarded(url: string, init?: RequestInit): Promise<Response> 
     if (needsConnectGuard && hitsBefore === 0 && connectGuardHitsFor(hostname) === 0) {
       warnConnectGuardNotObserved(hostname);
     }
-    if (!isRedirectStatus(response.status)) return response;
+    /** 🔵 SPRINT 16 — 단일 요청 모드(`followRedirects: false`)는 3xx 를 그대로 돌려준다(따라가지 않는다 · 다른 상품 도착 차단). 기본 동작 불변. */
+    if (!isRedirectStatus(response.status) || opts?.followRedirects === false) return response;
     const location = response.headers.get("location");
     if (!location) return response;
     /** 🔴 3xx 본문을 버리고 소켓을 놓아 준다 — 안 읽으면 커넥션이 묶인다. */
@@ -259,6 +260,25 @@ async function fetchGuarded(url: string, init?: RequestInit): Promise<Response> 
     }
   }
   throw new OutboundBlockedError("TOO_MANY_REDIRECTS", target);
+}
+
+/**
+ * 🔵 KIDS MI SPRINT 16 — **단 한 번의 요청** 을 보장하는 경로(재고 확인용 `.js`).
+ *
+ * `fetchWithDomainRateLimit` 은 429 에 재시도(+ 직접 경로 재시도)와 헤더 초과 재요청이 들어 있다.
+ * 재고 확인은 CPO 지시로 «후보당 1회» 라 그 재시도를 쓰지 않는다.
+ *   🟢 그대로 지키는 것 — 도메인 간격·동시 상한(`acquireDomainSlot`) · SSRF/DNS 재바인딩 가드(`fetchGuarded`) · 429 기록
+ *   🔴 하지 않는 것 — 429 재시도 · 직접 경로 재요청 · 리다이렉트 따라가기(3xx 를 그대로 돌려준다)
+ */
+export async function fetchOnceWithDomainRateLimit(url: string, init?: RequestInit): Promise<Response> {
+  const release = await acquireDomainSlot(url);
+  try {
+    const response = await fetchGuarded(url, init, { followRedirects: false });
+    recordRateLimitResponse(url, response.status, response.headers.get("retry-after"));
+    return response;
+  } finally {
+    release();
+  }
 }
 
 export async function fetchWithDomainRateLimit(url: string, init?: RequestInit): Promise<Response> {

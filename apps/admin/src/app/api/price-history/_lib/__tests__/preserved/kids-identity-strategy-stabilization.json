@@ -21,16 +21,17 @@
     "blockers": [
       "AUDIENCE_LINE",
       "BRAND_MISMATCH",
-      "BRAND_UNCONFIRMED",
+      "CANDIDATE_BRAND_UNCONFIRMED",
       "COLOR_VARIANT",
       "FIT",
       "GARMENT_FORM",
       "MATERIAL",
       "MODEL_CODE_AGE_LINE",
       "NO_TITLE_OVERLAP",
-      "SAME_SELLER_DISTINCT_LISTING"
+      "SAME_SELLER_DISTINCT_LISTING",
+      "SOURCE_BRAND_UNCONFIRMED"
     ],
-    "blockersPushedCount": 10,
+    "blockersPushedCount": 11,
     "observedDifferenceBlockers": [
       "AUDIENCE_LINE",
       "BRAND_MISMATCH",

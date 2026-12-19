@@ -281,7 +281,8 @@ describe("CORE-2AA STEP 2 — VERIFIED_SAME 가격 자격 배선", () => {
     expect(seg).toContain("verified: finalVerified");
     /** 🟢 자격은 tier 자리에서만 끼어든다. */
     expect(seg).toContain("priceTierWithVerifiedSame({");
-    expect(seg).toContain("autoTier: priceTierFromLink({ matchTruth: finalMatchTruth, verified: finalVerified })");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — tier 는 증거 등급(verdict 포함)에서 파생 ⟹ 호출이 verdict 를 «추가로» 넘긴다(기존 두 인자는 그대로 단언). */
+    expect(seg).toMatch(/autoTier: priceTierFromLink\(\{\s*matchTruth: finalMatchTruth,\s*verified: finalVerified,\s*crossSellerVerdict: best\.crossSellerVerdict \?\? null,\s*\}\)/);
     /** 🔴🔴 CPO 가 거부한 ⒜ — 자격이 `matchTruth` 를 덮어쓰면 FAIL. */
     expect(seg, "🔴 matchTruth 를 자격으로 덮었다 — CPO 거부 항목이다").not.toMatch(
       /matchTruth:\s*(verified|"SAME"|verifiedSame)/,

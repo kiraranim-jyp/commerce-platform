@@ -1,10 +1,11 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+/** 🔴 HISTORICAL CONTROL(CORE SPRINT 3 세션 4 · CPO 최종 판정 3) — 과거 기준선 계약 ⟹ 과거 판정기 고정 사본으로 잰다(기대값 불변). */
 import {
   brandsCompatible,
   compareCrossSellerProducts,
-} from "@commerce/crawler/src/comparison-search/cross-seller";
+} from "./historical/cross-seller-db00dee4";
 import { findBrandAliasMentions } from "@commerce/crawler/src/comparison-search/brand-alias";
 import { confirmBrandCodeInEvidence } from "@commerce/crawler/src/comparison-search/domestic-identifiers";
 import { productFactsFromListing } from "@commerce/crawler/src/comparison-search/seller-facts";

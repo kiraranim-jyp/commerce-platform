@@ -493,9 +493,13 @@ describe("CORE-2R-4 D — composite market gate", () => {
     const NEEDLE = "...classifyCandidateMarket({";
     const calls: number[] = [];
     for (let at = RUNNER_CODE.indexOf(NEEDLE); at >= 0; at = RUNNER_CODE.indexOf(NEEDLE, at + 1)) calls.push(at);
-    expect(calls.length, "classifyCandidateMarket 호출부 수가 바뀌었다").toBe(2);
+    /**
+     * 🔵 CORE SPRINT 3 4-G — **셋째 호출부**(정식 링크를 만들지 않은 HOLD/EXCLUDE 후보의 표시 행).
+     *    🔴 그 호출부도 `best.marketEvidence` 를 넘겨야 한다 — 아래 단언이 «셋 전부» 를 본다.
+     */
+    expect(calls.length, "classifyCandidateMarket 호출부 수가 바뀌었다").toBe(3);
     const withEvidence = calls.filter((at) => RUNNER_CODE.slice(at, at + 400).includes("marketEvidence:"));
-    expect(withEvidence.length, "🔴 marketEvidence 를 안 넘기는 호출부가 있다").toBe(2);
+    expect(withEvidence.length, "🔴 marketEvidence 를 안 넘기는 호출부가 있다").toBe(3);
     /** 🟢 판정 경로는 `best`, 버린 후보 경로는 `o.candidate` — 둘 다 **그 후보의** 값이다. */
     expect(RUNNER_CODE).toContain("marketEvidence: best.marketEvidence");
     expect(RUNNER_CODE).toContain("marketEvidence: o.candidate.marketEvidence");

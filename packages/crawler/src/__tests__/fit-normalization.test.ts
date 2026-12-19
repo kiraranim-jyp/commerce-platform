@@ -48,7 +48,8 @@ function verdictOf(left: Opts, right: Opts) {
 function fitResult(left: Opts, right: Opts): { blocked: boolean; axis: boolean; detail: string } {
   const m = verdictOf(left, right);
   const axis = m.axes.find((a) => a.axis === "FIT");
-  const blocker = m.blockers.find((b) => b.blocker === "FIT");
+  /** 🔵 CORE SPRINT 3 세션 3(CPO 판정) — 핵심 조합(브랜드+품번/상품명)이면 핏 차이는 SAME 을 막지 않고 `observedDifferences` 에 «관측» 으로 남는다. 핏 «비교 결과» 는 보류·관측 어느 쪽에 있든 같은 것이므로 둘을 함께 본다(접힘 여부 단언은 그대로). */
+  const blocker = [...m.blockers, ...(m.observedDifferences ?? [])].find((b) => b.blocker === "FIT");
   return { blocked: Boolean(blocker), axis: Boolean(axis), detail: axis?.detail ?? blocker?.detail ?? "(핏 축 없음)" };
 }
 
@@ -100,7 +101,13 @@ describe("🔴 R1 이 «열리지 않는» 자리 — 여기가 새면 거짓 �
 
   it("품번이 다르면 → SAME 이 되지 않는다 (MODEL_CODE 충돌)", () => {
     const m = verdictOf({ fit: "A loose fit" }, { fit: "A relaxed fit", code: "b226ac999" });
-    expect(m.verdict, "🔴 품번이 다른데 SAME 이 됐다").not.toBe("SAME");
+    /**
+     * 🔵 CORE SPRINT 3(CPO 결정 A · 세션 3 FIT 판정) — 같은 브랜드 · 같은 상품명이면 품번이 달라도 SAME 이다
+     *    (「품번이 다르면 SAME 금지」는 과거 정의). 🔴 품번 차이는 conflicts 에 근거로 남아야 한다.
+     */
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+    expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
     expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
   });
 
@@ -130,7 +137,12 @@ describe("🔴 R1 이 «열리지 않는» 자리 — 여기가 새면 거짓 �
     const r = fitResult({ fit: "A loose fit", code: "plain-tee" }, { fit: "A relaxed fit", code: "plain-tee" });
     expect(r.blocked, "🔴 품번 근거가 없는데 핏 보류가 사라졌다 — R1 이 샜다").toBe(true);
     const m = verdictOf({ fit: "A loose fit", code: "plain-tee" }, { fit: "A relaxed fit", code: "plain-tee" });
-    expect(m.verdict).not.toBe("SAME");
+    /**
+     * 🔵 CORE SPRINT 3 세션 3(CPO FIT 판정) — R1 이 열리지 않아 핏 «비교» 결과는 위처럼 그대로 남는다.
+     *    다만 같은 브랜드 · 같은 상품명(핵심 조합)이라 핏 차이가 SAME 을 막지 않는다 — 관측으로 남는다.
+     */
+    expect(m.verdict).toBe("SAME");
+    expect((m.observedDifferences ?? []).map((b) => b.blocker)).toContain("FIT");
   });
 });
 

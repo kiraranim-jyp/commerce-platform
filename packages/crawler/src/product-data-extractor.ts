@@ -1,5 +1,5 @@
 import type { Page } from "playwright-core";
-import type { CanonicalProductOptionGroup, CanonicalProductVariant } from "@commerce/shared";
+import type { CanonicalProductOptionGroup, CanonicalProductVariant, PageEvidenceSnapshot } from "@commerce/shared";
 import { resolveSourcePrice, type PriceValidity } from "@commerce/pricing";
 /* 🔴 P5.5-B B-3 — 옵션 축 판정을 복제하지 않는다. Shopify 경로와 «같은» 함수다. */
 import { hasRealOptionAxes } from "./utils/real-option-axes";
@@ -106,6 +106,8 @@ export interface ExtractedProductData {
    * 사이트 자신의 분류(예: "Kids Shoes" 섹션)는 갖고 있는 경우가 많아서,
    * 쿠팡 predict API의 오분류를 잡아내는 추가 신호로 쓴다. */
   breadcrumbPath?: string[];
+  /** 🔵 CORE SPRINT 3 STEP 4-D — 공통 추출기로 만든 원상품 페이지 증거(있을 때만 · 판정 입력 아님). */
+  pageEvidence?: PageEvidenceSnapshot;
   /** Sprint A-2.5(Category Resolver 2.0) — schema.org Product.category(있으면).
    * "Apparel > Shoes" 처럼 슬래시/화살표로 구분된 문자열이거나 단일 카테고리명
    * 문자열이다. 사이트가 자체적으로 붙인 값이라 breadcrumbPath와 같은 급의

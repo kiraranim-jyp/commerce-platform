@@ -195,6 +195,8 @@ describe("S2-1 B. 금지 전수", () => {
       "CODE_CONFIRMED",
       "SELLER_CONFIRMED",
       "NAME_ONLY",
+      /** 🔵 CORE SPRINT 3 세션 5(CPO 최종 판정 A·B) — 축 점수 근거. 자격 없음(셀러 확인 전 제외). */
+      "AXIS_SCORE",
       "NOT_SAME",
       "SELLER_DIFFERENT",
     ];
@@ -238,7 +240,8 @@ describe("S2-1 C. 집계 입구 배선", () => {
     expect(INTEL.indexOf("exactShopRecords.push(record)")).toBeGreaterThan(gate);
     expect(INTEL.indexOf("comparisonShopRecords.push(record)")).toBeGreaterThan(gate);
     /** 🔴 축이 둘이므로 **자격 근거도 축마다** 계산된다 — 한 축의 값을 다른 축에 쓰지 않는다. */
-    expect(INTEL).toContain("resolveDomesticAggregationBasis({ matchTruth: l.matchTruth, verified: l.verified })");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 읽기 쪽 재계산 owner 가 `resolveStoredLinkAggregationBasis` 로 옮겨졌다(저장 verdict SAME 을 함께 읽는다 · 판단은 여전히 `resolveDomesticAggregationProvenance` 하나). */
+    expect(INTEL).toMatch(/l\.aggregationBasis \?\?\s*resolveStoredLinkAggregationBasis\(\{\s*matchTruth: l\.matchTruth,\s*verified: l\.verified,\s*crossSellerVerdict: l\.crossSellerVerdict,\s*\}\)/);
     /** 🔴 영속 축에는 근거축 칸이 없다 — 지어내지 않는다. */
     const map = INTEL.slice(INTEL.indexOf("const linkBasisBySourceId"), INTEL.indexOf("const exactShopRecords"));
     expect(map).not.toContain("axes");
@@ -267,7 +270,8 @@ describe("S2-1 C. 집계 입구 배선", () => {
     expect(RUNNER).toContain("axes: best.crossSellerAxes,");
     /** 🟢 transient 와 영속이 **그 값** 을 참조한다(각자 계산하지 않는다). */
     expect(RUNNER).toContain("domesticAggregationBasis: aggregationProvenance.basis,");
-    expect(RUNNER).toContain("aggregationBasis: aggregationProvenance.basis,");
+/** 🔵 세션 5 — 같은 산출을 **저장 경계**(084 check 밖 값 ⟹ null · 위장 금지)를 거쳐 넘긴다. 산출은 여전히 한 번이다. */
+    expect(RUNNER).toContain("aggregationBasis: storableAggregationBasis(aggregationProvenance.basis),");
     expect(RUNNER).toContain("aggregationBasisSource: aggregationProvenance.source,");
     /** 🔴 **계산은 한 번** 이다 — 두 번 적으면 한쪽만 바뀌는 날이 온다. */
     expect(RUNNER.split("resolveDomesticAggregationProvenance(").length - 1).toBe(1);
@@ -282,7 +286,9 @@ describe("S2-1 C. 집계 입구 배선", () => {
       INTEL.indexOf("function savedCandidateRowsToEvidence"),
       INTEL.indexOf("\n}\n", INTEL.indexOf("function savedCandidateRowsToEvidence")),
     );
-    expect(fn).toContain("domesticAggregationBasis: resolveDomesticAggregationBasis({");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 읽기 쪽 재계산 owner 가 `resolveStoredLinkAggregationBasis` 로 옮겨졌다(저장 verdict SAME 을 함께 읽는다 · 판단은 여전히 `resolveDomesticAggregationProvenance` 하나). */
+    expect(fn).toContain("domesticAggregationBasis: resolveStoredLinkAggregationBasis({");
+    expect(fn).toContain("crossSellerVerdict: r.crossSellerVerdict,");
     /** 🔴 복원분에 **없는 값을 넣지 않는다** — 축·사람확정을 지어내면 자격이 거짓이 된다. */
     expect(fn).not.toContain("axes:");
     expect(fn).not.toContain("ceoConfirmedSame:");
@@ -291,7 +297,8 @@ describe("S2-1 C. 집계 입구 배선", () => {
 
   it("C-5 🔴 판정·tier 계산을 **바꾸지 않았다**", () => {
     /** 🟢 tier owner 호출은 그대로 있다. */
-    expect(RUNNER).toContain("priceTierFromLink({ matchTruth: finalMatchTruth, verified: finalVerified })");
+    /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — tier 는 증거 등급(verdict 포함)에서 파생 ⟹ 호출이 verdict 를 «추가로» 넘긴다(기존 두 인자는 그대로 단언). */
+    expect(RUNNER).toMatch(/priceTierFromLink\(\{\s*matchTruth: finalMatchTruth,\s*verified: finalVerified,\s*crossSellerVerdict: best\.crossSellerVerdict \?\? null,\s*\}\)/);
     /** 🔴 자격 때문에 tier 를 덮어쓰지 않는다. */
     expect(RUNNER).not.toContain("priceTier: qualifiesForDomesticPriceAggregation");
     expect(INTEL).not.toContain("e.priceTier = ");

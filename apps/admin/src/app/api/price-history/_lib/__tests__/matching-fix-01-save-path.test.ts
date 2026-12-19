@@ -68,6 +68,12 @@ interface StoredLink {
   verified: boolean;
   status: "ACTIVE" | "PAUSED" | "BROKEN_LINK";
   updatedAt: string;
+  /**
+   * 🔵 CORE SPRINT 3 후속 — 실제 저장 계층(`upsertDomesticProductLink`)이 쓰는 두 칸(055 `cross_seller_verdict` ·
+   *    084/085 `aggregation_basis`)을 이 모형도 담는다. 🔴 전엔 빠져 있어 «운영보다 가난한 저장» 을 재고 있었다.
+   */
+  crossSellerVerdict: string | null;
+  aggregationBasis: string | null;
 }
 
 const hoisted = vi.hoisted(() => ({
@@ -133,6 +139,8 @@ vi.mock("../../../domestic-price-sources/_lib/domestic-product-link", async (imp
         verified: input.verified as boolean,
         status: "ACTIVE",
         updatedAt: "2026-09-16T00:00:00.000Z",
+        crossSellerVerdict: (input.crossSellerVerdict as string | null | undefined) ?? null,
+        aggregationBasis: (input.aggregationBasis as string | null | undefined) ?? null,
       };
       const existing = hoisted.storedLinks.findIndex((l) => l.id === link.id);
       if (existing >= 0) hoisted.storedLinks[existing] = link;
@@ -420,10 +428,14 @@ describe("MATCHING-FIX-01 ②: 매칭 근거가 링크 행에 적힌다", () => 
     await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
 
     const link = hoisted.storedLinks[0]!;
-    // 판정 결과는 MATCHING-2.0-INTEGRATION-1 이 고정한 값 그대로여야 한다.
-    expect(link.matchTruth).toBe("STRONG_IDENTIFIER");
-    expect(link.verified).toBe(true);
-    expect(priceTierFromLink(link)).toBe("EXACT");
+    // 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 축 합계 SAME 은 품번 근거가 아니다(matching-2.0-integration NOTE).
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(link.matchTruth).toBe("SIMILAR");
+    expect(link.crossSellerVerdict).toBe("SAME");
+    expect(link.aggregationBasis).toBe("AXIS_SCORE");
+    expect(link.verified).toBe(false);
+    expect(priceTierFromLink(link)).toBe("COMPARISON");
 
     const provenance = readMatchProvenance(link);
     // 품번을 맞춰볼 수 없던 쌍이므로 «품번 일치»라고 적으면 거짓말이다.
@@ -434,7 +446,9 @@ describe("MATCHING-FIX-01 ②: 매칭 근거가 링크 행에 적힌다", () => 
     expect(link.matchReasons.some((r) => r.includes("입력 텍스트등급="))).toBe(true);
     expect(link.matchReasons.some((r) => r.includes("품번증거=unavailable"))).toBe(true);
     expect(link.matchReasons.some((r) => r.includes("교차판매처=SAME"))).toBe(true);
-    expect(link.matchReasons.some((r) => r.includes("→ STRONG_IDENTIFIER"))).toBe(true);
+    // 🔵 CORE SPRINT 3 후속 — 근거 기록 줄도 실제 matchTruth(SIMILAR)를 적는다 · 위장 값(TEXT_CONFIRMED)을 적지 않는다.
+    expect(link.matchReasons.some((r) => r.includes("→ SIMILAR"))).toBe(true);
+    expect(link.matchReasons.some((r) => r.includes("→ TEXT_CONFIRMED"))).toBe(false);
   });
 
   /**
@@ -479,14 +493,19 @@ describe("MATCHING-FIX-01 ③: verified 가 «사람의 확인»처럼 보이지
 
     const link = hoisted.storedLinks[0]!;
     const standing = describeVerification(link);
-    expect(link.verified).toBe(true); // DB 값은 그대로다
-    expect(standing.autoDecided).toBe(true);
+    /**
+     * 🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — 품번 근거 없는 «엔진 자동확정» 은 이제 생기지 않는다(축 합계 SAME ⟹
+     *    자동확정 금지). 그래서 이 행은 «자동 확정하지 않음 · 사람 확인 없음» 을 말해야 한다 — 🔴 여전히 사람 확인처럼
+     *    보이지 않는 것이 이 계약의 목적이다(사람 확인 = false · 근거 있음 = true).
+     */
+    expect(link.verified).toBe(false);
+    expect(standing.autoDecided).toBe(false);
     expect(standing.identifierBacked).toBe(false); // 품번 근거가 아니었다
     expect(standing.humanConfirmed).toBe(false);
     expect(standing.humanConfirmedKnown).toBe(true); // 근거 줄을 남기는 경로가 저장한 행이라 «없다»가 사실이다
 
     const phrase = verificationPhrase(standing);
-    expect(phrase).toContain("엔진 자동 판정");
+    expect(phrase).toContain("자동 확정하지 않음");
     expect(phrase).toContain("사람 확인 없음");
     expect(phrase).not.toContain("사람이 확인함");
   });

@@ -58,7 +58,8 @@ describe("A. 현재 동작 — 품번이 맞아도 브랜드 미확인이면 SAM
       withCode(CANDIDATE_NO_BRAND, "B226AC010") as never,
     );
     const blockers = (r.blockers ?? []).map((b: { blocker: string }) => b.blocker);
-    expect(blockers).toContain("BRAND_UNCONFIRMED");
+    /* 🔵 KIDS 필수정보 흐름(CPO 승인 2026-12-16) — 「브랜드 미확인」이 원본/후보로 갈렸다. 진단만 바뀌고 verdict 는 같다. */
+    expect(blockers).toContain("CANDIDATE_BRAND_UNCONFIRMED");
     expect(r.verdict).not.toBe("SAME");
   });
 

@@ -192,7 +192,8 @@ describe("P4 변경 B: 「같은 모델·색상만 다름」은 「다른 상품
   /** 🔴 CONFLICT 가 «아닌» 경로는 한 글자도 바뀌지 않는다 — 6568fb2 가드 포함. */
   it("🔴 CONFLICT 아닌 경로 보존 — 6568fb2 가드와 정상 EXACT", () => {
     // 6568fb2 — PRESUMED_SAME 은 품번이 exact 여도 EXACT 가 아니다
-    expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", [], c("COLOR"))).toBe("TEXT_CONFIRMED");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — PRESUMED 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) · 식별자 등급이 아니라는 성질은 그대로.
+    expect(deriveMatchTruth("very_high", "exact", "PRESUMED_SAME", [], c("COLOR"))).toBe("SIMILAR");
     // 정상 동일상품 경로
     expect(deriveMatchTruth("very_high", "exact", "SAME", [], [])).toBe("EXACT_IDENTIFIER");
     expect(deriveMatchTruth("low", "exact", undefined, undefined, undefined)).toBe("STRONG_IDENTIFIER");

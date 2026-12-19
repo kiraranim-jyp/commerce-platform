@@ -64,6 +64,10 @@ export interface SavedCandidateRow {
    * 🟢 KRW 후보에서 `priceAmount === priceKrw` 인 것은 **변환이 아니라 항등** 이다.
    */
   priceKrw: number | null;
+  /** 🔵 SPRINT 6(migration 086) — 후보 사이즈 선택지 원문. null 은 미수집. 소싱 평가만 읽는다. */
+  sizes?: string[] | null;
+  /** 🔵 SPRINT 17(migration 087) — 저장된 재고 근거(있을 때만). 🔴 소싱 평가만 읽는다 — 판정·국내 집계 입력 아님. */
+  stockEvidence?: import("./overseas-stock-probe").StockEvidenceRecord;
 }
 
 /** 🔴 화면 배지가 아는 집합의 **부분집합** 이다 — 새 값을 만들지 않는다. */
@@ -166,6 +170,8 @@ export function toSavedCandidateRows(rows: readonly CandidateReviewRow[]): Saved
        *    **88행이 14일 초과**). 🔴 가공·추정 0 — DB 의 `last_seen_at` 그 값이다.
        */
       collectedAt: r.lastSeenAt,
+      sizes: r.sizes ?? null,
+      ...(r.stockEvidence ? { stockEvidence: r.stockEvidence } : {}),
       /**
        * 🔵 ① — **KRW 일 때만** 국내 축 입장권을 준다(환산 0 · 추정 0).
        * 🔴 대소문자·공백을 정규화해서 본다 — 저장분에 `"krw"`·`" KRW"` 가 섞인다.

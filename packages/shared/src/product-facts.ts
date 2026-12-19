@@ -694,7 +694,21 @@ export const IDENTITY_EVIDENCE_AXES = [
  *    🔴 이 배열이 그 경계를 기계로 읽을 수 있게 해 준다 — 계약이 이 목록을 돌려
  *       「이 축들이 비교 입력에 등장하지 않는다」를 단언한다.
  */
-export const PROBE_EVIDENCE_AXES = ["FIT", "COMPOSITION", "SET", "OPTION_SKU", "IMAGE"] as const;
+export const PROBE_EVIDENCE_AXES = [
+  "FIT",
+  "COMPOSITION",
+  "SET",
+  "OPTION_SKU",
+  "IMAGE",
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-D — 사이즈 · 대상 연령/라인 · 상품군 경로(breadcrumb).
+   * 🔴 **관측 전용** 으로만 더했다 — 판정 입력(IDENTITY 축) 승격 0 · 비교 함수는 이 칸을 읽지 않는다.
+   *    (D2 의 Kids↔Adult 판정은 기존 AUDIENCE 비교 owner(cross-seller)가 따로 한다 — 이 칸으로 하지 않는다.)
+   */
+  "SIZE",
+  "AUDIENCE",
+  "CATEGORY",
+] as const;
 
 export type IdentityEvidenceAxis = (typeof IDENTITY_EVIDENCE_AXES)[number];
 export type ProbeEvidenceAxis = (typeof PROBE_EVIDENCE_AXES)[number];
@@ -720,7 +734,73 @@ export interface EvidenceItem {
    * 🔴 이 값은 **판정 입력이 아니다** — 비교 함수는 `evidence` 를 읽지 않는다(계약 P2).
    */
   digest?: string;
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵 CORE SPRINT 3 STEP 4-D — **증거의 정밀 위치 · 방법 · 원문 · 시각 · 기원**(전부 optional)
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔴 `source`(TITLE·DESCRIPTION·IMAGE)는 **그대로** 다(계약 uied01 · cps1) — 그 셋은 «거친 갈래» 이고,
+   *    정확히 «페이지의 어느 자리» 인지는 `location` 이 말한다. 기존 항목은 이 칸이 없어도 된다.
+   * 🔴 이 칸들도 **비교 입력이 아니다**(계약 P2 그대로).
+   */
+  /** 🔵 정확한 자리 — 예: H1 · OG_TITLE · JSON_LD · BREADCRUMB · IMAGE_ALT · EMBEDDED_JSON · OPTION · URL. */
+  location?: EvidenceLocation;
+  /** 🔵 어떤 규칙으로 읽었는가(예: `json-ld:brand.name` · `label:Brand` · `alias:title`). */
+  method?: string;
+  /** 🔵 정규화 전 원문 조각(값과 같으면 생략). */
+  raw?: string;
+  /*
+   * 🔴 항목별 시각 칸은 두지 않는다(계약 uied02 A-3 — 값별 시각을 지어내지 않는다).
+   *    관측 시각은 «수집 한 번» 에 하나다 — 원상품은 페이지 증거 스냅샷(product-types),
+   *    후보는 응답의 identityEvidence 시각이 그것이다.
+   */
+  /**
+   * 🔵🔵 **이 값이 어디서 «확인» 됐는가.** 🔴 `SEARCH_SNIPPET` · `AI_ESTIMATE` 는 **실제 페이지 확인값이 아니다** —
+   *    `resolveEvidenceStatus` 가 그 둘만 있는 축을 PRESENT 로 세지 않는다(SNIPPET_ONLY · AI_ESTIMATED).
+   *    없으면(기존 항목) 「기원 미기록」이다 — 상태 계산에서 페이지 값으로 세지 않는다.
+   */
+  origin?: EvidenceOrigin;
 }
+
+/** 🔵 CORE SPRINT 3 STEP 4-D — 증거의 정밀 위치(공통 추출기가 원상품·후보 모두에 같은 어휘로 적는다). */
+export type EvidenceLocation =
+  | "PRODUCT_TITLE"
+  | "HTML_TITLE"
+  | "H1"
+  | "OG_TITLE"
+  | "OG_DESCRIPTION"
+  | "META_DESCRIPTION"
+  | "META_BRAND"
+  | "JSON_LD"
+  | "DESCRIPTION_BODY"
+  | "BREADCRUMB"
+  | "IMAGE_ALT"
+  | "IMAGE_URL"
+  | "EMBEDDED_JSON"
+  | "OPTION"
+  | "URL";
+
+/** 🔵 증거가 확인된 곳 — 실제 페이지 · 검색 snippet · AI 추정. 🔴 셋을 섞지 않는다. */
+export type EvidenceOrigin = "PAGE" | "SEARCH_SNIPPET" | "AI_ESTIMATE";
+
+
+/**
+ * 🔵🔵 CORE SPRINT 3 STEP 4-D — **속성 단위 상태**(값이 «왜 없는지» 를 가른다).
+ *   PRESENT_AND_CAPTURED  실제 페이지에서 값 하나(정규화 후 같은 값)를 읽었다
+ *   AMBIGUOUS             실제 페이지에서 서로 다른 값이 둘 이상 — 🔴 지우지 않고 전부 보존한다
+ *   SOURCE_ABSENT         페이지를 받았고, 그 속성을 담을 자리 자체가 없었다
+ *   COLLECTOR_MISSED      페이지에 그 속성의 자리(예: JSON-LD brand 키)는 있었는데 값을 읽지 못했다
+ *   NOT_FETCHED           페이지를 받지 못했다(수집 실패) — 🔴 「없다」가 아니다
+ *   SNIPPET_ONLY          검색 snippet 에서만 보였다 — 🔴 페이지 확인값 아님
+ *   AI_ESTIMATED          AI 추정만 있다 — 🔴 페이지 확인값 아님
+ */
+export type EvidenceAttributeStatus =
+  | "PRESENT_AND_CAPTURED"
+  | "AMBIGUOUS"
+  | "SOURCE_ABSENT"
+  | "COLLECTOR_MISSED"
+  | "NOT_FETCHED"
+  | "SNIPPET_ONLY"
+  | "AI_ESTIMATED";
 
 /**
  * 🔴 축마다 **배열** 인 이유 — 같은 축을 TITLE 과 DESCRIPTION 이 **둘 다** 말할 수 있고
@@ -807,6 +887,12 @@ export interface ProductFacts {
    * 🔴 **Contract P4 — 부재가 정상이다.** 못 읽으면 축 키가 **없다**(빈 배열 아님).
    */
   evidence?: ProductEvidence | null;
+  /**
+   * 🔵🔵 CORE SPRINT 3 STEP 4-D — **속성 단위 상태**(`resolveEvidenceStatus` 산출 · optional).
+   * 🔴 페이지 증거를 실제로 모은 경로에서만 선다 — 없으면 「상태를 계산한 적 없다」(기존 행·기존 경로).
+   * 🔴 **비교 입력이 아니다**(계약 P2) — 판정은 이 칸을 읽지 않는다.
+   */
+  evidenceStatus?: Partial<Record<EvidenceAxis, EvidenceAttributeStatus>> | null;
 }
 
 const TITLE_STOPWORDS = normalizedWordSet(["the", "an", "for", "and", "with", "by", "in", "of", "et", "le", "la"]);

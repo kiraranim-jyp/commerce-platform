@@ -48,8 +48,11 @@ const SQL_073_RAW = readFileSync(
 const SQL_073 = sqlOnly("073_danawa_common_scope.sql");
 
 describe("① 🔴 설정 화면의 「국내 N곳」 = catalogSourceCount", () => {
-  it("그 자리에 그 값이 그려진다", () => {
-    expect(SETTINGS).toContain("국내 {c.catalogSourceCount}곳 · 해외 {c.overseasSourceCount}곳");
+  it("🔴 [은퇴] 설정 화면 표시는 제거됐다 — 값의 owner(라우트 catalogSourceCount)는 남는다", () => {
+    /* 🔴 MI-RW-01(CPO 2026-12-16) — 설정 「시장조사 사이트 관리」 탭이 제거됐다. 화면 표시 단언은 은퇴하고,
+       🟢 «화면이 사라졌다» 와 «값의 owner 는 남아 있다» 를 같이 단언한다(약화가 아니라 대상 이동). */
+    expect(SETTINGS).not.toContain("catalogSourceCount");
+    expect(ROUTE).toMatch(/const catalogSourceCount = fitting\.filter\(\(s\) => s\.catalogEnabled\)\.length;/);
   });
 
   it("catalogEnabled 는 «운영자 전역 스위치» 다 — 셀러 설정이 아니다", () => {
@@ -105,27 +108,21 @@ describe("④ 🔴 collection_strategy 는 두 숫자에 «들어가지 않는�
     );
   });
 
-  it("화면이 그 축을 «라벨로» 보여 준다 — 숫자에 섞지 않고 따로 말한다", () => {
-    expect(SETTINGS).toContain('MANUAL: "수동"');
-    expect(SETTINGS).toContain('NOT_AVAILABLE: "수집 불가"');
+  it("🔴 [은퇴] 수집 전략 라벨 화면은 제거됐다 — 축은 타입으로 남아 숫자와 분리된다", () => {
+    /* 🔴 MI-RW-01(CPO 2026-12-16) — 설정 「시장조사 사이트 관리」 탭이 제거됐다. 화면 표시 단언은 은퇴하고,
+       🟢 «화면이 사라졌다» 와 «값의 owner 는 남아 있다» 를 같이 단언한다(약화가 아니라 대상 이동). */
+    expect(SETTINGS).not.toContain("DOMESTIC_STRATEGY_LABEL");
+    const lib = readFileSync(join(HERE, "../../domestic-price-sources/_lib/domestic-price-source.ts"), "utf8");
+    expect(lib).toContain('export type DomesticSourceCollectionStrategy = "AUTO_API" | "AUTO_SCRAPE" | "MANUAL" | "NOT_AVAILABLE";');
   });
 
-  it("🔴 「수집 불가」 라벨이 collection_strategy 에서 온다 — status 가 아니다", () => {
-    /* CEO 화면에서 에누리가 「수집 불가」로 보인 근거다. 그 값은 072 가 넣은
-       'MANUAL' 이 «아니다» → 그 행은 072 이전부터 있었고 on conflict 가 버렸다.
-       🔴 처음에 선언부를 400자 앞에서 찾았는데 맵 이름이 달랐다 — 실제 이름은
-       DOMESTIC_STRATEGY_LABEL 이고 키 타입이 collectionStrategy 다. */
-    expect(SETTINGS).toContain(
-      'const DOMESTIC_STRATEGY_LABEL: Record<DomesticPriceSource["collectionStrategy"], string>',
-    );
-    const decl = SETTINGS.slice(
-      SETTINGS.indexOf("const DOMESTIC_STRATEGY_LABEL"),
-      SETTINGS.indexOf("};", SETTINGS.indexOf("const DOMESTIC_STRATEGY_LABEL")),
-    );
-    expect(decl).toContain('NOT_AVAILABLE: "수집 불가"');
-    expect(decl).toContain('MANUAL: "수동"');
-    /* 🔴 status 라벨과 «다른» 맵이다 — 둘을 섞으면 원인을 잘못 읽는다. */
-    expect(decl).not.toContain('ACTIVE:');
+  it("🔴 [은퇴] 「수집 불가」 라벨 맵은 화면과 함께 제거됐다 — 전략(collection)과 상태(status)는 여전히 다른 타입이다", () => {
+    /* 🔴 MI-RW-01(CPO 2026-12-16) — 설정 「시장조사 사이트 관리」 탭이 제거됐다. 화면 표시 단언은 은퇴하고,
+       🟢 «화면이 사라졌다» 와 «값의 owner 는 남아 있다» 를 같이 단언한다(약화가 아니라 대상 이동). */
+    expect(SETTINGS).not.toContain("수집 불가");
+    const lib = readFileSync(join(HERE, "../../domestic-price-sources/_lib/domestic-price-source.ts"), "utf8");
+    expect(lib).toContain('export type DomesticSourceStatus = "ACTIVE" | "PAUSED" | "NOT_AVAILABLE" | "ERROR";');
+    expect(lib).toMatch(/collectionStrategy/);
   });
 });
 
@@ -272,7 +269,9 @@ describe("⑨ 🔴 두 숫자가 다를 때 원인은 «하나» 뿐이다 (CEO 
     expect(lib).toContain("설정 행이 없으면 true");
     /* 그래서 「새로 추가한 공통 소스가 기존 셀러에게 안 보인다」가 되지 않는다.
        즉 072·073 으로 들어온 두 행은 기본적으로 조사 대상에 «든다». */
-    expect(lib).toContain('"설정 행 없음 = ON"');
+    /* 🔴 MI-RW-01 — 그 문구가 있던 주석은 제거된 createDomesticPriceSource 안에 있었다. 문구 대신 «그 동작을 하는 코드» 를 단언한다(강화). */
+    expect(lib).toContain("toSource(row, settings.get(row.id) ?? true)");
+    expect(lib).toContain("toSource(row, settingsFallback.get(row.id) ?? true)");
   });
 });
 
@@ -298,9 +297,12 @@ describe("⑩ 🔴 판매채널이 국내 소스 목록에 있는 것은 «사�
     expect(m034).toContain("추정 아님");
   });
 
-  it("🔴 화면이 역할을 «배지로» 구분해 보여 준다 — 구분 수단이 이미 있다", () => {
-    expect(SETTINGS).toContain("const SOURCE_ROLE_LABEL: Record<MarketSourceRole, string>");
-    expect(SETTINGS).toContain("<SourceRoleBadge role={source.role} />");
+  it("🔴 [은퇴] 역할 배지 화면은 제거됐다 — 역할(role) 칸은 카탈로그에 남아 구분 수단이 유지된다", () => {
+    /* 🔴 MI-RW-01(CPO 2026-12-16) — 설정 「시장조사 사이트 관리」 탭이 제거됐다. 화면 표시 단언은 은퇴하고,
+       🟢 «화면이 사라졌다» 와 «값의 owner 는 남아 있다» 를 같이 단언한다(약화가 아니라 대상 이동). */
+    expect(SETTINGS).not.toContain("SourceRoleBadge");
+    const lib = readFileSync(join(HERE, "../../domestic-price-sources/_lib/domestic-price-source.ts"), "utf8");
+    expect(lib).toContain("role: row.source_role ?? null,");
   });
 
   it("🔴 072·073 은 판매채널을 «새로» 넣지 않았다", () => {

@@ -1,5 +1,9 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { CrossSellerVerdict, MatchTruth } from "@commerce/crawler";
+import {
+  matchEvidenceClass,
+  type MatchEvidenceClass,
+} from "@commerce/crawler/src/comparison-search/match-truth-rank";
 import type {
   DomesticAggregationBasis,
   DomesticAggregationBasisSource,
@@ -87,11 +91,43 @@ export function toDomesticMatchType(matchLevel: "very_high" | "high" | "medium" 
  */
 export type DomesticPriceTier = "EXACT" | "COMPARISON" | "REFERENCE" | "EXCLUDED";
 
-export function priceTierFromLink(link: Pick<DomesticProductLink, "matchTruth" | "verified">): DomesticPriceTier {
-  if (link.matchTruth === "EXACT_IDENTIFIER" || link.matchTruth === "STRONG_IDENTIFIER") return "EXACT";
-  if (link.matchTruth === "TEXT_CONFIRMED") return "COMPARISON";
-  if (link.matchTruth === "SIMILAR") return "REFERENCE";
-  if (link.matchTruth === "CONFLICT" || link.matchTruth === "INSUFFICIENT_EVIDENCE") return "EXCLUDED";
+/**
+ * 🔵🔵🔵 CORE SPRINT 3 후속(CPO 확정 2026-12-16) — **Price Tier 는 «증거 등급» 에서 파생한다.**
+ *
+ *    CODE_CONFIRMED → EXACT · NAME_ONLY / AXIS_SCORE / PRESUMED_SAME / TEXT_SCORE → COMPARISON ·
+ *    SIMILAR → REFERENCE · INSUFFICIENT_EVIDENCE / CONFLICT → EXCLUDED · 레거시(matchTruth null) → verified ? EXACT : COMPARISON
+ *
+ * 🔴 왜 — matchTruth 가 축 합계 SAME·PRESUMED_SAME 을 더 이상 `TEXT_CONFIRMED` 로 위장하지 않는다(둘 다 `SIMILAR`).
+ *    matchTruth 만 보면 그 둘이 REFERENCE 로 떨어지므로 **verdict·저장 근거를 함께** 읽는다(`matchEvidenceClass` 단일 owner).
+ * 🟢 **기존 집계 보장 불변** — 등급→tier 결과가 변경 전 matchTruth→tier 와 같다(GT 계약이 잠근다).
+ *    국내 금액 투입은 여전히 `aggregation_basis` 자격 게이트가 결정한다(이 tier 가 아니다).
+ * 🔴 판정(verdict)은 이 tier 에 종속되지 않는다 — 여기는 읽기만 한다.
+ */
+export const PRICE_TIER_BY_EVIDENCE_CLASS: Readonly<Record<MatchEvidenceClass, DomesticPriceTier>> = {
+  CODE_CONFIRMED: "EXACT",
+  NAME_ONLY: "COMPARISON",
+  AXIS_SCORE: "COMPARISON",
+  PRESUMED_SAME: "COMPARISON",
+  TEXT_SCORE: "COMPARISON",
+  SIMILAR: "REFERENCE",
+  INSUFFICIENT_EVIDENCE: "EXCLUDED",
+  CONFLICT: "EXCLUDED",
+};
+
+export function priceTierFromLink(
+  link: Pick<DomesticProductLink, "matchTruth" | "verified"> & {
+    /** 저장 칸 `cross_seller_verdict` 또는 실시간 판정값(문자열 그대로 받는다). */
+    crossSellerVerdict?: string | null;
+    /** 저장 칸 `aggregation_basis`. */
+    aggregationBasis?: string | null;
+  },
+): DomesticPriceTier {
+  const evidenceClass = matchEvidenceClass({
+    matchTruth: link.matchTruth,
+    crossSellerVerdict: link.crossSellerVerdict ?? null,
+    aggregationBasis: link.aggregationBasis ?? null,
+  });
+  if (evidenceClass != null) return PRICE_TIER_BY_EVIDENCE_CLASS[evidenceClass];
   return link.verified ? "EXACT" : "COMPARISON";
 }
 
@@ -271,7 +307,8 @@ export interface UpsertDomesticProductLinkInput {
    *    칸과 같은 원칙).
    * 🔴 `undefined` 면 칸 자체를 **넣지 않는다** — 기존 값을 덮지 않는다.
    */
-  aggregationBasis?: DomesticAggregationBasis;
+  /** 🔵 세션 5 — `null` = 해석기가 봤으나 084 check 에 저장할 어휘가 없다(`AXIS_SCORE`) · 낡은 값을 덮어 지운다. */
+  aggregationBasis?: DomesticAggregationBasis | null;
   aggregationBasisSource?: DomesticAggregationBasisSource;
   /** P0-A.8 — 측정 전용. 🔴 «실제 근거가 있을 때만» 넘긴다. 호출부가 교차판매처
    *  판정을 돌리지 않았으면 undefined 로 두고, 여기서 UNKNOWN 으로 메우지 않는다. */
@@ -403,6 +440,20 @@ export async function upsertDomesticProductLink(
       console.warn("[domestic-product-link] aggregation_basis 칸이 없어 빼고 재시도:", error.message);
       delete row.aggregation_basis;
       delete row.aggregation_basis_source;
+      continue;
+    }
+    /**
+     * 🔵🔵 CORE SPRINT 3 — **085 미적용 환경 폴백**. 084 check 에는 `AXIS_SCORE` 가 없다 ⟹ 23514.
+     * 🔴 **그 칸만** null 로 바꾼다(085 이전 동작과 같다) — 다른 값으로 위장하지 않는다(NAME_ONLY 금지).
+     * 🔴 판별은 **제약 이름** 으로 한다 — 관계없는 check 위반을 이 폴백이 삼키지 않게.
+     */
+    if (
+      attempt <= 2 &&
+      row.aggregation_basis === "AXIS_SCORE" &&
+      /domestic_product_links_aggregation_basis_check/.test(error.message)
+    ) {
+      console.warn("[domestic-product-link] 085 미적용 — AXIS_SCORE 를 null 로 바꿔 재시도:", error.message);
+      row.aggregation_basis = null;
       continue;
     }
     if (attempt <= 2 && isMissingColumnError(error.message) && "cross_seller_verdict" in row) {

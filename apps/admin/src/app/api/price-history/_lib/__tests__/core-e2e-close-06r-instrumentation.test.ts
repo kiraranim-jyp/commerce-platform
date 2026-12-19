@@ -130,7 +130,9 @@ describe("CORE-E2E-CLOSE-06R — 계측 블록", () => {
   /** 🔴🔴 I-7 — CPO §2 금지축 **전수 무변경**(이 파일에서 확인 가능한 것). */
   it("I-7 Search·Identity·가격·저장 축을 건드리지 않았다", () => {
     /** 🟢 `/check` 는 여전히 `webSearch: true` 하나를 켠다 — retry·variation·split 0. */
-    expect(CODE).toContain("webSearch: true");
+    /** 🔵 SPRINT 12 — 켜는 값이 상수 `true` 에서 «일괄 확인만 끄는» 술어로 바뀌었다(CPO 결정). 그 술어와 배선을 그대로 단언한다. */
+    expect(CODE).toContain("webSearch: paidWebSearchAllowed");
+    expect(CODE).toContain("const paidWebSearchAllowed = isPaidWebSearchAllowed(body?.invocation);");
     for (const forbidden of ["retry", "variation", "splitQuery", "buildDiscoverySearchQuery"]) {
       expect(CODE).not.toContain(forbidden);
     }

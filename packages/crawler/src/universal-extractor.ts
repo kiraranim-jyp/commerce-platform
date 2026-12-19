@@ -22,6 +22,8 @@ import { domScanStrategy } from "./strategies/dom-scan.strategy";
 import { tennisWarehouseStrategy } from "./strategies/tennis-warehouse.strategy";
 import type { ExtractionContext, ExtractionStrategy, ImageCandidate, StrategySource } from "./strategies/types";
 import { withTimeout } from "./with-timeout";
+/** 🔵 4-D — 원상품·후보 공통 페이지 Evidence 추출기(순수 · HTTP 0). */
+import { extractPageEvidence } from "./comparison-search/product-evidence";
 
 const STRATEGIES: ExtractionStrategy[] = [
   jsonLdStrategy,
@@ -322,6 +324,17 @@ export async function universalExtract(
       config.navigationTimeoutMs,
       "extractProductData",
     );
+    /**
+     * 🔵 CORE SPRINT 3 STEP 4-D — **후보와 같은 공통 추출기** 로 원상품 페이지 증거를 남긴다.
+     *    이미 받은 같은 HTML 을 다시 읽는다(추가 HTTP 0). 🔴 판정 입력이 아니다 — 보존·속성 상태용.
+     *    🔴 실패해도 수집을 멈추지 않는다(증거가 없으면 「기록 없음」).
+     */
+    try {
+      const page4d = extractPageEvidence({ html, url });
+      productData.pageEvidence = { evidence: page4d.evidence, slots: page4d.slots, observedAt: new Date().toISOString() };
+    } catch {
+      /* 증거 추출 실패는 「기록 없음」으로 둔다 */
+    }
 
     // OVERSEAS-PRICE-ORIGINAL-FALLBACK-1 후속(CEO 지시, 2026-09-10: "해외 원본가격은
     // 원본 사이트 국가 기준으로 형성한다 — 이건 바뀌면 안 된다").

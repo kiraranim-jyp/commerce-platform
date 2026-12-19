@@ -81,6 +81,9 @@ export interface ComparisonCandidate {
    * 사이트에서 재고 상태를 확인할 방법이 없거나 실측 근거가 없음(추측 금지 — null이
    * 기본값이며 "판매중"으로 임의 해석하지 않는다). */
   soldOut?: boolean | null;
+  /** 🔵 KIDS MI SPRINT 14 — `soldOut` 을 HTML 의 schema.org Offer 로 정했을 때 그 근거(원본 값 · 연결 방식 · 출처 · 수집 시점).
+   *  🔴 수집 당시 근거다(현재 재고 아님) · 수량이 아니다 · 판정·가격 집계 입력이 아니다. */
+  availabilityEvidence?: import("./offer-availability").OfferAvailabilityEvidence;
   /** MATCHING-2.0-CORE(CEO 지시, 2026-09-13) — 이 후보에서 읽어낸 사실 묶음.
    * 파서가 채울 수 있으면 채우고, 못 채우면 undefined다(그 경우 판정은 기존
    * 텍스트 경로만 쓴다 — 하위호환). */
@@ -139,6 +142,11 @@ export interface ComparisonCandidate {
    * 🔴 없으면(undefined) 예전과 똑같이 동작한다.
    */
   crossSellerAxes?: { axis: CrossSellerAxis; points: number }[];
+  /**
+   * 🔵 CORE SPRINT 3 STEP 4-E — SAME 이 선 **핵심 조합**(`compareCrossSellerProducts` 가 낸 값 그대로).
+   *    🔴 동일상품 «근거» 이고 가격 집계 자격이 아니다 — 자격은 D1 해석기가 이 값을 읽어 가른다.
+   */
+  crossSellerIdentityBasis?: "BRAND_CODE" | "BRAND_NAME" | "BRAND_CODE_NAME" | null;
   /**
    * 🔵 MI-STOCK-CODE-01 STEP 2 — 품번 «표기» 정규화가 적용됐을 때만 선다.
    *    원본 품번과 후보에서 실제로 본 토큰을 **둘 다** 보존한다(CPO 조건 ⑤⑥).

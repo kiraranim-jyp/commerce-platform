@@ -1,7 +1,7 @@
 # ▶ MASTER HANDOFF — 스마트스토어 상품자동등록
 
 > 🔵🔵🔵 **[2026-12-12 · CEO 확정] 최상위 기준은 이 문서가 아니다.**
-> ① `TTAEJYO_핵심_제품전략_전체플로우_2026-12-12.md` — **제품 전략·우선순위 1~11**
+> ① `docs/TTAEJYO_핵심_제품전략_전체플로우_2026-12-16.md` — **제품 전략·우선순위 1~11 · 전체 플로우 · 스프린트 현황**(2026-12-12 기준안을 그대로 포함하고 12-16 진행현황·운영기준을 더한 최신본 · CPO 지정 기준 문서)
 > ② `docs/SPRINT-BOARD.md` — **진행 상태판**(현재 S1) · `docs/sprints/SPRINT-0X-*.md`
 > 🔴 아래 본문의 「활성 실행 좌표」·`NEXT-SESSION-B38.md` 는 **그 시점의 기록** 이다 —
 > 기술 조사가 필요할 때만 여는 **근거 문서** 로 읽는다(정책·우선순위는 ①② 가 이긴다).
@@ -2633,6 +2633,25 @@ Bobo Choses ↔ Lacoste · STONE ISLAND JUNIOR · Gray Label · Petite Maison ·
 
 ## 0. 한 줄 상태 — 이것만 보고도 다음 행동이 정해진다
 
+> 🔵🔵 **[현행 2026-12-16 · 추가 전용 — 아래 본문은 그 시점 기록]**
+> - 기준 — code `e5877e25` · doc `bde5b2df` · CORE SPRINT 3 후속(Identity/matchTruth/Price Tier) **CLOSED** · **R1 유지**(SIMILAR/UNKNOWN+text high = TEXT_CONFIRMED · 근거 등급 `TEXT_SCORE`) · Migration 085 = **격리 DB 검증만 · Production 미적용** · TRUST-01F(PR #25)는 **별도 트랙**.
+> - 현재 스프린트 — **MI REAL-WORLD VALIDATION SPRINT 1** + CPO 긴급 정정: **후보 사이트 «수동 등록·관리» UI/API 제거**(설정 「시장조사 사이트 관리」 탭 + 관리 API 4개) · 🟢 자동 탐색이 읽는 내부 카탈로그·어댑터·DB 행은 **보존**. 결과 `docs/MI-RW-01-REPORT.md`.
+> - MI 범위 — 원상품 → 자동 후보 → 실제 페이지 → Identity → 국내 확인가 / 해외 원가 → 최종 판정. 🔴 「우리 제품은 사이트 목록 관리 도구가 아니다」.
+> - 역할 — CPO 전략·범위 · CTO 조사·구현·검증 · Production 반영은 **별도 승인**.
+> - 🔵 **CORE MI SPRINT 2 정정(2026-12-16)** — 🔴 **Main Story 영구 제외**(검색·후보·판정·테스트·GT·fixture·과거 재평가 · 기존 `excluded-brands.ts` + 직접 검색 라우트 둘 · 재등장 차단 계약 `mi-brand-exclusion-02-permanent`). 활성 표본 27쌍·5상품 기준 — 사람 SAME 일치 9/17 · 자동 집계 3(전부 품번 근거 · 사람 DIFFERENT 0). 「색상 최우선」 결론은 Main Story(C22) 근거라 **폐기** · 새 1순위 = **브랜드 증거**(놓침 3/8 · 거짓 개방 0). trenbe C06 = **canonical SAME**(CEO 재판정 2026-10-27 · GT_CONFLICT 해제). 전문 `docs/CORE-MI-SPRINT-2-EVIDENCE-COVERAGE.md`.
+> - 🔵 **CORE MI SPRINT 3 진행 중(2026-12-16)** — 실제 HTML 재생 하니스 완료(`core-mi-sprint3-html-replay` · 운영 코드 변경 0) · 대상 6건 URL 은 GT 원본에서 고정(`fixtures/sprint3-html/manifest.json`). 🔴 **HTML 6/6 미확보 = 측정 불가** — CTO 환경은 판매처에 닿지 않는다(우회 금지) ⟹ **사용자 브라우저 자료 대기**. 확정 사실 셋: C11·C37 회수 경로(STAGE 7-5)는 이미 있으나 실제 HTML 미검증 · C14 는 후보 표기 `BOBOCHOSES`(공백 없음)·가타카나 단독이 비교기에서 불일치 + 원상품 브랜드 공백(정규화는 CPO 결정 사안) · S1-1·S2-1·S3-1 은 브랜드가 이미 있고 품번·속성이 비어 있다. 전문 `docs/CORE-MI-SPRINT-3-HTML-EVIDENCE.md`.
+> - 🔵 **MI ACCURACY & GENERALIZATION SPRINT(2026-12-16) — 기준선 조사 완료 · 실행 블로커** — Smallable 현지통화(`a0b3c08`)는 PHASE-2 에서 **CLOSED**(사이트 자체 환산 · 계약 `phase2-market-currency-is-not-site-fx`) ⟹ 이번 A-1 「해결」 지시와 충돌 · CPO 재결정 사안. 🔴 실제 상품 검증(원본가·현지가·WOMEN_FASHION)은 **이 환경에서 불가** — 판매처 호스트 403 · DB 자격증명 없음 · WOMEN_FASHION 기록 0건 ⟹ 네트워크 허용·사용자 컴퓨터 연결·브라우저 캡처 중 결정 필요. 전문 `docs/MI-ACCURACY-SPRINT-BASELINE.md`.
+> - 🔵 **KIDS 의류가 첫 검증 대상(CPO 정정 2026-12-16 · WOMEN_FASHION 우선 철회)** — 기존 KIDS 작업 전수 정리 `docs/MI-KIDS-STATUS-2026-12-16.md`. 🔴 CEO 판정 GT 원상품 6개가 **전부 Bobo Choses**(다양한 브랜드 검증 자료 없음) · KIDS 안정화 진입 = **CANNOT_ENTER_YET**(G5 CEO 1회 · G6 가격 동결 · G7 GT · G8 입력 13쌍) · CPO 안건 R1~R5(2026-11-16 제출) **미결정** · 국내 확정 SAME 0 / PRESUMED 34.
+> - 🔵 **KIDS MI ACCURACY SPRINT 결정 자료·계획(2026-12-16)** — `docs/MI-KIDS-SPRINT-PLAN-2026-12-16.md`. G6 가격 동결 **해제**(판정 완화 없음) · R4 보류 — 🔴 WU-066 의 91.7%→55.6% 는 Main Story 제외·C06 재라벨·CORE SPRINT 3 **이전** 측정이라 재측정 제안. 🔴 국내 PRESUMED 40행 = **고유 URL 5개**(donokids 접두 없는 품번·괄호 한글 브랜드 · vividvia · miniboutique) · G8 13쌍 중 **6쌍은 기록 facts 로 오프라인 판정 가능**, 원문 필요 7 · 비-Bobo KIDS 브랜드 기록 URL 10종.
+> - 🔵 **KIDS 0~3단계 결과(2026-12-16)** — `docs/KIDS-MI-0TO3-RESULTS-2026-12-16.md`. R4 재측정(현재 코드·활성 범위): 보류 우회 시 사람 SAME 재현 **8→13/17** · 거짓 SAME **+4**(C50·C51·파생 2) · 🟢 국내 가격 오염 **0 유지**(D1). G8 6쌍 baseline 확정. 운영 기록 381행 × 현재 집계 owner — 국내·해외 모두 사람 DIFFERENT 금액 진입 **0**. 국내 확정 SAME 0 의 원인 = 「제목 브랜드 ≠ 페이지 확인」 정책 + 사람 판정 부재(추출 결함 아님). CASE 는 여전히 1상품(원가 관측 데이터 필요).
+> - 🔵 **KIDS 필수정보 흐름 재분석(2026-12-16)** — `docs/KIDS-REQUIRED-INFO-FLOW-2026-12-16.md`. R4 거짓 SAME 4건 = 원본 브랜드 누락 2(C50·C51) + 후보 품번 누락·상품명 불일치 2(파생) · AI 추정값 사용 **0**. 놓친 사람 SAME 9 = 후보 누락 7 · 원본 PASS 1(C14) · 품번 불일치 1(S1-7). 새 흐름은 거짓 SAME 을 막지만 재현율은 8/17 그대로 — 개선 지점은 **원본·후보 필수정보 확보**(Sprint 3 HTML 7건과 겹친다). 운영 코드 변경 0.
+> - 🔵 **브랜드 미확인 사유 분리(CPO 승인 A · 2026-12-16)** — `SOURCE_BRAND_UNCONFIRMED`(원본) / `CANDIDATE_BRAND_UNCONFIRMED`(후보) · 화면 「원본/후보 브랜드 미확인」. 판정·집계 결과 불변(활성 쌍 전부 대조). B 원본 PASS 운영화 보류 · C DIFFERENT 신설 불승인. 상세 `docs/KIDS-REQUIRED-INFO-FLOW-2026-12-16.md` §7.
+> - 🔵 **필수정보 수집 병목 진단(2026-12-16)** — `docs/KIDS-REQUIRED-FIELDS-BOTTLENECK-2026-12-16.md`. 품번 누락(후보 12/22)은 판정 산출에 흔적 0 · 상품명 「누락」 0건(겹침 없음 15건 전부 실제 차이). 반사실 상한(🔴 실제 재현율 아님 · C14 +1 은 원본 근거 확보 전 제외): 사람 SAME **8→12/17** · 거짓 SAME 0. 나머지 후보 품번 3건은 HTML 0/7 이라 미측정. 운영 코드 변경 0.
+> - 🔵 **C14 브랜드 별칭 조사(2026-12-16)** — `docs/KIDS-C14-BRAND-ALIAS-2026-12-16.md`. 원본 S6 HTML 미확보 · 저장 기록상 원본 vendor 는 시즌코드 「AW26」(올바르게 거부). 운영에 사이트 이름 회수 경로가 이미 있으나 발화 여부 미측정. 후보 「BOBOCHOSES ボボショーズ」= kihanan Shopify vendor 칸. 명시 별칭 1개 반사실(90쌍): 판정 변화 0 · 회수 0 · 거짓 SAME 0 · C14 보류 유지. 기존 별칭 표에 추가하면 국내 검색어·제목 브랜드 읽기에 부작용 ⟹ 비교 전용 자리·사용 기록 필요(설계만). 운영 코드 변경 0.
+> - 🔵 **C14-ORIGIN-HTML-RECOVERY-01(2026-12-16)** — `docs/C14-ORIGIN-HTML-RECOVERY-01.md`. 원본 페이지는 세션 네트워크 정책(프록시 403)으로 미접근 · 환경 허용 요청 거절 ⟹ HTML·DOM **미확보**(사용자 수동 작업 요청 0). 기존 기록으로 확정: 원본 vendor 「AW26」·같은 사이트 Product.brand 「SS26」 = 시즌코드(정상 거부). 기존 siteBrandName 복구는 Organization.name 에 달림(미측정) · 같으면 「BOBO CHOSES Japan」. 복구돼도 후보 표기 불일치로 C14 **HOLD 유지** · S6 × 27 새 SAME 0. 실행용 하니스 `c14-origin-live.test.ts`(`C14_LIVE=1`). 운영 코드 변경 0.
+> - 🔵 **C14-HOLD-NEXT-01(2026-12-16)** — `docs/C14-HOLD-NEXT-01.md`. C14 HOLD 확정. 저장소의 실제 fetch 기록(`docs/identity-gt-master/STEP4-EVIDENCE.json` · 운영 추출기 · 후보 70곳)으로 활성 90쌍 재판정: 사람 SAME **8→9/17**(C27 실제 회복) · 라벨 거짓 SAME **1→0**(S1-6 품번 B226AC141 로 교정) · 새 거짓 SAME 0. S3-1 미측정(fetch 실패). 🟡 C27 브랜드가 상품명 자리 별칭이라 인정 여부는 CPO 판단. 운영 코드 변경 0.
+> - 🔵 **C27-EVIDENCE-CLASSIFICATION-01(2026-12-16)** — `docs/C27-EVIDENCE-CLASSIFICATION-01.md`. CPO 가 C27 회복 1건 인정 · 근거는 **`PAGE_TITLE_ALIAS`**(og:title 별칭)이고 `PAGE_BRAND_FIELD` 와 구분된다. 기존 `EvidenceItem` 의 origin/location/method 로 갈린다(새 enum 0). 활성 90쌍: 사람 SAME 9/17 · DIFFERENT 거짓 SAME 0 · 새 거짓 SAME 0 · S1-6 교정 1 · S3-1 미측정. 운영 코드 변경 0.
+
 ```
 🟢🟢🟢 CURRENT WU  **없다 — MI LONG SPRINT 기술 작업 «종결»**(CPO 최종 인계 2026-11-05)
                   🔵 **기술 기준 커밋 `5de9537`** · 문서 정정 `010d0770` ·
@@ -4394,6 +4413,8 @@ STEP 4               권장 판매가격 A 1차 노출 + **ⓘ 가격 계산 기
 🟢 계약·변이는 이미 검증됐다(`wu-148-market-price-signal` D) — **재사용하고 재구현하지 않는다.**
 
 ---
+
+> 🔵 **[현행 2026-12-16]** 다음 한 수 — MI-RW-01 의 막힘은 **Identity 근거 공백(브랜드·품번·색상 미판독 → 보류)** 이다(B226AC009 운영 기록: 후보 12 · 가격 12 · 국내 1(biskuit KRW 88,000) — 1차의 「facts 6 → 가격 1」은 기록 보존 한계로 정정). 실시간 페이지·DB 검증은 승인 범위 밖(CPO 2026-12-16: DB 접근 요청 금지 · 취소된 네트워크 요청 재시도 금지) ⟹ 미검증으로 남긴다 — 전문 `docs/MI-RW-01-REPORT.md`.
 
 ## 9. 🟢🟢 **CORE-PRICE-SAME-03 — 화면 구현 «완료» · CEO 판정 대기**
 

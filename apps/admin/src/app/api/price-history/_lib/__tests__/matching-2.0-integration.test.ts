@@ -50,6 +50,12 @@ interface StoredLink {
   matchReasons: string[];
   verified: boolean;
   status: "ACTIVE" | "PAUSED" | "BROKEN_LINK";
+  /**
+   * 🔵 CORE SPRINT 3 후속 — 실제 저장 계층(`upsertDomesticProductLink`)이 쓰는 두 칸(055 `cross_seller_verdict` ·
+   *    084/085 `aggregation_basis`)을 이 모형도 담는다. 🔴 전엔 빠져 있어 «운영보다 가난한 저장» 을 재고 있었다.
+   */
+  crossSellerVerdict: string | null;
+  aggregationBasis: string | null;
 }
 
 const hoisted = vi.hoisted(() => ({
@@ -112,6 +118,8 @@ vi.mock("../../../domestic-price-sources/_lib/domestic-product-link", async (imp
         matchReasons: (input.matchReasons as string[]) ?? [],
         verified: input.verified as boolean,
         status: "ACTIVE",
+        crossSellerVerdict: (input.crossSellerVerdict as string | null | undefined) ?? null,
+        aggregationBasis: (input.aggregationBasis as string | null | undefined) ?? null,
       };
       const existing = hoisted.storedLinks.findIndex((l) => l.id === link.id);
       if (existing >= 0) hoisted.storedLinks[existing] = link;
@@ -367,6 +375,14 @@ describe("저장 경로가 라이브 검색과 같은 질의를 만든다", () =
 /* ─────────────────── ⑦ 판정 → ⑧ 관측 연결 → ⑨ MI 표시 ─────────────────── */
 
 describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들어간다", () => {
+  /**
+   * 🔵🔵 CORE SPRINT 3 세션 4(CPO 최종 판정 2) — **축 합계 SAME 은 품번 근거가 아니다.**
+   *    Smallable 430701 ↔ Bobo B226AC114 는 품번(Smallable 쪽 없음)도 정확한 상품명(「Zipped Sweat Organic Cotton」 ↔
+   *    「Bolder half zipped sweatshirt」)도 없이 다섯 축 합계로만 SAME 이 된 쌍이다 ⟹ CODE_CONFIRMED·자동확정·
+   *    동일상품(EXACT) 집계 금지. 판정(SAME)은 그대로이고 근거 등급만 TEXT_CONFIRMED · 티어 COMPARISON 이다.
+   *    🔵 CORE SPRINT 3 후속 — 그 「TEXT_CONFIRMED」 는 위장이었다 ⟹ matchTruth SIMILAR · 증거 등급 AXIS_SCORE · 티어 COMPARISON(불변).
+   *    🔴 이전 기대(STRONG_IDENTIFIER · EXACT)는 그 오분류 자체였다 — 반증(CONFLICT ⟹ 가격 0) 계약은 불변.
+   */
   it("Smallable 430701 → Bobo B226AC114: 링크가 동일상품 등급으로 저장된다", async () => {
     hoisted.candidatesForSearch = [boboCandidate("B226AC114")];
     const result = await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
@@ -374,12 +390,14 @@ describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들�
     expect(result.linksCreatedOrUpdated).toBe(1);
     const link = hoisted.storedLinks[0]!;
     expect(link.externalUrl).toContain("b226ac114");
-    // 품번을 맞춰볼 수 없는 쌍이라 식별자 경로로는 절대 여기 올 수 없다 —
-    // 교차판매처 판정이 실려 왔다는 사실 자체가 이 값이다.
-    expect(link.matchTruth).toBe("STRONG_IDENTIFIER");
-    expect(link.verified).toBe(true);
-    // 근거가 남는다. "modelCode 일치"라고 적지 않는다(그건 없는 사실이다).
-    expect(link.matchReasons.some((r) => r.includes("교차판매처 판정 동일상품"))).toBe(true);
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(link.matchTruth).toBe("SIMILAR");
+    expect(link.crossSellerVerdict).toBe("SAME");
+    expect(link.aggregationBasis).toBe("AXIS_SCORE");
+    expect(link.verified).toBe(false);
+    // 근거가 남는다 — 「축 합계 SAME · 품번 근거 아님」이라고 적는다. "modelCode 일치"라고 적지 않는다.
+    expect(link.matchReasons.some((r) => r.includes("축 합계 SAME") && r.includes("품번 근거가 아니다"))).toBe(true);
     expect(link.matchReasons.every((r) => !r.includes("modelCode 완전 일치"))).toBe(true);
   });
 
@@ -387,7 +405,7 @@ describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들�
     hoisted.candidatesForSearch = [boboCandidate("B226AC114")];
     const result = await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
 
-    expect(priceTierFromLink(hoisted.storedLinks[0]!)).toBe("EXACT");
+    expect(priceTierFromLink(hoisted.storedLinks[0]!)).toBe("COMPARISON");
     expect(result.pricesRecorded).toBe(1);
     const [observation] = hoisted.observationBatches[0]!;
     // 관측과 매칭 상품의 연결 관계가 이 두 값이다 — 어느 판매처(sourceRefId)의
@@ -402,10 +420,11 @@ describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들�
     await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
 
     const split = aggregateLikeMi();
-    expect(split.basis).toBe("EXACT");
+    // 🔵 세션 4 — 동일상품(EXACT) 칸에 들어가지 않는다. 유사(COMPARISON) 칸에만 선다.
+    expect(split.basis).toBe("COMPARISON");
     expect(split.resolved.lowestPriceKrw).toBe(BOBO_KRW);
-    expect(split.exact.sellerCount).toBe(1);
-    expect(split.comparison.sellerCount).toBe(0);
+    expect(split.exact.sellerCount).toBe(0);
+    expect(split.comparison.sellerCount).toBe(1);
 
     const context = buildMarketContext({
       domesticBasis: split.basis,
@@ -421,8 +440,8 @@ describe("🟢 판정이 저장되고, 그 가격이 동일상품 집계에 들�
       comparisonSellerCount: split.comparison.sellerCount,
     });
     expect(evidence.figure).toBe("₩168,000");
-    expect(tierCountsText(evidence.tiers)).toBe("🟢 동일상품 기준");
-    expect(evidence.figureBasis).toContain("동일상품 기준");
+    expect(tierCountsText(evidence.tiers), "🔴 품번 근거 없는 가격이 «동일상품 기준» 으로 표시됐다").not.toContain("동일상품 기준");
+    expect(evidence.figureBasis).not.toContain("동일상품 기준");
   });
 });
 
@@ -441,7 +460,10 @@ describe("방향이 바뀌어도 같은 관계가 저장된다", () => {
     const backward = { truth: hoisted.storedLinks[0]!.matchTruth, tier: priceTierFromLink(hoisted.storedLinks[0]!) };
 
     expect(backward).toEqual(forward);
-    expect(backward.truth).toBe("STRONG_IDENTIFIER");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(backward.truth).toBe("SIMILAR");
+    expect(backward.tier).toBe("COMPARISON");
   });
 });
 
@@ -472,7 +494,10 @@ describe("🔴 다른 상품 가능성은 가격 어디에도 들어가지 않�
     await runCheck(smallableProduct("smallable-430701-product.html", "430701"));
 
     expect(hoisted.storedLinks[0]!.externalUrl).toContain("b226ac114");
-    expect(hoisted.storedLinks[0]!.matchTruth).toBe("STRONG_IDENTIFIER");
-    expect(aggregateLikeMi().basis).toBe("EXACT");
+    // 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 축 합계 SAME 의 matchTruth 는 SIMILAR(TEXT_CONFIRMED 는 «정확한 상품명» 전용) ·
+    //    「SAME」 은 저장 verdict 가 · 근거 유형은 aggregation_basis AXIS_SCORE 가 말한다(아래 두 줄 추가 단언).
+    expect(hoisted.storedLinks[0]!.matchTruth).toBe("SIMILAR");
+    expect(hoisted.storedLinks[0]!.crossSellerVerdict).toBe("SAME");
+    expect(aggregateLikeMi().basis).toBe("COMPARISON");
   });
 });
