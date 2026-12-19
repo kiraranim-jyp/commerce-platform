@@ -22,6 +22,7 @@ import { fetchWithDomainRateLimit } from "../rate-limit/domain-rate-limiter";
 /** 🔴 MI-020 — **순수 함수** 하나만 가져온다(HTML 문자열 → JSON-LD). Playwright 없다. */
 /** 🔴 WU-053 — microdata 도 **순수 리더** 로만 가져온다(Product scope 1개 게이트 내장). */
 import { extractFromJsonLd, extractMicrodataFromHtml } from "../product-data-extractor";
+import { extractOfferAvailability } from "./offer-availability";
 import type { ComparisonCandidate } from "./types";
 
 /**
@@ -257,7 +258,7 @@ export function brandFromHtml(html: string): string | null {
     const hit = re.exec(html)?.[1];
     if (!hit) continue;
     const clean = decodeHtmlEntities(hit).replace(/\s+/g, " ").trim();
-    if (clean) return clean;
+    if (clean && !isSellerNameInBrandField(clean, html)) return clean;
   }
   /**
    * 🔵🔵 CORE SPRINT 3 STEP 4 — 상품명 «자리» 를 og:title 하나에서 셋으로 넓힌다.
@@ -279,6 +280,41 @@ export function brandFromHtml(html: string): string | null {
     if (viaAlias) return viaAlias;
   }
   return null;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 KIDS-SAME-SOURCING-01 · A — **브랜드 칸에 적힌 «판매처 이름» 을 브랜드로 쓰지 않는다**
+ * ════════════════════════════════════════════════════════════════════════════════
+ *
+ * 실측(WU-143 · 2026-10): biskuit.kr 은 JSON-LD `Product.brand` 에 `"비스킷"`(샵 이름)을 적고
+ * `og:site_name` 도 `"비스킷"` 이다. 상품명은 `[보보쇼즈] … B226AC009 - 비스킷` 이다.
+ * ⟹ 기존 코드는 `facts.brand = "비스킷"` 이 되어 브랜드 불일치(거짓 신호)를 냈다.
+ *
+ * 🔴 발화 조건 **셋이 동시에** 성립할 때만 그 칸을 버린다(좁게):
+ * ```
+ * ① 브랜드 칸 값 == 같은 페이지의 og:site_name(판매처 자기 이름)
+ * ② 같은 페이지 상품명 자리(og:title · <title> · 첫 <h1>)에 **등록 브랜드 별칭** 이 있다
+ * ③ 그 등록 브랜드가 브랜드 칸 값과 **다르다**
+ * ```
+ * 🟢 브랜드 공식몰(og:site_name == 브랜드 == 제목 브랜드)은 ③ 에서 걸러져 **그대로** 다.
+ * 🟢 상품명에 등록 브랜드가 없으면 **버리지 않는다** — 미등록 브랜드 공식몰을 비우지 않는다.
+ * 🔴 대체값을 지어내지 않는다 — 버린 뒤에는 기존 상품명 자리 경로(WU-151)가 그대로 돈다.
+ * 🔴 원본 Evidence(`extractPageEvidence`)는 건드리지 않는다 — 칸의 원문은 PAGE_BRAND_FIELD 로 남는다.
+ */
+const OG_SITE_NAME_RE = /<meta[^>]+property=["']og:site_name["'][^>]+content=["']([^"']+)["']/i;
+const sameName = (x: string, y: string) => x.normalize("NFKC").replace(/\s+/g, "").toLowerCase() === y.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
+export function isSellerNameInBrandField(fieldValue: string, html: string): boolean {
+  const siteRaw = OG_SITE_NAME_RE.exec(html)?.[1];
+  if (!siteRaw) return false;
+  const site = decodeHtmlEntities(siteRaw).replace(/\s+/g, " ").trim();
+  if (!site || !sameName(fieldValue, site)) return false;
+  for (const spot of [OG_TITLE_RE.exec(html)?.[1], TITLE_RE.exec(html)?.[1], H1_RE.exec(html)?.[1]]) {
+    if (!spot) continue;
+    const titleBrand = lookupBrandByAliasInTitle(decodeHtmlEntities(spot.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim());
+    if (titleBrand) return !sameName(titleBrand, fieldValue);
+  }
+  return false;
 }
 
 /**
@@ -688,6 +724,16 @@ async function htmlPath(
        * 🔴 **대체 사진을 만들지 않는다** — 못 읽으면 `null` 이고 화면이 「NO IMAGE」를 적는다.
        */
       imageUrl: imageFromHtmlMeta(html),
+      /**
+       * 🔵 KIDS MI SPRINT 14 — **이미 받은 `html`** 의 schema.org Product/Offer 재고(추가 HTTP 0).
+       * 🔴 이 상품에 연결된 Product 의 Offer 에서만 읽는다(여러 Product 면 URL 로 연결 · 못 하면 UNKNOWN).
+       * 🔴 `soldOut` 은 **세우지 않는다** — 그 칸은 국내 가격 집계(`soldOut !== true` 필터)도 읽는다.
+       *    재고 근거만으로 국내 집계 결과를 바꾸지 않기 위해 근거는 별도 칸에만 싣는다(소싱 평가만 읽는다).
+       * 🔴 UNKNOWN 이면 칸을 만들지 않는다.
+       */
+      ...((a) => (a.status === "UNKNOWN" ? {} : { availabilityEvidence: a }))(
+        extractOfferAvailability(html, { url: crawlerUrl, sku: null, observedAt: new Date().toISOString() }),
+      ),
       confidence: 0,
       brand: brand ?? undefined,
       /**
