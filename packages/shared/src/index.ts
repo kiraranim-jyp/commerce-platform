@@ -1,6 +1,7 @@
 export * from "./category-path";
 export * from "./color-option-sanity";
 export * from "./country-flag";
+export * from "./official-variant-model-code";
 export * from "./error-codes";
 export * from "./image-types";
 export * from "./product-facts";

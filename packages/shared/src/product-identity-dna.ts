@@ -179,7 +179,14 @@ function resolveBrandModelCode(product: CanonicalProduct): string | null {
   if (labeled) return labeled;
   const fromTitle = extractCodeLikeTitleToken(product.title?.value);
   if (fromTitle) return fromTitle;
-  return extractCodeLikeSlugSegment(extractUrlSlug(product.sourceUrl));
+  const fromSlug = extractCodeLikeSlugSegment(extractUrlSlug(product.sourceUrl));
+  if (fromSlug) return fromSlug;
+  /**
+   * 🔵 ORIGIN-MODEL-CODE-01(CPO 승인) — ⒟ 브랜드 공식몰 사이즈별 SKU 의 공통부.
+   * 🔴 맨 끝이다 — ⒜⒝⒞ 가 값을 내면 여기까지 오지 않는다(기존 값 불변).
+   * 🔴 값은 수집 시점에 공식몰 판별·색상 접미사 분리를 «통과한» 것만 있다(canonical-product.ts).
+   */
+  return product.officialVariantModelCode?.value?.trim() || null;
 }
 
 /** optionGroups 중 "사이즈 축"의 값 목록. 축 이름은 판매처마다 다르므로

@@ -21,6 +21,7 @@ import type {
   FieldSource,
   ProvenanceField,
 } from "@commerce/shared";
+import { deriveOfficialVariantModelCode } from "@commerce/shared";
 import { resolveCareInstructions } from "@commerce/listing";
 import type { WorkspaceItem } from "./response.types";
 
@@ -441,6 +442,7 @@ function buildCanonicalProductRaw(
     breadcrumbPath: productData.breadcrumbPath,
     /** 🔵 4-D — 수집 시점 원상품 페이지 증거(있을 때만 · 판정 입력 아님). */
     ...(productData.pageEvidence ? { pageEvidence: productData.pageEvidence } : {}),
+    ...officialVariantModelCodeField(productData, resolvedBrandName),
     jsonLdCategory: productData.jsonLdCategory,
     shopifyTags: productData.shopifyTags,
     shopifyProductType: productData.shopifyProductType,
@@ -495,4 +497,22 @@ function buildCanonicalProductRaw(
     weight: { value: "", source: "REQUIRED", confidence: 0 },
     certificationType: { value: "", source: "REQUIRED", confidence: 0 },
   };
+}
+
+/**
+ * 🔵 ORIGIN-MODEL-CODE-01(CPO 승인 2026-12-20) — 공식몰 사이즈별 SKU 공통부에서 품번을 읽는다.
+ * 재료: ⒜ Shopify JSON 경로의 `variants[].sku` + 옵션값 ⒝ 그것이 없으면 HTML(ShopifyAnalytics meta).
+ * 🔴 공식몰 판별은 `siteBrandName`(og:site_name == Organization.name)이 원상품 브랜드와 같을 때만.
+ * 🔴 판별·분리에 실패하면 칸을 만들지 않는다(품번 미확인).
+ */
+function officialVariantModelCodeField(
+  productData: Pick<ExtractedProductData, "variants" | "variantSkuEntries" | "siteBrandName">,
+  brand: string,
+): Pick<CanonicalProduct, "officialVariantModelCode"> {
+  const fromVariants = (productData.variants ?? [])
+    .filter((v) => typeof v.sku === "string" && v.sku.trim().length > 0)
+    .map((v) => ({ sku: v.sku as string, optionTitle: Object.values(v.optionValues ?? {}).join(" / ") || null }));
+  const variants = fromVariants.length >= 2 ? fromVariants : (productData.variantSkuEntries ?? []);
+  const r = deriveOfficialVariantModelCode({ brand, siteBrandName: productData.siteBrandName, variants });
+  return r.code ? { officialVariantModelCode: { value: r.code, basis: r.basis, variantCount: r.variantCount } } : {};
 }

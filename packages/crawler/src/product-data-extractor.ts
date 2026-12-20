@@ -7,6 +7,7 @@ import { normalizeOptionModel } from "./common-option-model";
 import { extractSmallableSizeOptions } from "./smallable-size-options";
 /** 🔴 WU-134 — 사이트가 «두 자리에 같이» 밝힌 이름. 🔴 브랜드 «결정» 은 호출부가 한다. */
 import { extractSiteBrandName } from "./site-brand-name";
+import { extractShopifyMetaVariants } from "./shopify-meta-variants";
 
 export type ProductDataSource = "json-ld" | "microdata" | "open-graph" | "dom" | "shopify-json";
 
@@ -40,6 +41,11 @@ export interface ExtractedProductData {
    * 🔴 후보(교차판매처) 경로는 이 칸을 **쓰지 않는다** — WU-080 이 REJECT 한 축이다.
    */
   siteBrandName?: string;
+  /**
+   * 🔵 ORIGIN-MODEL-CODE-01 — 페이지 HTML(ShopifyAnalytics `meta`)에 실린 변형별 SKU·옵션 표기.
+   * 🔴 판정 입력이 아니다 — 공식몰 품번 추출(`deriveOfficialVariantModelCode`)의 재료다.
+   */
+  variantSkuEntries?: Array<{ sku: string; optionTitle: string | null }>;
   price?: { amount: number; currency: string };
   /** N-4.18-Q2 P0-1(대표님 지시, 2026-08-26: "정상가와 할인가를 분리한다") —
    * Shopify variants[].compare_at_price(할인 전 정가)에서만 채워진다(실측
@@ -1064,6 +1070,8 @@ export async function extractProductData(
      *    **브랜드 결정 0**(호출부가 정한다 · 위 타입 주석).
      */
     siteBrandName: extractSiteBrandName(html)?.value,
+    /** 🔵 ORIGIN-MODEL-CODE-01 — 이미 받은 `html` 을 읽는다(추가 HTTP 0). 2개 미만이면 싣지 않는다. */
+    variantSkuEntries: ((v) => (v.length >= 2 ? v : undefined))(extractShopifyMetaVariants(html)),
     price: validPriceCandidate?.price,
     priceValidity: validPriceCandidate ? "VALID" : invalidPriceCandidate ? "INVALID" : "MISSING",
     priceRawText: validPriceCandidate ? undefined : invalidPriceCandidate?.priceRawText,
