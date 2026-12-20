@@ -1,4 +1,4 @@
-import { canonicalizeProductUrl } from "@commerce/crawler";
+import { canonicalizeProductUrl } from "@commerce/crawler/src/comparison-search/self-reference";
 import { PRICE_DISQUALIFYING_BLOCKERS } from "@/lib/price-disqualifying-blockers";
 
 /**
