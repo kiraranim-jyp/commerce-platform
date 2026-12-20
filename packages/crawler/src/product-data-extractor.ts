@@ -8,6 +8,7 @@ import { extractSmallableSizeOptions } from "./smallable-size-options";
 /** 🔴 WU-134 — 사이트가 «두 자리에 같이» 밝힌 이름. 🔴 브랜드 «결정» 은 호출부가 한다. */
 import { extractSiteBrandName } from "./site-brand-name";
 import { extractShopifyMetaVariants } from "./shopify-meta-variants";
+import { extractShopifyActiveCurrency, priceCurrencyConflictsWithPresentment } from "./shopify-presentment-currency";
 
 export type ProductDataSource = "json-ld" | "microdata" | "open-graph" | "dom" | "shopify-json";
 
@@ -1057,7 +1058,26 @@ export async function extractProductData(
     { source: "microdata", price: microdata.price, priceValidity: microdata.priceValidity, priceRawText: microdata.priceRawText },
     { source: "open-graph", price: og.price, priceValidity: og.priceValidity, priceRawText: og.priceRawText },
   ];
-  const validPriceCandidate = priceCandidates.find((c) => c.price != null);
+  /**
+   * 🔴 P0 ORIGIN-PRICE-CURRENCY(CPO 2026-12-20) — 페이지가 밝힌 방문자 표시 통화(`Shopify.currency.active`)와
+   *    가격 라벨이 다르면 그 금액의 통화는 «확인되지 않았다». 그 후보를 쓰지 않는다(값을 고쳐 쓰지도 않는다).
+   *    실측: louisemisha JSON-LD 가 일본 출구에서 37200(JPY 금액)에 `EUR` 라벨 → 추천 판매가 ₩68,680,000.
+   *    🔴 표시 통화를 모르는 페이지(Shopify 아님)는 기존 동작 그대로다.
+   */
+  const presentmentCurrency = extractShopifyActiveCurrency(html);
+  const conflicted = priceCandidates.filter(
+    (c) => c.price != null && priceCurrencyConflictsWithPresentment(c.price.currency, presentmentCurrency),
+  );
+  if (conflicted.length > 0) {
+    console.warn(
+      `[product-data-extractor] 가격 통화 미확정 — 표시 통화 ${presentmentCurrency} ≠ 라벨 ${conflicted
+        .map((c) => `${c.source}:${c.price!.amount} ${c.price!.currency}`)
+        .join(", ")} · 그 가격을 쓰지 않는다`,
+    );
+  }
+  const validPriceCandidate = priceCandidates.find(
+    (c) => c.price != null && !priceCurrencyConflictsWithPresentment(c.price.currency, presentmentCurrency),
+  );
   const invalidPriceCandidate = priceCandidates.find((c) => c.priceValidity === "INVALID");
   if (validPriceCandidate) sources.price = validPriceCandidate.source;
   else if (invalidPriceCandidate) sources.price = invalidPriceCandidate.source;
