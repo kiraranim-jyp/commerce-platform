@@ -2,6 +2,7 @@ import { extractFromJsonLd, extractFromOpenGraph } from "../product-data-extract
 /** 🔴 WU-134 — 거부 판정은 **브랜드 규칙 owner** 가 한다(사본 금지). */
 import { resolveBrandName } from "../brand-resolver";
 import { extractSiteBrandName } from "../site-brand-name";
+import { extractShopifyActiveCurrency, priceCurrencyConflictsWithPresentment } from "../shopify-presentment-currency";
 import {
   extractShopifyHandle,
   fetchPlainHtml,
@@ -31,6 +32,15 @@ import type { SiteStrategy, SiteStrategyResult } from "./types";
  * 그대로 재사용해 동일하게 로케일을 벗긴다. shopify-market-probe.ts만 "여러
  * market의 실제 표시가를 의도적으로 비교"하는 목적이라 로케일을 그대로 쓴다. */
 
+/** 로그용 호스트 — 전체 URL·상품명은 남기지 않는다. */
+function safeHost(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return "(unparsed)";
+  }
+}
+
 /** .json/.js 둘 다 통화 정보가 없을 때만(.json은 보통 variants[].price_currency로
  * 있음 — 드문 경우) plain fetch로 HTML을 한 번 더 가져와 JSON-LD/OpenGraph 메타에서
  * 통화를 보강한다. 이미 통화가 있으면 추가 요청을 하지 않는다 — "가능하면 HTML을
@@ -49,6 +59,29 @@ async function fillMissingCurrency(
   const og = extractFromOpenGraph(html);
   const currency = jsonLd?.price?.currency || og.price?.currency;
   if (!currency) return result;
+  /**
+   * 🔴🔴 CURRENCY-FALLBACK-FIX(CPO 승인 2026-12-20) — **붙이기 전에 방문자 표시 통화와 대조한다.**
+   *
+   * 이 경로의 금액은 `.js`(통화 칸이 없다)에서 왔고, 기준 통화를 몰라 `?currency=` 없이
+   * 물었다면 **방문자 통화 금액** 이다(실측: 한국 접속에서 4곳이 KRW 금액을 줬다).
+   * 그런데 라벨은 페이지 JSON-LD/og 에서 온다 — Louise Misha 처럼 라벨을 상점 통화(EUR)로
+   * 고정한 테마면 «KRW 금액 + EUR 라벨» 이 된다(PR #31 이 막은 바로 그 오염의 다른 문).
+   * 🟢 페이지가 밝힌 표시 통화(`Shopify.currency.active`)와 라벨이 다르면 **붙이지 않는다** —
+   *    통화가 빈 채로 남아 가격은 «미확정» 이 된다. 금액·라벨을 고쳐 쓰지 않는다.
+   * 🟢 표시 통화를 밝히지 않는 페이지는 기존 동작 그대로다.
+   */
+  const presentment = extractShopifyActiveCurrency(html);
+  if (priceCurrencyConflictsWithPresentment(currency, presentment)) {
+    console.warn(
+      `[SHOPIFY-CURRENCY-FILL-REJECTED] ${JSON.stringify({
+        host: safeHost(url),
+        label: currency.toUpperCase(),
+        presentment,
+        reason: "LABEL_NOT_PRESENTMENT_CURRENCY",
+      })}`,
+    );
+    return result;
+  }
 
   return {
     ...result,

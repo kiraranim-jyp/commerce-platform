@@ -214,6 +214,28 @@ function recordCanonicalCurrencyMismatch(
   );
 }
 
+/**
+ * 🔵 CURRENCY-FALLBACK-FIX — 「응답에 통화가 없어 상점 통화를 붙였다」 관측. 기록하지 않는 것:
+ *    전체 URL · 상품명 · handle · 가격 원문(`recordCanonicalCurrencyMismatch` 와 같은 원칙).
+ */
+function recordShopifyCurrencyFallback(url: string, localePrefix: string, shopCurrency: string | null): void {
+  let host = "(unparsed)";
+  try {
+    host = new URL(url).hostname;
+  } catch {
+    /* 못 파싱해도 사유는 남긴다. */
+  }
+  console.warn(
+    `[SHOPIFY-CURRENCY-FALLBACK] ${JSON.stringify({
+      host,
+      stage: localePrefix ? "LOCALE_JSON" : "CANONICAL_JSON",
+      locale: localePrefix || null,
+      labeledAs: shopCurrency ?? "",
+      reason: "RESPONSE_CURRENCY_MISSING",
+    })}`,
+  );
+}
+
 /** N-4.18-Q2 P0-1(대표님 지시: "정상가와 현재 판매가가 같으면 중복 표시 안 함") —
  * compare_at_price가 있어도 현재가보다 크지 않으면(할인이 실제로 없으면) null.
  * 통화는 로케일 프리픽스가 있으면 compare_at_price_currency를, 없으면 매장
@@ -612,6 +634,14 @@ export async function fetchShopifyProductJson(
               : (shopCurrency ?? (variant.price_currency ?? "").toUpperCase()),
         }
       : undefined;
+  /**
+   * 🔵 CURRENCY-FALLBACK-FIX(CPO 승인 2026-12-20) — **계측만** 한다(동작 불변).
+   *    응답이 통화를 밝히지 않아 상점 기준 통화(또는 빈 값)를 붙인 순간을 남긴다.
+   *    조사 표본(12곳)에서는 0 회였다 — 운영 빈도를 재고 나서 처리 여부를 정한다.
+   */
+  if (price && variant?.price != null && !variant.price_currency?.trim()) {
+    recordShopifyCurrencyFallback(url, localePrefix, shopCurrency);
+  }
   const regularPrice = variant ? resolveRegularPrice(variant, price?.amount, localePrefix, shopCurrency) : undefined;
   // P-12A(대표님/CPO 지시, 2026-08-31) — "구매 가능 variant가 하나라도 있으면
   // 판매중"(availableVariant가 이미 이 기준으로 골라져 있다, 위 참고). variants가
