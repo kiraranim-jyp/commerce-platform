@@ -62,7 +62,10 @@ describe("SHIPPING-POLICY-01 ②: 국제배송비 줄이 «무엇 위에 서 있
     // 🔴 P0-C STEP 5 — 저장된 priceBreakdown 이 «있을 때만» 판매자 값이고,
     //    없으면 LEGACY_FALLBACK 이다. 그 둘을 모두 넘기는지 본다.
     expect(marketIntelligence).toContain("resolveOverseasShipping({");
-    expect(marketIntelligence).toContain("sellerEnteredKrw: product.priceBreakdown ? product.priceBreakdown.shippingKrw : undefined");
+    // 🔵 P1-A E-1 — 소싱 경로 미확인이면 null(UNKNOWN)을 넘긴다. 판매자 값 · undefined(LEGACY) 는 그대로.
+    expect(marketIntelligence).toMatch(
+      /sellerEnteredKrw: product\.priceBreakdown\s*\?\s*product\.priceBreakdown\.shippingKrw\s*:[\s\S]{0,200}?originSourcingUnknown\s*\?\s*null\s*:\s*undefined,/,
+    );
     expect(marketIntelligence).toContain("legacyFallbackKrw: DEFAULT_PRICE_BREAKDOWN_INPUT.shippingKrw");
     // status 는 손대지 않았다. 올리면 dataCompleteness·verdict 가 따라 움직인다.
     expect(marketIntelligence).toContain(`status: "estimated"`);

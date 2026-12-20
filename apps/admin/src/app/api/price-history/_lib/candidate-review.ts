@@ -1,4 +1,10 @@
-import { combineStockRecords, parseStockEvidenceRecord, type StockEvidenceRecord } from "./overseas-stock-probe";
+import {
+  combineStockRecords,
+  parseStockEvidenceRecord,
+  sizesFromShopifyStock,
+  stockRecordBasis,
+  type StockEvidenceRecord,
+} from "./overseas-stock-probe";
 import { canonicalizeProductUrl } from "@commerce/crawler";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -522,7 +528,17 @@ export async function recordStockEvidence(input: {
     if (!next) continue;
     found.add(row.candidate_url);
     const merged = combineStockRecords(parseStockEvidenceRecord(row.stock_evidence), next);
-    const { error: upErr } = await supabase.from("candidate_reviews").update({ [STOCK_COLUMN]: merged }).eq("id", row.id);
+    /**
+     * 🔵 P1-B E-3 — 이번 확인이 읽은 변형 옵션(옵션 축 하나)을 사이즈 선택지로 같이 남긴다.
+     *    🔴 근거가 없으면(실패·다축) 칸을 건드리지 않는다 — null 로 덮지 않는다.
+     */
+    const probedSizes = merged ? sizesFromShopifyStock(stockRecordBasis(merged)) : null;
+    const patch: Record<string, unknown> = { [STOCK_COLUMN]: merged };
+    if (probedSizes) patch[SIZES_COLUMN] = probedSizes;
+    let { error: upErr } = await supabase.from("candidate_reviews").update(patch).eq("id", row.id);
+    if (upErr && isMissingSizesColumn(upErr)) {
+      ({ error: upErr } = await supabase.from("candidate_reviews").update({ [STOCK_COLUMN]: merged }).eq("id", row.id));
+    }
     if (upErr) {
       if (isMissingStockColumn(upErr)) return { updated, noRow: 0, skipped: "NO_COLUMN" };
       console.warn(`[candidate-review] 재고 근거 저장 실패(${upErr.code}):`, upErr.message);

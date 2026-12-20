@@ -173,6 +173,25 @@ export function shopifyJsUrlFor(productUrl: string): { requestUrl: string; handl
 }
 
 const FETCH_TIMEOUT_MS = 10000;
+
+/** 리다이렉트 대상이 «`www.` 만 붙이거나 뗀 같은 호스트 · 같은 경로 · 같은 프로토콜» 이면 그 주소, 아니면 null. 순수. */
+export function wwwOnlyRedirect(requestUrl: string, location: string | null): string | null {
+  if (!location) return null;
+  let from: URL;
+  let to: URL;
+  try {
+    from = new URL(requestUrl);
+    to = new URL(location, requestUrl);
+  } catch {
+    return null;
+  }
+  const bare = (h: string) => h.toLowerCase().replace(/^www\./, "");
+  if (to.protocol !== "https:" || from.protocol !== "https:") return null;
+  if (to.hostname.toLowerCase() === from.hostname.toLowerCase()) return null;
+  if (bare(to.hostname) !== bare(from.hostname)) return null;
+  if (to.pathname !== from.pathname || to.port !== from.port) return null;
+  return `${to.origin}${to.pathname}`;
+}
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
 
 /**
@@ -198,7 +217,25 @@ export async function fetchShopifyJsStock(
     return unknown(base, "NETWORK_ERROR");
   }
   if (res.status === 429) return unknown(base, "RATE_LIMITED", 429);
-  if (res.status >= 300 && res.status < 400) return unknown(base, "REDIRECTED", res.status);
+  if (res.status >= 300 && res.status < 400) {
+    /**
+     * 🔵 P1-B E-3 — 같은 판매처의 `www.` 정규화 리다이렉트(경로 동일)만 «한 번» 따라간다.
+     *    실측(2026-12-20): junioredition.com · thefrontshop.com `.js` 가 301 → `www.` 같은 경로.
+     *    🔴 그 외(다른 호스트·다른 경로·두 번째 리다이렉트)는 그대로 REDIRECTED(UNKNOWN).
+     */
+    const next = wwwOnlyRedirect(t.requestUrl, res.headers.get("location"));
+    if (!next) return unknown(base, "REDIRECTED", res.status);
+    try {
+      res = await fetchOnce(next, {
+        headers: { Accept: "application/json", "User-Agent": UA },
+        signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      });
+    } catch {
+      return unknown(base, "NETWORK_ERROR");
+    }
+    if (res.status === 429) return unknown(base, "RATE_LIMITED", 429);
+    if (res.status >= 300 && res.status < 400) return unknown(base, "REDIRECTED", res.status);
+  }
   if (!res.ok) return unknown(base, "HTTP_ERROR", res.status);
   let text: string;
   try {

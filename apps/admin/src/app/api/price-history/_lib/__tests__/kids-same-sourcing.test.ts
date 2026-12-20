@@ -272,7 +272,8 @@ describe("S5 — 해외 후보 사이즈 운영 연결", () => {
   it("S-4 sink 는 판정이 고른 후보 facts 의 증거에서 사이즈를 옮기고 MI 가 그 값을 소싱 평가에 넘긴다", () => {
     expect(run).toMatch(/sizes: listedSizeOptions\(best\.facts\?\.evidence\),/);
     expect(mi).toMatch(/overseasSizesByUrl\.set\(e\.discoveredUrl, e\.sizes \?\? null\)/);
-    expect(mi).toMatch(/sizes: overseasSizesByUrl\.get\(r\.url\) \?\? null,/);
+    /** P1-B E-3 — 비어 있으면 Shopify `.js` 변형 옵션(재고 확인이 읽은 것)으로 채운다. */
+    expect(mi).toMatch(/sizes: overseasSizesByUrl\.get\(r\.url\) \?\? sizesFromStock\.get\(r\.url\) \?\? null,/);
   });
   it("S-5 사이즈는 판정·가격 집계 입력이 아니다(MI 안에서 e.sizes 를 읽는 곳은 소싱 맵 하나)", () => {
     expect(mi.match(/e\.sizes/g)?.length).toBe(1);

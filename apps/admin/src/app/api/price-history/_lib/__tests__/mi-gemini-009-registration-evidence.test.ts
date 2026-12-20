@@ -175,7 +175,7 @@ describe("C. 🟢 판정면에 닿지만 기존 판정을 바꾸지 않는다", 
   });
 
   it("🔴 sellerAction 계산이 geminiEvidence 를 보지 않는다", () => {
-    const i = INTEL.indexOf("computeSellerAction");
+    const i = INTEL.indexOf("computeSellerAction(") /* P1-A: 호출부를 본다(import 줄 아님) */;
     if (i > -1) {
       /** sellerAction 호출 인자 안에 gemini 가 없어야 한다. */
       const call = INTEL.slice(i, INTEL.indexOf(")", i) + 1);
