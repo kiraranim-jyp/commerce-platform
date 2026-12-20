@@ -1571,8 +1571,16 @@ export async function computeMarketIntelligence(
     recommendation?.marketCase ?? null,
     marketSignals.signals,
     guidanceFacts,
+    /** 🔵 E-7 — 상세 설명에서도 B 금액을 등록 가격처럼 적지 않는다(아래 요약과 같은 옵션). */
+    { registerPriceOwnedElsewhere: true },
   );
-  const sellingSummary = buildSellingSummary(recommendation?.marketCase ?? null, guidanceFacts);
+  /**
+   * 🔵 E-7 — 셀러 화면의 등록 가격 owner 는 「권장 판매가격」(A) 하나다. 이 요약은 판단·근거만
+   *    말하고 등록 금액(B·목표마진가)을 문장에 넣지 않는다. 계산(`recommendation`)은 불변.
+   */
+  const sellingSummary = buildSellingSummary(recommendation?.marketCase ?? null, guidanceFacts, {
+    registerPriceOwnedElsewhere: true,
+  });
   // MI-CONFIDENCE-1 — 같은 facts에서 "무엇이 확인됐는가"만 집계한다(새 점수 없음).
   const confidenceBasis = buildConfidenceBasis(guidanceFacts, marketSignals.signals);
 
