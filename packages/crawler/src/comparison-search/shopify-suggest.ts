@@ -39,6 +39,33 @@ interface ShopifySuggestResponse {
   };
 }
 
+/**
+ * 🔵🔵 E-4(2026-12-20) — **검색 목록 가격의 통화는 응답이 «스스로» 말한다.**
+ *
+ * 🔴 원인(실측) — 운영 DB 의 단위 오류 금액(kidbizkid CAD 26,400 · petitemaisonkids USD 34,500 …)이
+ *    같은 상품의 실제 가격(CAD 230 · USD 210)과 **엔화 환산 비율** 로 맞는다. Shopify Markets 는
+ *    방문 지역 통화로 값을 주는데(운영 출구가 그 지역이었다), 위 주석이 적은 대로 우리는
+ *    **등록부 통화(CAD/USD)를 붙였다** ⟹ 「×100 단위 오류」처럼 보인 것은 **통화 오표기** 였다.
+ * 🟢 Shopify 는 응답 헤더 `Set-Cookie: cart_currency=XXX` 로 그 응답의 표시 통화를 알려 준다
+ *    (실측: junioredition GBP · petitemaisonkids USD · kidbizkid CAD · nickis EUR).
+ * 🔴 그래서 — 쿠키가 있으면 **그 통화로** 적고, 없으면 **금액을 싣지 않는다**(추정 통화 금지).
+ *    🔴 등록부 통화와 다르면 금액은 그대로 두되 «그 통화» 로 남긴다(환산 0) — 이 값은 어차피
+ *    `UNVERIFIED_SEARCH` 라 금액 집계에 들어가지 않는다. 확정 가격은 상세(`.json`) 경로가
+ *    `price_currency` 와 대조해서 만든다.
+ */
+export function presentmentCurrencyFromHeaders(headers: Headers | null | undefined): string | null {
+  if (!headers) return null;
+  const list =
+    typeof (headers as Headers & { getSetCookie?: () => string[] }).getSetCookie === "function"
+      ? (headers as Headers & { getSetCookie: () => string[] }).getSetCookie()
+      : [headers.get("set-cookie") ?? ""];
+  for (const line of list) {
+    const m = /(?:^|[;,\s])cart_currency=([A-Za-z]{3})(?:;|,|\s|$)/.exec(line ?? "");
+    if (m) return m[1].toUpperCase();
+  }
+  return null;
+}
+
 /** junioredition.com 등 Shopify 기반 사이트의 공개 검색 제안 API. 인증 불필요, plain fetch. */
 export async function searchShopifySuggest(
   domain: string,
@@ -53,12 +80,14 @@ export async function searchShopifySuggest(
   if (!response.ok) throw new Error(`Shopify suggest API ${response.status}`);
 
   const data = (await response.json()) as ShopifySuggestResponse;
+  /** 🔵 E-4 — 등록부 통화가 아니라 응답의 표시 통화. 없으면 금액을 싣지 않는다. */
+  const shownCurrency = currency ? presentmentCurrencyFromHeaders(response.headers) : null;
   const products = data.resources?.results?.products ?? [];
 
   return products.map((p) => ({
     title: p.title ?? "",
     url: p.url ? `https://${domain}${p.url}` : `https://${domain}`,
-    price: p.price && currency ? { amount: Number(p.price), currency } : null,
+    price: p.price && shownCurrency ? { amount: Number(p.price), currency: shownCurrency } : null,
     imageUrl: p.image ?? null,
     confidence: 0,
     brand: p.vendor || undefined,
