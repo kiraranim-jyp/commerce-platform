@@ -5,7 +5,7 @@ import type { CanonicalProduct } from "@commerce/shared";
 import { getCoupangCredentials } from "../../../coupang/_lib/env";
 import { resolveCategoryV3 } from "../../../coupang/_lib/category-resolver-v3";
 import { computeSourceUrlKey, findReadyCategoryRecommendationCache } from "../../_lib/category-recommendation-cache";
-import { getSnapshotRaw, saveSnapshot } from "../../_lib/snapshot";
+import { getSnapshotRaw, saveSnapshotCategoryCache } from "../../_lib/snapshot";
 import type { ProductSnapshot } from "../../_lib/types";
 
 /**
@@ -20,17 +20,15 @@ import type { ProductSnapshot } from "../../_lib/types";
  * 신규 API 호출 없음 — /api/coupang/category-recommend가 이미 쓰는
  * resolveCategoryV3/getCoupangCredentials를 그대로 재사용한다.
  */
-/** BETA-SECURITY-2 — 소유자는 이미 소유권 검사를 통과해 읽어온 snapshot에서
- * 그대로 가져온다(새로 판단하지 않는다). */
+/**
+ * 🔴🔴 STALE-SAVE-LOCK(CPO 2026-12-20 ⑥) — **캐시 한 칸만** 잠금 저장한다.
+ * 전에는 처음 읽은 workspace 전체를 되써서, 외부 API 를 기다리는 사이 셀러가 저장한
+ * 편집을 덮을 수 있었다. 이제 `saveSnapshotCategoryCache` 가 `updated_at` 조건으로
+ * 최신 행을 다시 읽어 그 위에 캐시만 얹는다. 🔴 `product` 인자는 캐시만 꺼내 쓴다.
+ */
 async function persistCache(snapshot: ProductSnapshot, product: CanonicalProduct, workspaceId: string) {
-  return saveSnapshot({
-    id: snapshot.id,
-    sourceUrl: snapshot.sourceUrl,
-    title: snapshot.title,
-    thumbnailUrl: snapshot.thumbnailUrl,
-    workspace: { ...snapshot.workspace, canonicalProduct: product },
-    workspaceId,
-  });
+  const ok = await saveSnapshotCategoryCache(snapshot.id, workspaceId, product.categoryRecommendationCache);
+  return { ok };
 }
 
 export async function POST(_request: Request, { params }: { params: Promise<{ id: string }> }) {

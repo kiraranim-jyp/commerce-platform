@@ -45,6 +45,8 @@ export async function POST(request: Request) {
     title?: string | null;
     thumbnailUrl?: string | null;
     workspace?: SnapshotWorkspaceState;
+    /** 🔴 STALE-SAVE-LOCK — 화면이 «보고 고친» 내용 버전. update 에서 없으면 충돌이다. */
+    baseRevision?: number | null;
   } | null;
 
   if (!body?.sourceUrl || !body?.workspace) {
@@ -67,7 +69,13 @@ export async function POST(request: Request) {
     thumbnailUrl: body.thumbnailUrl ?? null,
     workspace: body.workspace,
     workspaceId: auth.user.workspaceId,
+    baseRevision: typeof body.baseRevision === "number" ? body.baseRevision : null,
   });
+
+  /** 🔴 STALE-SAVE-LOCK — 충돌은 409 다. DB 는 건드리지 않았고 최신 스냅샷을 같이 준다. */
+  if (!result.ok && result.conflict) {
+    return NextResponse.json(result, { status: 409 });
+  }
 
   if (isNewAnalysis && result.ok) {
     // 국내 가격 조사는 스냅샷 저장과 **별개의 단계**다. after()로 응답을 먼저

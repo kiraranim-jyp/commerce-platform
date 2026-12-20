@@ -54,7 +54,11 @@ function makeFakeSupabase() {
             written.push(ctx.payload);
             return Promise.resolve({ data: { id: "snap-1", workspace: ctx.payload.workspace }, error: null });
           }
-          return Promise.resolve({ data: priorWorkspace ? { workspace: priorWorkspace } : null, error: null });
+          /** 🔴 STALE-SAVE-LOCK(2026-12-20) — 잠금 조회는 행 전체(`updated_at` 포함)를 읽는다. */
+          return Promise.resolve({
+            data: priorWorkspace ? { id: "snap-1", workspace: priorWorkspace, updated_at: "2026-12-20T00:00:00.000000+00:00" } : null,
+            error: null,
+          });
         },
         single() {
           return Promise.resolve({ data: { id: "snap-1" }, error: null });
@@ -78,7 +82,8 @@ beforeEach(async () => {
 });
 afterEach(() => vi.restoreAllMocks());
 
-const base = { id: "snap-1", sourceUrl: "https://x.test/p/1", title: "t", thumbnailUrl: null, workspaceId: "ws-1" };
+/** 🔴 STALE-SAVE-LOCK — update 는 «보고 고친» 버전을 들고 온다. 기존 행은 revision 없음 = 0. */
+const base = { id: "snap-1", sourceUrl: "https://x.test/p/1", title: "t", thumbnailUrl: null, workspaceId: "ws-1", baseRevision: 0 };
 /** 🟢 수신 workspace — 🔴 `searchRun` 키가 **없다**(실제 클라이언트가 그렇다). */
 const incomingNoKey = { url: "https://x.test/p/1", activeTab: "source", items: [] } as never;
 const lastRun = () => written[written.length - 1]?.workspace as Record<string, unknown> | undefined;
@@ -97,8 +102,8 @@ describe("SEARCHRUN-PRESERVATION — UPDATE 분기", () => {
     priorWorkspace = { searchRun: { at: "old" } };
     await saveSnapshot({ ...base, workspace: { url: "u", searchRun: null } as never });
     expect(lastRun()?.searchRun).toBeNull();
-    /** 🔴 보존 조회를 **하지 않는다**(키가 있으므로). */
-    expect(selectCalls).toBe(0);
+    /** 🔴 STALE-SAVE-LOCK — 버전 확인 조회는 «한 번» 한다(전에는 0). 보존 판단은 키가 있으므로 하지 않는다. */
+    expect(selectCalls).toBe(1);
   });
 
   it("🔴 `searchRun: {}` 도 **명시적 입력** 이다 — 빈 객체로 저장한다", async () => {
@@ -119,11 +124,13 @@ describe("SEARCHRUN-PRESERVATION — UPDATE 분기", () => {
     expect(lastRun()).not.toHaveProperty("searchRun");
   });
 
-  it("🟢 기존 행 조회가 **실패해도** 저장을 죽이지 않는다(fail-soft)", async () => {
+  it("🔴 STALE-SAVE-LOCK — 기존 행을 읽지 못하면 **저장하지 않는다**(전에는 fail-soft 로 통째 교체)", async () => {
+    /* 🔴 계약 변경(CPO 승인 2026-12-20) — 버전을 확인할 수 없는 상태에서 교체하면 그것이 곧
+       「낡은 화면이 최신 DB 를 덮는」 사고다. 그래서 fail-soft 를 «fail-closed» 로 바꿨다. */
     priorWorkspace = null;
     const r = await saveSnapshot({ ...base, workspace: incomingNoKey });
-    expect(r.ok).toBe(true);
-    expect(lastRun()).not.toHaveProperty("searchRun");
+    expect(r.ok).toBe(false);
+    expect(written).toHaveLength(0);
   });
 
   it("🔴 **다른 workspace 칸을 손대지 않는다**", async () => {
