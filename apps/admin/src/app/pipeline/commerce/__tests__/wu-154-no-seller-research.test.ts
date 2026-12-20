@@ -86,7 +86,8 @@ describe("🟢 그러나 내부 공급 «경로» 는 지우지 않았다(엔진
    *    **자기 조건** 에 따라 runner 에 넘어간다. 그 둘이 한 조건에 묶이면 FAIL 한다.
    */
   it("B-2 🟢 재투입이 `candidateUrls` 와 **다른 칸·다른 조건** 으로 넘어간다", () => {
-    expect(ROUTE).toContain("listReviewedSameUrls");
+    /** 🔵 E-5 — 같은 질의가 출처까지 돌려주는 `listReviewedSameEntries` 로 바뀌었다(URL 규칙 동일). */
+    expect(ROUTE).toContain("listReviewedSameEntries(");
     expect(RUNNER).toContain("reviewedSameUrls");
     /** 🔴 자기 조건으로 넘어간다 — `candidateUrls` 가 비어도 재투입은 간다. */
     expect(ROUTE).toMatch(/reviewedSameUrls:\s*reviewedSameUrls\.length > 0/);

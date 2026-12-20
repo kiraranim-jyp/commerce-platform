@@ -218,7 +218,9 @@ describe("W — 배선(소스)", () => {
   const route = strip(readFileSync(join(__dirname, "../../check/route.ts"), "utf8"));
   const mi = strip(readFileSync(join(__dirname, "../market-intelligence.ts"), "utf8"));
   it("W-1 POST 이력 저장이 sink 의 사이즈를 넘긴다", () => {
-    expect(route).toMatch(/sizes: e\.sizes \?\? null,\s*source,/);
+    /** 🔵 E-5 — 행 변환이 `toSeenInput` 하나로 모였다(일반 기록·재투입 이어쓰기 공용). */
+    expect(route).toMatch(/const toSeenInput = \(e: GeminiTransientEvidence\) => \(\{[\s\S]*?sizes: e\.sizes \?\? null,\s*\}\);/);
+    expect(route).toContain("candidates: seen.map(({ e, source }) => ({ ...toSeenInput(e), source })),");
   });
   it("W-2 GET 복원기가 저장분 사이즈를 판정 입력이 아닌 소싱 맵으로 되돌린다", () => {
     expect(mi).toMatch(/soldOut: r\.soldOut,\s*sizes: r\.sizes \?\? null,\s*basis: null,/);

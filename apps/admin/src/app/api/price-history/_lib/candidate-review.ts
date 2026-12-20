@@ -397,9 +397,23 @@ export async function listReviewedSameUrls(input: {
   workspaceId: string;
   limit: number;
 }): Promise<string[]> {
+  return (await listReviewedSameEntries(input)).map((e) => e.url);
+}
+
+/**
+ * 🔵 E-5(2026-12-20) — 재투입 URL 과 **그 후보가 처음 온 출처** 를 같이 돌려준다.
+ *    🔴 출처를 지어내지 않는다 — 사람이 SAME 으로 확정한 **그 행의 source** 그대로다.
+ *    순서·중복 규칙·상한은 `listReviewedSameUrls` 와 **같다**(그 함수가 이것을 부른다).
+ */
+export async function listReviewedSameEntries(input: {
+  snapshotId: string;
+  originCode: string | null;
+  workspaceId: string;
+  limit: number;
+}): Promise<{ url: string; source: ReviewSource }[]> {
   if (input.limit <= 0) return [];
   const rows = await listCandidateReviews(input);
-  const urls: string[] = [];
+  const urls: { url: string; source: ReviewSource }[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
     if (r.humanVerdict !== "SAME") continue;
@@ -408,7 +422,7 @@ export async function listReviewedSameUrls(input: {
     const key = reviewKey(r.candidateUrl);
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push(r.candidateUrl);
+    urls.push({ url: r.candidateUrl, source: r.source });
     if (urls.length >= input.limit) break;
   }
   return urls;
@@ -554,6 +568,11 @@ export async function recordSeenCandidates(input: {
   originCode: string | null;
   workspaceId: string;
   candidates: readonly SeenCandidateInput[];
+  /**
+   * 🔵 E-5 — **없는 행만 넣는다**(이미 있는 행은 갱신하지 않는다). 재투입 후보를 새 스냅샷에
+   *    남길 때 쓴다 — 같은 스냅샷에 이미 있는 행의 **출처를 덮지 않기** 위해서다.
+   */
+  onlyMissing?: boolean;
 }): Promise<number> {
   const supabase = getSupabaseAdmin();
   if (!supabase || input.candidates.length === 0) return 0;
@@ -626,7 +645,7 @@ export async function recordSeenCandidates(input: {
       written += fresh.length;
     }
   }
-  for (const row of rows) {
+  for (const row of input.onlyMissing ? [] : rows) {
     const id = idByKey.get(row.candidate_url);
     if (!id) continue;
     /** 🔴 `workspace_id`/`snapshot_id`/`candidate_url` 는 키라서 **다시 쓰지 않는다**. */
@@ -786,4 +805,43 @@ export async function saveHumanVerdict(input: {
   }
   console.warn(`[candidate-review] 판단 저장 실패(${error.code}):`, error.message);
   return null;
+}
+
+/**
+ * ══════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 E-5(2026-12-20) — **사람이 확정한 동일상품을 새 스냅샷에도 남긴다**
+ * ══════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 원인 — 재투입(`REVIEWED_SAME`) 후보는 **다른 스냅샷** 의 사람 SAME 기록에서 온다
+ *    (`originCode` 축). 그런데 저장은 「그 행은 이미 이 표에 있다」는 전제로 **건너뛰었다**.
+ *    🔴 그 전제는 **같은 스냅샷** 에서만 참이다 ⟹ 새 스냅샷에는 행이 없어 GET 재진입이
+ *    첫 분석보다 근거를 적게 보여줬다(운영 실측 E-5).
+ * 🟢 그래서 — **그 스냅샷에 없는 행만** 넣는다(`onlyMissing`). 출처는 사람이 확정한 그 행의
+ *    **원래 source** 그대로다(`REVIEWED_SAME` 은 check constraint 에 없고 migration 은 범위 밖).
+ * 🔴🔴 **사람 판정은 복사하지 않는다** — `human_verdict` 칸을 쓰지 않으므로 새 행의 판정은
+ *    이번 분석의 **시스템 판정** 그대로다 ⟹ HOLD·EXCLUDE·DIFFERENT 가 SAME 으로 승격되지 않는다.
+ * 🔴 출처를 모르는 URL(이번 실행 사이 기록이 바뀐 경우)은 **적지 않는다** — 지어내지 않는다.
+ */
+export async function recordReviewedSameCarryover(input: {
+  snapshotId: string;
+  originCode: string | null;
+  workspaceId: string;
+  candidates: readonly Omit<SeenCandidateInput, "source">[];
+  entries: readonly { url: string; source: ReviewSource }[];
+}): Promise<number> {
+  const sourceByKey = new Map(input.entries.map((e) => [reviewKey(e.url), e.source] as const));
+  const carried: SeenCandidateInput[] = [];
+  for (const c of input.candidates) {
+    const source = sourceByKey.get(reviewKey(c.candidateUrl));
+    if (!source) continue;
+    carried.push({ ...c, source } as SeenCandidateInput);
+  }
+  if (carried.length === 0) return 0;
+  return recordSeenCandidates({
+    snapshotId: input.snapshotId,
+    originCode: input.originCode,
+    workspaceId: input.workspaceId,
+    candidates: carried,
+    onlyMissing: true,
+  });
 }
