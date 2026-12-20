@@ -2,6 +2,7 @@ import { PLATFORM_ADAPTERS, isVerifiedCategorySelected } from "@commerce/marketp
 import { UNRESOLVED_CATEGORY, type CategorySelection } from "@commerce/category";
 import { buildNaverProductPayload, validateNaverPayload, type ProductDetailOverride } from "@commerce/listing";
 import type { CanonicalProduct, PlatformId } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import {
   computePriceDecision,
   computeSellability,
@@ -365,7 +366,7 @@ async function computeSmartstoreReadiness(
   );
 
   const summary = computeNaverPayloadReadiness(validation);
-  const priceValid = product.priceValidity === "VALID";
+  const priceValid = isOriginalPriceUsable(product);
   const state = resolveRegistrationReadinessState(summary, priceValid, validation.kcStatus);
   const priorityItems = buildPriorityItems(summary, priceValid, "section-price");
 
@@ -394,7 +395,7 @@ function computeMarketplaceReadiness(
   // 계산한다 — 최종 등록 게이트(register route)는 이 계산을 그대로 쓰지
   // 않으므로, 이 카드는 "1차 판단"이지 최종 게이트와 100% 동일하지 않다.
   const summary = computeChecklistReadiness(listing.validations, listing.category);
-  const priceValid = product.priceValidity === "VALID";
+  const priceValid = isOriginalPriceUsable(product);
   const state = resolveRegistrationReadinessState(summary, priceValid);
   const priorityItems = buildPriorityItems(summary, priceValid, "section-price");
 
@@ -409,7 +410,7 @@ export async function computeSnapshotReadiness(
      (여기서 다시 조회하면 대시보드가 스냅샷마다 DB 를 한 번 더 왕복한다). */
   detailOverride?: ProductDetailOverride | null,
 ): Promise<SnapshotReadiness> {
-  const priceValid = product.priceValidity === "VALID";
+  const priceValid = isOriginalPriceUsable(product);
   const [registeredPlatforms, price] = await Promise.all([
     getRegisteredPlatforms(snapshotId),
     computePriceSummaryForSnapshot(snapshotId, product),

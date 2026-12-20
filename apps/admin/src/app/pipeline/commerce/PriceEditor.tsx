@@ -2,6 +2,7 @@
 
 import { useState, type ReactNode } from "react";
 import type { CanonicalProduct } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import { formatKrw } from "@commerce/pricing";
 import { EditableText } from "./EditableField";
 import { PRICE_SECTION_TITLE } from "./price-hierarchy";
@@ -92,7 +93,7 @@ export function PriceEditor({
   // N-3.54(CPO 지시) — 원본 가격을 못 읽었으면 "얼마로 팔 것인가"를 물을 수
   // 없다. 경고 배너 원본과 원본 가격 입력칸은 상세 계산(PriceCalculationDetail)이
   // 갖는다 — 같은 경고를 두 카드가 각자 그리면 셀러는 문제가 둘인 줄 안다.
-  const priceUnresolved = product.priceValidity !== "VALID" || recommendedPriceKrw == null;
+  const priceUnresolved = !isOriginalPriceUsable(product) || recommendedPriceKrw == null;
 
   // 최종 판매가격 표시값 — 아직 아무것도 확정하지 않았으면(priceOverrideKrw ==
   // null) 권장 판매가격을 그대로 비춰 보여주기만 한다(자동 커밋 아님).

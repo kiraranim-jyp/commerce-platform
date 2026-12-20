@@ -1,5 +1,5 @@
 import { computeVariantFinalPriceKrw } from "@commerce/pricing";
-import { getSelectedImageUrl, isRegistrationSafeImageUrl } from "@commerce/shared";
+import { getSelectedImageUrl, isOriginalPriceUsable, isRegistrationSafeImageUrl } from "@commerce/shared";
 
 import { hasRealProductOptions } from "./build-payload";
 /* P2-1 A — 「이 코드면 content 필수」를 문자열 "04" 로 다시 적지 않는다. */
@@ -256,7 +256,8 @@ export function validateNaverPayload(
   // 실측: Source Data 가격=0.00인데 아래 가격 계산은 배송비만으로 ₩15,400을
   // 만들어낸 모순). product.priceValidity가 VALID가 아니면 salePrice가
   // 얼마든 상관없이 BLOCKED — 이 상품은 원본 가격 자체를 신뢰할 수 없다.
-  if (input.product.priceValidity !== "VALID") {
+  // 🔴 VALID-ZERO-PRICE-01 — 「VALID」 문자열만 믿지 않는다(VALID · 금액 0 · 통화 빈칸 실재).
+  if (!isOriginalPriceUsable(input.product)) {
     blocked(
       fields,
       "originProduct.salePrice",

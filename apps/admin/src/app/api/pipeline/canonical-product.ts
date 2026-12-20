@@ -225,6 +225,13 @@ function buildCanonicalProductRaw(
   /** A-1 — 원소스가 명시한 대표 이미지의 id(`0000`…). 없으면 기존 로직. */
   sourceRepresentativeId?: string | null,
 ): CanonicalProduct {
+  /** 🔴 VALID-ZERO-PRICE-01 — 원본 가격이 «쓸 수 있는» 값인가(양수 금액 + 통화). */
+  const hasUsablePrice =
+    productData.price != null &&
+    Number.isFinite(productData.price.amount) &&
+    productData.price.amount > 0 &&
+    typeof productData.price.currency === "string" &&
+    productData.price.currency.trim() !== "";
   /* 🔴 대표 보장은 «여기 한 곳» 에서만 한다 — images 가 조립되는 유일한 지점이다.
      채널 어댑터에 두면 채널마다 다른 대표가 생긴다(LotteON 이 이미 gallery[0]
      폴백을 따로 갖고 있는 것이 그 증상이다). */
@@ -368,12 +375,21 @@ function buildCanonicalProductRaw(
     // 하위 computePriceBreakdown이 그대로 계산을 진행했다). 이제 값이 없으면
     // 0을 지어내지 않고, priceValidity로 그 이유(MISSING/INVALID)를 남긴다 —
     // PriceEditor/등록 게이트가 이 필드로 "계산해도 되는 값인지"를 판단한다.
-    price: field(
-      productData.price ?? { amount: 0, currency: "" },
-      "price",
-      sources,
-    ),
-    priceValidity: productData.priceValidity ?? (productData.price ? "VALID" : "MISSING"),
+    /* 🔴 VALID-ZERO-PRICE-01(CPO 승인 2026-12-21) — 쓸 수 있는 가격(양수 금액 +
+       통화)이 «없으면» 이 칸은 「원본에서 읽었다」를 주장하지 않는다:
+         · priceValidity 는 VALID 가 될 수 없다(상류가 VALID 라고 해도 MISSING)
+         · 출처 신뢰도 0 — JSON-LD 를 «발견» 했다는 사실만으로 90% 를 주지 않는다
+       운영에서 「VALID · 신뢰도 90% · {0, ""}」 스냅샷이 7건 있었고, 국내몰 4곳에서
+       현재 코드로 재현됐다. 상류(universal-extractor)도 고쳤지만 이 자리는 저장 직전의
+       마지막 길목이라 상류의 다른 경로가 같은 모양을 만들어도 여기서 끊는다. */
+    price: hasUsablePrice
+      ? field(productData.price!, "price", sources)
+      : { value: { amount: 0, currency: "" }, source: "ORIGINAL" as FieldSource, confidence: 0 },
+    priceValidity: hasUsablePrice
+      ? (productData.priceValidity ?? "VALID")
+      : productData.priceValidity && productData.priceValidity !== "VALID"
+        ? productData.priceValidity
+        : "MISSING",
     priceRawText: productData.priceRawText,
     // N-4.18-Q2 P0-1 — 크롤러가 실제로 정가(compare_at_price)를 찾았을 때만
     // 그대로 전달한다(지어내지 않음, field()로 감싸지 않는 이유는 이 값이
