@@ -3,6 +3,7 @@ import { fetchWithDomainRateLimit } from "../rate-limit/domain-rate-limiter";
 import { decodeHtmlEntities } from "./html-entities";
 import { productFactsFromListing } from "./seller-facts";
 import type { ComparisonCandidate } from "./types";
+import { observeEmptySearchPage } from "./empty-search-observer";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -113,5 +114,6 @@ export async function searchLittleluna(query: string): Promise<ComparisonCandida
     });
   }
 
+  observeEmptySearchPage({ domain: DOMAIN, requestUrl: url, response, html, candidateCount: candidates.length });
   return candidates;
 }
