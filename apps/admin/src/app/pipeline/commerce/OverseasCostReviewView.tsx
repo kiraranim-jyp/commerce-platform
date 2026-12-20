@@ -196,7 +196,11 @@ export function OverseasCostReviewView({ review: sourcing }: { review: SourcingC
     <details data-testid="cost-review-result" className="rounded-md border border-border p-2">
       <summary className="cursor-pointer font-medium">🧾 해외 판매처 원가 검토</summary>
       <p data-testid="cost-review-scope" className="mt-1 text-[11px] text-text-tertiary">
-        저장된 수집 기록 기준({sourcing.observedAt}) · 현재 가격·재고를 다시 확인한 값이 아닙니다. 공식 후보는 동일상품 판정에 더해
+        {/* 🔵 E-1·E-3 후속 — 이번 분석에서 재고를 확인한 후보가 있으면 머리 문구가 그 사실과 모순되지 않게 한다.
+            가격은 여전히 수집 기록 값이고, 재고 시점은 후보 줄이 따로 말한다. */}
+        {Object.values(sourcing.stockEvidence ?? {}).some((ev) => ev?.origin === "THIS_ANALYSIS")
+          ? `가격은 저장된 수집 기록 기준(${sourcing.observedAt})이고 현재 가격을 다시 확인한 값이 아닙니다. 재고는 후보마다 확인 시점을 따로 적습니다. 공식 후보는 동일상품 판정에 더해 `
+          : `저장된 수집 기록 기준(${sourcing.observedAt}) · 현재 가격·재고를 다시 확인한 값이 아닙니다. 공식 후보는 동일상품 판정에 더해 `}
         판매중·확인가·현지 통화·사이즈 호환을 모두 통과한 판매처입니다.
       </p>
       <p data-testid="cost-review-conclusion" className="mt-1">
