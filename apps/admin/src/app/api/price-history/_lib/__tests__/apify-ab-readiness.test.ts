@@ -38,8 +38,12 @@ describe("STEP A — 기존 Apify 연동 구조(코드 근거 · HTTP 0)", () =>
      */
     const raw = readFileSync(LIB("web-search-pool.ts"), "utf8");
     expect(raw).toContain("https://api.apify.com/v2/acts/");
-    /** 🔴 꼬리도 **같은 줄** 이라 같이 먹혔다 — 이것도 원문으로 본다. */
-    expect(raw).toContain("run-sync-get-dataset-items");
+    /**
+     * 🔵 E-2(2026-12-20) — run-sync 를 **비동기 실행(runs) + 같은 실행 대기 + abort** 로 바꿨다.
+     *    run-sync 는 우리가 끊어도 Apify 실행이 계속돼 비용만 나가고 결과가 버려졌다.
+     */
+    expect(raw).toContain("/acts/${ACTOR}/runs`");
+    expect(raw).not.toContain("run-sync-get-dataset-items`");
   });
 
   it("P-2 🟢 검색어 전달 형식과 실행 파라미터가 고정이다", () => {

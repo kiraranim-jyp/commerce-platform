@@ -614,6 +614,10 @@ export async function POST(request: Request) {
             errorStatus: m.errorStatus ?? null,
             errorCode: m.errorCode ?? null,
             timeout: m.timeout ?? null,
+            /** 🔵 E-2 — 소요 시간 · 부분 회수 · 실행 상태(이름만). 토큰 자리 없음. */
+            elapsedMs: m.elapsedMs ?? null,
+            partial: m.partial ?? null,
+            runStatus: m.runStatus ?? null,
           }
         : null,
       /**
