@@ -582,6 +582,12 @@ export interface CanonicalProduct {
    * 🔴 판정 입력이 아니다(보존 · 속성 상태 계산용). 없으면 「기록 없음」(과거 스냅샷 backfill 0).
    */
   pageEvidence?: PageEvidenceSnapshot;
+  /**
+   * 🔵 ORIGIN-MODEL-CODE-01 — 브랜드 공식몰의 사이즈별 SKU 공통부에서 읽은 제조사 품번.
+   * 🔴 공식몰이 아니거나 공통부가 불명확하면 칸 자체가 없다(품번 미확인).
+   * 🔴 원상품 품번 결정 순서의 «마지막» 이다 — 설명·제목·URL 에서 읽은 값을 덮지 않는다.
+   */
+  officialVariantModelCode?: { value: string; basis: "COMMON_SKU_PREFIX"; variantCount: number };
   /** Sprint A-2.5(Category Resolver 2.0) — schema.org Product.category(있으면).
    * breadcrumbPath와 같은 급의 "사이트 자체 분류" 신호. */
   jsonLdCategory?: string;

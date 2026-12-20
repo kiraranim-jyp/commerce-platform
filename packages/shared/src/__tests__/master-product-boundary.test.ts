@@ -97,9 +97,11 @@ describe("① 분류되지 않은 필드는 «없다»", () => {
   /* CORE SPRINT 3 STEP 4-D(2026-12-16) — 53 → 54. `pageEvidence`(수집 시점 원상품 페이지 증거)를
      추가했고 이 가드가 다시 «제 일을 했다». SOURCE 로 분류했다 — 원본 사이트에서 «관측한 사실» 이고
      셀러가 편집하지 않으며 판매 채널로 나가지 않는다(breadcrumbPath · jsonLdCategory 와 같은 층). */
-  it("두 목록의 개수가 같다 — 현재 54칸", () => {
+  /* 🔵 ORIGIN-MODEL-CODE-01(CPO 승인 2026-12-20) — 54 → 55. `officialVariantModelCode`(공식몰 사이즈별 SKU 공통부에서
+     읽은 품번의 «값 + 근거»)를 추가했다. 원본 사이트에서 관측한 사실이라 SOURCE 다. */
+  it("두 목록의 개수가 같다 — 현재 55칸", () => {
     expect(DECLARED.length).toBe(MAPPED.length);
-    expect(MAPPED.length).toBe(54);
+    expect(MAPPED.length).toBe(55);
   });
 });
 
@@ -124,7 +126,7 @@ describe("② 층별 구성이 CPO 확정 구조와 같다", () => {
     /* NAVER-CHANNEL-NOTICE-OVERRIDES-03 — 6 → 7 (channelNoticeOverrides). */
     ["COMMERCE_BINDING", 7],
     /* CORE SPRINT 3 STEP 4-D — 7 → 8 (pageEvidence · 원본 관측 사실). */
-    ["SOURCE", 8],
+    ["SOURCE", 9],
     ["LEGACY", 2],
   ])("%s = %d칸", (layer, expected) => {
     /* 숫자를 박아 두는 이유: 분류가 «조용히» 움직이는 것을 막는다. 새 필드를

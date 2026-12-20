@@ -187,6 +187,8 @@ export const MASTER_FIELD_GROUP = {
   jsonLdCategory: "SOURCE",
   /** 🔵 4-D — 수집 시점 원상품 페이지 증거(출처 데이터 · 판정 입력 아님). */
   pageEvidence: "SOURCE",
+  /** 🔵 ORIGIN-MODEL-CODE-01 — 공식몰 SKU 공통부에서 읽은 품번의 근거(값 + 근거). */
+  officialVariantModelCode: "SOURCE",
   shopifyTags: "SOURCE",
   shopifyProductType: "SOURCE",
 
