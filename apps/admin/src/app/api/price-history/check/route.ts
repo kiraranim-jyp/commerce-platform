@@ -24,13 +24,12 @@ import { runPriceCheck } from "../_lib/run-price-check";
 /** 🔴 WU-131 — 후보 «이력» 의 생산자. `domestic_product_links` 와 **다른 표** 다. */
 /** 🔴 WU-132 ⑥ — 그 이력을 **다음 조회의 입력으로** 되돌리는 읽기 경로. */
 import {
+  listReviewedSameUrls,
   listSnapshotVerifiedSameKeys,
   listCeoJudgmentsForReuse,
   type CeoJudgmentReuse,
   recordSeenCandidates,
   recordReviewedSameCarryover,
-  listReviewedSameEntries,
-  type ReviewSource,
   listSnapshotCandidateReviews,
   recordStockEvidence,
   reviewKey,
@@ -306,20 +305,14 @@ export async function POST(request: Request) {
    * 🔴 상한은 붙여넣기 경로와 **같은 상수** 다 — 재투입이 fetch 비용이기 때문이다.
    */
   let reviewedSameUrls: string[] = [];
-  /**
-   * 🔵 E-5 — URL 과 «원래 출처». 새 스냅샷에 이어 쓸 때 출처를 지어내지 않기 위해서다.
-   *    URL 목록은 `listReviewedSameUrls` 와 같은 순서·중복규칙·상한이다(그 함수가 이것을 부른다).
-   */
-  let reviewedSameEntries: { url: string; source: ReviewSource }[] = [];
   try {
     const dnaForReuse = buildProductIdentityDna(product);
-    reviewedSameEntries = await listReviewedSameEntries({
+    reviewedSameUrls = await listReviewedSameUrls({
       snapshotId,
       originCode: dnaForReuse.brandModelCode ? dnaForReuse.brandModelCode.toUpperCase() : null,
       workspaceId: auth.user.workspaceId,
       limit: MAX_SUPPLIED_CANDIDATE_URLS,
     });
-    reviewedSameUrls = reviewedSameEntries.map((e) => e.url);
   } catch {
     /* 🔴 이력 조회 실패가 가격확인 자체를 깨뜨리지 않는다. */
   }
@@ -938,7 +931,40 @@ export async function POST(request: Request) {
       ...(domesticShop.geminiEvidence ?? []).map((e: GeminiTransientEvidence) => ({ e, source: "GEMINI" as const })),
       ...(domesticShop.urlCandidateEvidence ?? []).map((e: GeminiTransientEvidence) => ({ e, source: "SELLER_URL" as const })),
     ];
-    /** 🔵 E-5 — 후보 한 건 → 이력 행. 일반 기록과 재투입 이어쓰기가 «같은» 변환을 쓴다. */
+    if (seen.length > 0) {
+      await recordSeenCandidates({
+        snapshotId,
+        originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null,
+        workspaceId: auth.user.workspaceId,
+        candidates: seen.map(({ e, source }) => ({
+          candidateUrl: e.discoveredUrl,
+          candidateDomain: e.domain,
+          candidateTitle: e.title,
+          priceAmount: e.priceAmount,
+          priceCurrency: e.priceCurrency,
+          market: e.market,
+          /** 🟢 MI 산출을 **그대로** 보관한다 — 가공하지 않는다. */
+          systemVerdict: e.crossSellerVerdict,
+          matchTruth: e.matchTruth,
+          priceTier: e.priceTier,
+          blockers: [...e.crossSellerBlockers, ...e.crossSellerConflicts],
+          /**
+           * 🔵🔵 CANDIDATE-UX-REFINE-04 B — **재진입 복원용 세 칸**(migration 081).
+           * 🔴 지어내지 않는다 — 운영 evidence 가 든 값을 **그대로** 옮긴다.
+           * 🔴 `matchReasons` 는 **보관 전용** 이다(셀러 카드엔 안 나간다 · `-02`/`-03`) —
+           *    `isModelCodeOnlyReference` 게이트 입력이라 없으면 재진입에서
+           *    「🟡 품번 충돌 · 참고」 군이 사라진다.
+           */
+          priceStatus: e.priceStatus,
+          soldOut: e.soldOut,
+          matchReasons: e.matchReasons,
+          /** 🔵 SPRINT 6(migration 086) — 사이즈 선택지 원문 그대로(없으면 null). 재진입 복원용. */
+          sizes: e.sizes ?? null,
+          source,
+        })),
+      });
+    }
+    /** 🔵 E-5 — 후보 한 건 → 이력 행. 재투입 이어쓰기용(위 일반 기록과 같은 칸 · 같은 순서). */
     const toSeenInput = (e: GeminiTransientEvidence) => ({
           candidateUrl: e.discoveredUrl,
           candidateDomain: e.domain,
@@ -964,27 +990,18 @@ export async function POST(request: Request) {
           /** 🔵 SPRINT 6(migration 086) — 사이즈 선택지 원문 그대로(없으면 null). 재진입 복원용. */
           sizes: e.sizes ?? null,
     });
-    if (seen.length > 0) {
-      await recordSeenCandidates({
-        snapshotId,
-        originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null,
-        workspaceId: auth.user.workspaceId,
-        candidates: seen.map(({ e, source }) => ({ ...toSeenInput(e), source })),
-      });
-    }
     /**
      * 🔵🔵 E-5 — **재투입(사람 SAME) 후보를 이 스냅샷에도 남긴다.**
      * 🔴 그 스냅샷에 **없는 행만**(`onlyMissing`) · 출처는 사람이 확정한 행의 **원래 source** ·
      *    🔴 사람 판정은 **복사하지 않는다**(시스템 판정만 저장 → 승격 0). 상세는 owner 주석.
      */
     const reviewed = (domesticShop.reviewedSameEvidence ?? []) as GeminiTransientEvidence[];
-    if (reviewed.length > 0 && reviewedSameEntries.length > 0) {
+    if (reviewed.length > 0) {
       await recordReviewedSameCarryover({
         snapshotId,
         originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null,
         workspaceId: auth.user.workspaceId,
         candidates: reviewed.map((e) => toSeenInput(e)),
-        entries: reviewedSameEntries,
       });
     }
   } catch {

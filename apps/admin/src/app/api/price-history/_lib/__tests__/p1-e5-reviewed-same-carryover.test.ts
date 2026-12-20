@@ -129,7 +129,7 @@ describe("E-5 재투입 후보 이어쓰기", () => {
 
   it("R-6 🔴 배선 — 일반 기록 «뒤» · 재고 근거 저장 «앞» 에서 이어쓴다(재고는 행이 있어야 저장된다)", () => {
     const route = readFileSync(join(__dirname, "..", "..", "check", "route.ts"), "utf8");
-    const seenAt = route.indexOf("candidates: seen.map(({ e, source }) => ({ ...toSeenInput(e), source })),");
+    const seenAt = route.indexOf("candidates: seen.map(({ e, source }) => ({");
     const carryAt = route.indexOf("await recordReviewedSameCarryover({");
     const stockAt = route.indexOf("await recordStockEvidence({");
     expect(seenAt).toBeGreaterThan(0);

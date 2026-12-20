@@ -397,23 +397,9 @@ export async function listReviewedSameUrls(input: {
   workspaceId: string;
   limit: number;
 }): Promise<string[]> {
-  return (await listReviewedSameEntries(input)).map((e) => e.url);
-}
-
-/**
- * 🔵 E-5(2026-12-20) — 재투입 URL 과 **그 후보가 처음 온 출처** 를 같이 돌려준다.
- *    🔴 출처를 지어내지 않는다 — 사람이 SAME 으로 확정한 **그 행의 source** 그대로다.
- *    순서·중복 규칙·상한은 `listReviewedSameUrls` 와 **같다**(그 함수가 이것을 부른다).
- */
-export async function listReviewedSameEntries(input: {
-  snapshotId: string;
-  originCode: string | null;
-  workspaceId: string;
-  limit: number;
-}): Promise<{ url: string; source: ReviewSource }[]> {
   if (input.limit <= 0) return [];
   const rows = await listCandidateReviews(input);
-  const urls: { url: string; source: ReviewSource }[] = [];
+  const urls: string[] = [];
   const seen = new Set<string>();
   for (const r of rows) {
     if (r.humanVerdict !== "SAME") continue;
@@ -422,11 +408,12 @@ export async function listReviewedSameEntries(input: {
     const key = reviewKey(r.candidateUrl);
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push({ url: r.candidateUrl, source: r.source });
+    urls.push(r.candidateUrl);
     if (urls.length >= input.limit) break;
   }
   return urls;
 }
+
 
 /**
  * 「이번 조회에서 본 후보」를 남긴다(= 📚 이력의 생산자).
@@ -827,9 +814,19 @@ export async function recordReviewedSameCarryover(input: {
   originCode: string | null;
   workspaceId: string;
   candidates: readonly Omit<SeenCandidateInput, "source">[];
-  entries: readonly { url: string; source: ReviewSource }[];
+  /** 🟢 테스트 주입점 — 운영은 비워 두고 사람 SAME 기록에서 원래 출처를 읽는다. */
+  entries?: readonly { url: string; source: ReviewSource }[];
 }): Promise<number> {
-  const sourceByKey = new Map(input.entries.map((e) => [reviewKey(e.url), e.source] as const));
+  if (input.candidates.length === 0) return 0;
+  const entries =
+    input.entries ??
+    (await listReviewedSameEntries({
+      snapshotId: input.snapshotId,
+      originCode: input.originCode,
+      workspaceId: input.workspaceId,
+      limit: 200,
+    }));
+  const sourceByKey = new Map(entries.map((e) => [reviewKey(e.url), e.source] as const));
   const carried: SeenCandidateInput[] = [];
   for (const c of input.candidates) {
     const source = sourceByKey.get(reviewKey(c.candidateUrl));
@@ -844,4 +841,32 @@ export async function recordReviewedSameCarryover(input: {
     candidates: carried,
     onlyMissing: true,
   });
+}
+
+/**
+ * 🔵 E-5(2026-12-20) — 재투입 URL 과 **그 후보가 처음 온 출처** 를 같이 돌려준다.
+ *    🔴 출처를 지어내지 않는다 — 사람이 SAME 으로 확정한 **그 행의 source** 그대로다.
+ *    순서·중복 규칙·상한은 `listReviewedSameUrls` 와 **같다**(그 함수가 이것을 부른다).
+ */
+export async function listReviewedSameEntries(input: {
+  snapshotId: string;
+  originCode: string | null;
+  workspaceId: string;
+  limit: number;
+}): Promise<{ url: string; source: ReviewSource }[]> {
+  if (input.limit <= 0) return [];
+  const rows = await listCandidateReviews(input);
+  const urls: { url: string; source: ReviewSource }[] = [];
+  const seen = new Set<string>();
+  for (const r of rows) {
+    if (r.humanVerdict !== "SAME") continue;
+    /** 🔴 저장 키와 **같은 정규화기** 로 접는다 — 두 축(snapshot/originCode)에서
+     *  같은 URL 이 두 행으로 올 수 있다(부분 유니크가 둘이다 · WU-131 계약 ⒝). */
+    const key = reviewKey(r.candidateUrl);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    urls.push({ url: r.candidateUrl, source: r.source });
+    if (urls.length >= input.limit) break;
+  }
+  return urls;
 }
