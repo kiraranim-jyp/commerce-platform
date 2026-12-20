@@ -39,7 +39,16 @@ import { assertExternalCallAllowed } from "@commerce/shared";
 
 /** 🔴 공급자 고정 — 이 WU 의 범위는 「연결」이고 provider 선택이 아니다. */
 const ACTOR = "apify~google-search-scraper";
-const ENDPOINT = `https://api.apify.com/v2/acts/${ACTOR}/run-sync-get-dataset-items`;
+/**
+ * 🔴🔴 E-2(2026-12-20) — **run-sync-get-dataset-items 를 쓰지 않는다.**
+ *    그 엔드포인트는 우리가 60초에 연결을 끊어도 Apify 쪽 실행이 **끝까지 돌아**
+ *    비용은 나가고 결과는 버려졌다(운영 searchRun 실측 — 12-19 9건 중 4건 timeout).
+ * 🟢 그래서 **비동기 실행(runs) → 같은 실행을 기다림 → 데이터셋 회수** 로 간다.
+ *    예산을 넘기면 **그때까지 쌓인 페이지를 회수하고 실행을 중단(abort)** 한다.
+ * 🔴 **새 검색을 하지 않는다** — 기다리는 것은 «같은 실행» 이고 질의는 여전히 1회다.
+ */
+const APIFY_BASE = "https://api.apify.com/v2";
+const RUNS_ENDPOINT = `https://api.apify.com/v2/acts/${ACTOR}/runs`;
 
 /**
  * 🔴 **상품당 1회.** 이 상수를 올리는 것은 「1 Product = 1 Search」 계약을 깨는 일이고
@@ -99,7 +108,11 @@ export const SEARCH_COUNTRY_CODE = "kr";
 export const SEARCH_LANGUAGE_CODE = "ko";
 const RESULTS_PER_PAGE = 20;
 /** 🔴 외부 호출이 오래 끌면 셀러 화면이 멈춘다 — 끊고 「실패」로 적는다. */
-const TIMEOUT_MS = 60_000;
+const TIMEOUT_MS = 100_000;
+/** 🟢 Apify `waitForFinish` 상한(초) — 한 번의 대기 요청이 기다릴 수 있는 최대값. */
+const APIFY_WAIT_MAX_S = 60;
+/** 🔴 대기 요청 하나가 응답을 못 받을 때 끊는 여유(대기 초 + 이 값). */
+const APIFY_REQUEST_SLACK_MS = 15_000;
 
 export type WebSearchSkipReason =
   /** 🔴 품번이 없어 질의를 만들지 않았다(fallback 금지). */
@@ -152,6 +165,18 @@ export interface WebSearchPoolMetrics {
   errorCode: string | null;
   /** 🔴 **timeout 인가** — `TIMEOUT_MS` 로 우리가 끊은 경우 `true`. */
   timeout: boolean;
+  /**
+   * 🔵 E-2 — **검색에 실제로 걸린 시간(ms).** 실행 시작부터 결과 회수(또는 실패)까지.
+   *    🔴 호출하지 않았으면 null.
+   */
+  elapsedMs?: number | null;
+  /**
+   * 🔵 E-2 — **예산을 넘겨 «도중까지» 회수했다.** `timeout:true` 이면서 URL 이 있으면
+   *    `partial:true` · `failed:false` 다 ⟹ 「시간초과」와 「결과 0」이 갈린다.
+   */
+  partial?: boolean;
+  /** 🔵 E-2 — Apify 실행 상태(SUCCEEDED · RUNNING · FAILED …). 이름만 남긴다. */
+  runStatus?: string | null;
 }
 
 export interface WebSearchPoolResult {
@@ -189,6 +214,10 @@ interface ApifySearchOutcome {
   urls: string[];
   /** 🔴 **중복 제거 «전»** 의 페이지별 raw 수. */
   perPage: number[];
+  /** 🔵 E-2 — 예산 초과로 도중에 회수했는가. */
+  partial?: boolean;
+  /** 🔵 E-2 — Apify 실행 상태. */
+  runStatus?: string | null;
 }
 
 /**
@@ -244,22 +273,76 @@ async function readErrorType(res: Response): Promise<string | null> {
   }
 }
 
-async function apifySearch(query: string, token: string): Promise<ApifySearchOutcome> {
+/** 🔵 E-2 — Apify 실행 객체 중 우리가 읽는 칸. */
+interface ApifyRun {
+  id?: string;
+  status?: string;
+  defaultDatasetId?: string;
+}
+const APIFY_TERMINAL = new Set(["SUCCEEDED", "FAILED", "ABORTED", "TIMED-OUT"]);
+
+/** 🔵 E-2 — Apify 쪽 실행이 실패로 끝났다. 🔴 상태 이름만 싣는다. */
+class SearchRunError extends Error {
+  readonly code: string;
+  constructor(status: string) {
+    super(`search run ${status}`);
+    this.name = "SearchRunError";
+    this.code = status.slice(0, APIFY_ERROR_TYPE_MAX);
+  }
+}
+
+/** 🔴 요청 하나마다 상한을 둔다 — 응답이 안 오면 끊는다(토큰이 URL 에 있으므로 오류를 그대로 올리지 않는다). */
+async function apifyFetch(url: string, init: RequestInit, limitMs: number): Promise<Response> {
   const controller = new AbortController();
-  /** 🔴 **우리가 끊었는지** 를 구분한다 — provider 가 끊은 것과 섞이면 CASE T 를 못 가른다. */
-  let abortedByTimeout = false;
-  const timer = setTimeout(() => {
-    abortedByTimeout = true;
-    controller.abort();
-  }, TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), Math.max(1_000, limitMs));
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function parseItems(raw: unknown): { urls: string[]; perPage: number[] } {
+  const items: ApifySearchItem[] = Array.isArray(raw) ? (raw as ApifySearchItem[]) : [];
   /**
-   * 🔵 V8 PART 1 — **Preview 에서 실제 Apify 크롤링을 부르지 않는다**(CPO 결정 ①).
-   * 🔴 자격증명이 «있다» 는 이유로 호출하지 않는다 — 정책은 환경만 본다.
-   * 🟢 이 파일의 실제 외부 호출은 이 한 곳이다(ENDPOINT POST).
+   * 🔴🔴🔴 SEARCH-SUPPLY — **`items[0]` 만 읽으면 2페이지가 버려진다.** provider 는
+   *    페이지당 item 하나를 돌려준다 ⟹ **모든 item 을 이어 붙인다**(1페이지가 먼저 ·
+   *    같은 URL 은 한 번만). 🔴 페이지별 raw 수는 **중복 제거 전에** 센다.
+   */
+  const seen = new Set<string>();
+  const urls: string[] = [];
+  const perPage: number[] = [];
+  for (const item of items) {
+    const page = item?.organicResults ?? [];
+    perPage.push(page.length);
+    for (const o of page) {
+      const u = o.url;
+      if (typeof u !== "string" || u.length === 0) continue;
+      if (seen.has(u)) continue;
+      seen.add(u);
+      urls.push(u);
+    }
+  }
+  return { urls, perPage };
+}
+
+async function apifySearch(query: string, token: string): Promise<ApifySearchOutcome> {
+  const started = Date.now();
+  const remaining = () => TIMEOUT_MS - (Date.now() - started);
+  const t = `token=${encodeURIComponent(token)}`;
+  const waitSeconds = () => Math.max(0, Math.min(APIFY_WAIT_MAX_S, Math.floor(remaining() / 1000)));
+
+  /**
+   * 🔴🔴 V9 — **외부 호출 기본 거부.** 운영 배포만 기본 허용이고 로컬·CI·Preview 는
+   *    `ALLOW_APIFY`류 명시 opt-in 이 없으면 여기서 멈춘다. 🔴 이 파일의 첫 외부 호출
+   *    (실행 시작 POST) «앞» 이어야 한다 — 뒤의 대기·회수·abort 는 같은 실행의 연장이다.
    */
   assertExternalCallAllowed("APIFY");
-  try {
-    const res = await fetch(`${ENDPOINT}?token=${encodeURIComponent(token)}`, {
+  /** ① 실행 시작 — 🔴 **질의는 1회** 다. 입력은 그 전과 같다. */
+  const firstWait = waitSeconds();
+  const res = await apifyFetch(
+    `${RUNS_ENDPOINT}?${t}&waitForFinish=${firstWait}`,
+    {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -268,63 +351,69 @@ async function apifySearch(query: string, token: string): Promise<ApifySearchOut
         resultsPerPage: RESULTS_PER_PAGE,
         /**
          * 🔴🔴 **STEP A 롤백(2026-11-14)** — `countryCode` 를 **뺐다.**
-         *    실측 A/B(같은 상품 b226tc174 · 같은 질의 · 배포 전후):
-         *    organic **2 → 0**(2회 연속 · `failed=false` 이므로 「결과가 없다」).
-         *    🔴 내 가설(「국내가 늘어난다」)이 **반증됐다** — 따옴표 둘로 이미 좁은
-         *       질의에 한국 색인 제한이 겹쳐 **전체가 0** 이 됐다.
-         * 🔵 `languageCode` 는 **임의로 결정하지 않는다**(CPO 명시) — 유지한 채로 두고
-         *    별도 비교 측정 대상으로 남긴다.
+         *    실측 A/B: organic **2 → 0**(2회 연속 · 「결과가 없다」).
+         * 🔵 `languageCode` 는 **임의로 결정하지 않는다**(CPO 명시) — 유지한다.
          */
         languageCode: SEARCH_LANGUAGE_CODE,
         saveHtml: false,
         saveHtmlToKeyValueStore: false,
       }),
-      signal: controller.signal,
-    });
-    /** 🔴 **토큰이 URL 에 있으므로 `res.url`/오류 본문을 로그에 싣지 않는다.** */
-    /** 🔴 본문을 **읽고 나서** 던진다 — 전에는 버려서 401 의 사유가 사라졌다. */
-    if (!res.ok) throw new SearchHttpError(res.status, await readErrorType(res));
-    const items = (await res.json()) as ApifySearchItem[];
-    /**
-     * ════════════════════════════════════════════════════════════════════════
-     * 🔴🔴🔴 SEARCH-SUPPLY — **`items[0]` 만 읽으면 2페이지가 버려진다**
-     * ════════════════════════════════════════════════════════════════════════
-     *
-     * 🔴 provider 는 **페이지당 item 하나** 를 돌려준다. 그래서 `maxPagesPerQuery` 만
-     *    2 로 올리고 이 줄을 그대로 두면 **변경이 no-op** 이다(비용만 늘고 후보는 그대로).
-     * 🟢 그래서 **모든 item 의 `organicResults` 를 이어 붙인다.**
-     * 🔴 **질의는 여전히 하나다** — 페이지를 합치는 것이지 검색을 늘리는 것이 아니다.
-     * 🔴 **순서를 유지한다**(1페이지가 먼저) · 같은 URL 은 **한 번만** 싣는다 —
-     *    뒤 단계(`collectUrlCandidatePool`)가 중복을 또 거르지만, 여기서 합치면서
-     *    생기는 중복을 **분모에 넣지 않기** 위해서다(「Search 18」이 거짓이 되지 않게).
-     */
-    const seen = new Set<string>();
-    const urls: string[] = [];
-    /** 🔴 페이지별 raw 수를 **중복 제거 전에** 센다 — 그래야 「page1/page2/dedupe」가 갈린다. */
-    const perPage: number[] = [];
-    for (const item of items) {
-      const page = item?.organicResults ?? [];
-      perPage.push(page.length);
-      for (const o of page) {
-        const u = o.url;
-        if (typeof u !== "string" || u.length === 0) continue;
-        if (seen.has(u)) continue;
-        seen.add(u);
-        urls.push(u);
-      }
+    },
+    firstWait * 1000 + APIFY_REQUEST_SLACK_MS,
+  );
+  /** 🔴 **토큰이 URL 에 있으므로 `res.url`/오류 본문을 로그에 싣지 않는다.** */
+  if (!res.ok) throw new SearchHttpError(res.status, await readErrorType(res));
+  let run = ((await res.json()) as { data?: ApifyRun })?.data ?? {};
+  if (!run.id || !run.defaultDatasetId) throw new SearchRunError("NO_RUN_ID");
+  const runId: string = run.id;
+  const datasetId: string = run.defaultDatasetId;
+
+  /** ② **같은 실행** 을 예산 안에서 기다린다 — 새 검색이 아니다. */
+  while (!APIFY_TERMINAL.has(String(run.status)) && remaining() > 2_000) {
+    const w = waitSeconds();
+    const r = await apifyFetch(
+      `${APIFY_BASE}/actor-runs/${encodeURIComponent(runId)}?${t}&waitForFinish=${w}`,
+      { method: "GET" },
+      w * 1000 + APIFY_REQUEST_SLACK_MS,
+    );
+    if (!r.ok) throw new SearchHttpError(r.status, await readErrorType(r));
+    run = ((await r.json()) as { data?: ApifyRun })?.data ?? run;
+  }
+
+  const finished = APIFY_TERMINAL.has(String(run.status));
+  if (finished && run.status !== "SUCCEEDED") throw new SearchRunError(String(run.status));
+
+  /**
+   * ③ 🔴🔴 예산을 넘겼다 — **실행을 중단(abort)** 해 비용이 더 나가지 않게 하고,
+   *    그때까지 쌓인 페이지는 **버리지 않고 회수** 한다(부분 결과 보존).
+   *    🔴 abort 실패는 삼킨다 — 회수가 우선이고 실패 사유는 토큰 때문에 싣지 않는다.
+   */
+  if (!finished) {
+    try {
+      await apifyFetch(`${APIFY_BASE}/actor-runs/${encodeURIComponent(runId)}/abort?${t}`, { method: "POST" }, 10_000);
+    } catch {
+      /* 🔴 best-effort */
     }
-    return { urls, perPage };
-  } catch (err) {
-    /** 🟢 우리가 끊은 abort 를 **timeout 으로 표식** 해서 올려 보낸다(이름만 바꾼다). */
-    if (abortedByTimeout && err instanceof Error) {
+  }
+
+  /** ④ 데이터셋 회수 — 진행 중이던 실행도 이미 넣은 페이지는 읽힌다. */
+  const d = await apifyFetch(
+    `${APIFY_BASE}/datasets/${encodeURIComponent(datasetId)}/items?${t}&clean=true&format=json`,
+    { method: "GET" },
+    15_000,
+  );
+  if (!d.ok) throw new SearchHttpError(d.status, await readErrorType(d));
+  const parsed = parseItems(await d.json());
+  if (!finished) {
+    /** 🔴 아무것도 못 건졌으면 **실패(timeout)** 로 올린다 — 「결과 0」이 아니다. */
+    if (parsed.urls.length === 0) {
       const e = new Error("search timeout");
       e.name = "SearchTimeoutError";
       throw e;
     }
-    throw err;
-  } finally {
-    clearTimeout(timer);
+    return { ...parsed, partial: true, runStatus: String(run.status ?? "RUNNING") };
   }
+  return { ...parsed, partial: false, runStatus: "SUCCEEDED" };
 }
 
 /**
@@ -348,7 +437,7 @@ function describeSearchError(err: unknown): {
     errorName: name,
     errorStatus: status,
     errorCode: code,
-    timeout: name === "SearchTimeoutError" || name === "AbortError" || code === "UND_ERR_HEADERS_TIMEOUT",
+    timeout: name === "SearchTimeoutError" || name === "AbortError" || code === "UND_ERR_HEADERS_TIMEOUT" || code === "TIMED-OUT",
   };
 }
 
@@ -454,9 +543,15 @@ export async function collectWebSearchUrls(input: WebSearchPoolInput): Promise<W
       }
     : (q: string) => apifySearch(q, token);
   let urls: string[] = [];
+  const searchStarted = Date.now();
   try {
     metrics.searches = MAX_SEARCHES_PER_PRODUCT;
     const out = await run(query);
+    metrics.elapsedMs = Date.now() - searchStarted;
+    /** 🔵 E-2 — 예산 초과 «부분 회수» 는 실패가 아니라 시간초과 + 결과 있음이다. */
+    metrics.partial = out.partial === true;
+    metrics.timeout = out.partial === true;
+    metrics.runStatus = out.runStatus ?? null;
     /**
      * 🔴🔴 **중복 제거는 «여기» 가 owner 다.** 1차에 provider 파서 안에만 뒀더니
      *    주입 경로에서 중복이 분모에 남아 **「organicResults = 중복 제거 후」가 거짓**
@@ -475,6 +570,7 @@ export async function collectWebSearchUrls(input: WebSearchPoolInput): Promise<W
      * 🔴 오류 «메시지» 는 남기지 않는다 — 토큰이 URL 에 있는 호출이라 안전측으로 간다.
      */
     metrics.failed = true;
+    metrics.elapsedMs = Date.now() - searchStarted;
     /**
      * 🔵 SEARCH-FAILURE-OBSERVABILITY-01 — **삼키지 않는다.**
      * 🔴 `void err` 였다 ⟹ 운영에서 `failed:true` 만 남고 **이유가 사라졌다**.

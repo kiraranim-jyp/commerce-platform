@@ -1,3 +1,4 @@
+import { canonicalizeProductUrl } from "@commerce/crawler/src/comparison-search/self-reference";
 import { PRICE_DISQUALIFYING_BLOCKERS } from "@/lib/price-disqualifying-blockers";
 
 /**
@@ -324,8 +325,14 @@ export function evaluateOverseasSourcing(input: {
 
   const seen = new Set<string>();
   for (const c of input.candidates) {
-    if (seen.has(c.url)) continue;
-    seen.add(c.url);
+    /**
+     * 🔵 E-1·E-3 후속(2026-12-20) — `www.` 유무만 다른 같은 리스팅을 **한 번만** 센다.
+     *    운영 실측: 해외 자동검색은 `junioredition.com/…`, 사람 확정 재투입은 `www.junioredition.com/…`
+     *    을 내서 같은 판매처가 공식 후보에 **두 번** 섰다. 🔴 로케일·경로·쿼리 차이는 다른 리스팅이다.
+     */
+    const key = sameListingKey(c.url);
+    if (seen.has(key)) continue;
+    seen.add(key);
     const hard = candidateExclusion(c);
     const size = sizeCompatibility(o?.sizes ?? null, c.sizes ?? null);
     /** 🔴 재고 미확인 · 사이즈 호환 미확인은 «참고 후보» 로 간다(공식 최저가 아님). 그 외 사유는 제외. */
@@ -388,6 +395,22 @@ export function evaluateOverseasSourcing(input: {
 function hostOf(url: string): string {
   try {
     return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * 🔵 같은 리스팅 키 — 기존 정규화기(`canonicalizeProductUrl` · 비식별 쿼리 제거)에 **`www.` 유무와
+ *    끝 슬래시** 만 더 접는다. 🔴 새 정규화 규칙을 만들지 않는다 · 로케일 경로는 그대로(다른 시장).
+ *    파싱이 안 되면 원문 그대로(접지 않는다).
+ */
+export function sameListingKey(url: string): string {
+  try {
+    const u = new URL(canonicalizeProductUrl(url));
+    const host = u.hostname.toLowerCase().replace(/^www\./, "");
+    const path = u.pathname.replace(/\/+$/, "");
+    return `${u.protocol}//${host}${u.port ? `:${u.port}` : ""}${path}${u.search}`;
   } catch {
     return url;
   }

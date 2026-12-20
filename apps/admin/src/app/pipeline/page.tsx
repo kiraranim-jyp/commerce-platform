@@ -340,8 +340,21 @@ export default function PipelinePage() {
             categoryMappings?: Record<PlatformId, CategorySelection>;
             detailOverride?: ProductDetailOverride;
             marketCategoryProfileId?: CategoryProfileId;
+            snapshotId?: string;
+            productId?: string;
+            jobKey?: string;
           };
           if (saved.result && saved.product) {
+            /**
+             * 🔵 E-6 — 복원한 화면은 **기존 스냅샷의 화면** 이다. 이 ID 를 먼저 세워야
+             *    다음 저장이 update 로 간다(없으면 insert = 빈 중복 스냅샷).
+             */
+            if (typeof saved.snapshotId === "string" && saved.snapshotId) {
+              snapshotIdRef.current = saved.snapshotId;
+              setSnapshotId(saved.snapshotId);
+              setProductId(saved.productId ?? null);
+              setJobKey(saved.jobKey ?? null);
+            }
             setUrl(saved.url ?? "");
             setMarketCategoryId(saved.marketCategoryProfileId ?? "");
             setResult(saved.result);
@@ -380,6 +393,14 @@ export default function PipelinePage() {
             representativeId,
             categoryMappings,
             marketCategoryProfileId: marketCategoryId || undefined,
+            /**
+             * 🔵 E-6(2026-12-20) — **어느 스냅샷의 화면인지** 같이 남긴다.
+             * 🔴 빠져 있어서 새로고침·재진입 복원 뒤 2초 저장이 「최초 저장」(insert)으로 돌아
+             *    직전 상품의 빈 스냅샷이 하나 더 생겼다(운영 실측 4건 · 검색 기록 없음 · JOB 번호 새로 발급).
+             */
+            snapshotId: snapshotIdRef.current ?? snapshotId ?? undefined,
+            productId: productId ?? undefined,
+            jobKey: jobKey ?? undefined,
           }),
         );
       } else {
@@ -393,7 +414,7 @@ export default function PipelinePage() {
        detailOverride 를 deps 에 넣으면서 목록이 완전해졌고, 그때부터 이 주석이
        「불필요한 disable」 경고를 냈다(lint 57W). 억제가 필요 없으면 억제를
        남기지 않는다 — 남아 있으면 다음 사람이 「여기 뭔가 빠져 있다」고 읽는다. */
-  }, [hydrated, url, result, product, items, thumbnails, representativeId, categoryMappings, marketCategoryId, detailOverride]);
+  }, [hydrated, url, result, product, items, thumbnails, representativeId, categoryMappings, marketCategoryId, detailOverride, snapshotId, productId, jobKey]);
 
   async function saveSnapshotToServer() {
     if (!result || !product) return;

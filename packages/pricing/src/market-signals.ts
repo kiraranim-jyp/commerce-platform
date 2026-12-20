@@ -321,7 +321,11 @@ function supplyLines(
  * 배열을 반환하고 호출부가 기존 정성 문구로 되돌아간다. marketCase는 여기서도
  * 분기용으로만 쓴다 — 판정을 다시 계산하지 않는다.
  */
-function numericGuidance(marketCase: "A" | "B" | "C" | "D" | null, f: SellingGuidanceFacts): string[] {
+function numericGuidance(
+  marketCase: "A" | "B" | "C" | "D" | null,
+  f: SellingGuidanceFacts,
+  opts: SellingSummaryOptions = {},
+): string[] {
   const lines: string[] = [];
   // MI-SUPPLY-ADVANTAGE-1 — 가격 축(marketCase)과 독립적으로 계산한다.
   // marketCase를 여기서 다시 판정하거나 바꾸지 않는다.
@@ -329,13 +333,18 @@ function numericGuidance(marketCase: "A" | "B" | "C" | "D" | null, f: SellingGui
 
   if (marketCase === "A") {
     const numbers: string[] = [];
-    if (f.recommendedPriceKrw != null) numbers.push(`추천 판매가 ${won(f.recommendedPriceKrw)}`);
+    /** 🔵 E-7 — 등록 가격 owner 가 따로 있으면 B 금액을 «등록 가격처럼» 적지 않는다. */
+    if (f.recommendedPriceKrw != null && !opts.registerPriceOwnedElsewhere) numbers.push(`추천 판매가 ${won(f.recommendedPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
     if (f.estimatedMarginPercent != null) numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}`);
     if (numbers.length === 0) return [];
     lines.push(numbers.join(" · "));
     lines.push("목표 마진을 확보하면서 국내 시장가보다 낮게 팔 수 있는 구간입니다.");
-    lines.push("→ 추천가로 시작하고, 국내 가격 변동을 주기적으로 확인하세요.");
+    lines.push(
+      opts.registerPriceOwnedElsewhere
+        ? "→ 「권장 판매가격」으로 시작하고, 국내 가격 변동을 주기적으로 확인하세요."
+        : "→ 추천가로 시작하고, 국내 가격 변동을 주기적으로 확인하세요.",
+    );
     // CASE A는 이미 목표 마진을 확보하는 구간이라 프리미엄 격차가 없다.
     // 공급 제한은 "경쟁 압력이 낮다"는 맥락으로만 덧붙인다.
     return [...lines, ...supplyLines(supply, f.sellerCount, null, false), ...competitionLines(f.sellerCount, supply)];
@@ -465,10 +474,46 @@ function pickTwo(parts: (string | null)[]): string | null {
   return kept.length > 0 ? kept.join(" · ") : null;
 }
 
+/**
+ * 🔵 E-7(2026-12-20) — **등록 가격을 다른 자리가 소유할 때**(셀러 화면의 「권장 판매가격」 A).
+ *
+ * 🔴 원인(운영 실측) — 같은 화면에 「권장 판매가격 ₩67,000」(A · 원가 기준)과 이 요약의
+ *    「→ 먼저 ₩87,120로 등록」(B · 국내 최저가 99%)이 함께 섰다. CPO 확정 정책은
+ *    「A 가 셀러가 설정할 가격 · B 는 근거이고 금액을 내지 않는다」(2026-11-08) 다.
+ * 🟢 이 옵션이 켜지면 **등록 가격 숫자를 문장에 넣지 않고** 「권장 판매가격」을 가리킨다.
+ *    🔴 계산은 그대로다(추천가·목표마진가·CASE 불변) — 바뀌는 것은 «문장» 뿐이다.
+ *    🔴 기본값(옵션 없음)은 **오늘과 같다** — 다른 소비처는 영향이 없다.
+ */
+export interface SellingSummaryOptions {
+  registerPriceOwnedElsewhere?: boolean;
+}
+const REGISTER_PRICE_POINTER = "등록 가격은 「권장 판매가격」을 기준으로 정하세요.";
+
 export function buildSellingSummary(
   marketCase: "A" | "B" | "C" | "D" | null,
   f: SellingGuidanceFacts,
+  opts: SellingSummaryOptions = {},
 ): SellingSummary {
+  if (opts.registerPriceOwnedElsewhere && (marketCase === "A" || marketCase === "B")) {
+    const plain = buildSellingSummary(marketCase, { ...f, recommendedPriceKrw: null, targetPriceKrw: marketCase === "A" ? null : f.targetPriceKrw });
+    if (marketCase === "A") {
+      return {
+        ...plain,
+        action: `→ 국내 시장가보다 낮은 가격에서도 목표 마진이 확보됩니다. ${REGISTER_PRICE_POINTER}`,
+        actionPriceKrw: null,
+      };
+    }
+    /** 🔴 B — 공급 제한 분기만 등록 가격을 «제시» 했다. 그 숫자를 빼고 같은 판단을 말한다. */
+    if (plain.actionPriceKrw != null) {
+      const noTarget = buildSellingSummary("B", { ...f, recommendedPriceKrw: null, targetPriceKrw: null });
+      return {
+        ...noTarget,
+        action: `→ 국내 판매처가 적어 확인된 최저가보다 높게 시작해볼 여지가 있습니다. ${REGISTER_PRICE_POINTER}`,
+        actionPriceKrw: null,
+      };
+    }
+    return plain;
+  }
   const supply = deriveSupplyStatus({ sellerCount: f.sellerCount, domesticBasis: f.domesticBasis });
   const supplyLimited = supply === "SCARCE" || supply === "LIMITED";
   // sellerCount는 공급 판정이 성립할 때만 노출한다 — 확인 못 한 수치를
@@ -579,12 +624,13 @@ export function buildSellingGuidance(
   marketCase: "A" | "B" | "C" | "D" | null,
   signals: MarketSignal[],
   facts?: SellingGuidanceFacts,
+  opts: SellingSummaryOptions = {},
 ): string[] {
   // UX-3 — 실제 숫자로 만들 수 있으면 그것을 쓴다. 쓸 숫자가 하나도 없을
   // 때만 아래 정성 문구로 되돌아간다(없는 값을 지어내지 않기 위한 폴백이지
   // 기본값이 아니다). facts가 없으면 기존 동작 그대로다.
   if (facts) {
-    const numeric = numericGuidance(marketCase, facts);
+    const numeric = numericGuidance(marketCase, facts, opts);
     if (numeric.length > 0) return numeric;
   }
 

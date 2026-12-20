@@ -29,6 +29,7 @@ import {
   listCeoJudgmentsForReuse,
   type CeoJudgmentReuse,
   recordSeenCandidates,
+  recordReviewedSameCarryover,
   listSnapshotCandidateReviews,
   recordStockEvidence,
   reviewKey,
@@ -614,6 +615,10 @@ export async function POST(request: Request) {
             errorStatus: m.errorStatus ?? null,
             errorCode: m.errorCode ?? null,
             timeout: m.timeout ?? null,
+            /** 🔵 E-2 — 소요 시간 · 부분 회수 · 실행 상태(이름만). 토큰 자리 없음. */
+            elapsedMs: m.elapsedMs ?? null,
+            partial: m.partial ?? null,
+            runStatus: m.runStatus ?? null,
           }
         : null,
       /**
@@ -957,6 +962,46 @@ export async function POST(request: Request) {
           sizes: e.sizes ?? null,
           source,
         })),
+      });
+    }
+    /** 🔵 E-5 — 후보 한 건 → 이력 행. 재투입 이어쓰기용(위 일반 기록과 같은 칸 · 같은 순서). */
+    const toSeenInput = (e: GeminiTransientEvidence) => ({
+          candidateUrl: e.discoveredUrl,
+          candidateDomain: e.domain,
+          candidateTitle: e.title,
+          priceAmount: e.priceAmount,
+          priceCurrency: e.priceCurrency,
+          market: e.market,
+          /** 🟢 MI 산출을 **그대로** 보관한다 — 가공하지 않는다. */
+          systemVerdict: e.crossSellerVerdict,
+          matchTruth: e.matchTruth,
+          priceTier: e.priceTier,
+          blockers: [...e.crossSellerBlockers, ...e.crossSellerConflicts],
+          /**
+           * 🔵🔵 CANDIDATE-UX-REFINE-04 B — **재진입 복원용 세 칸**(migration 081).
+           * 🔴 지어내지 않는다 — 운영 evidence 가 든 값을 **그대로** 옮긴다.
+           * 🔴 `matchReasons` 는 **보관 전용** 이다(셀러 카드엔 안 나간다 · `-02`/`-03`) —
+           *    `isModelCodeOnlyReference` 게이트 입력이라 없으면 재진입에서
+           *    「🟡 품번 충돌 · 참고」 군이 사라진다.
+           */
+          priceStatus: e.priceStatus,
+          soldOut: e.soldOut,
+          matchReasons: e.matchReasons,
+          /** 🔵 SPRINT 6(migration 086) — 사이즈 선택지 원문 그대로(없으면 null). 재진입 복원용. */
+          sizes: e.sizes ?? null,
+    });
+    /**
+     * 🔵🔵 E-5 — **재투입(사람 SAME) 후보를 이 스냅샷에도 남긴다.**
+     * 🔴 그 스냅샷에 **없는 행만**(`onlyMissing`) · 출처는 사람이 확정한 행의 **원래 source** ·
+     *    🔴 사람 판정은 **복사하지 않는다**(시스템 판정만 저장 → 승격 0). 상세는 owner 주석.
+     */
+    const reviewed = (domesticShop.reviewedSameEvidence ?? []) as GeminiTransientEvidence[];
+    if (reviewed.length > 0) {
+      await recordReviewedSameCarryover({
+        snapshotId,
+        originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null,
+        workspaceId: auth.user.workspaceId,
+        candidates: reviewed.map((e) => toSeenInput(e)),
       });
     }
   } catch {

@@ -213,7 +213,10 @@ describe("V8 B. 배선 — owner 가 실제로 그 술어를 부른다", () => {
     const SRC = read("apps/admin/src/app/api/price-history/_lib/web-search-pool.ts");
     expect(SRC).toContain('assertExternalCallAllowed("APIFY")');
     /** 🔴 실제 POST «앞» 이어야 한다. */
-    expect(SRC.indexOf('assertExternalCallAllowed("APIFY")')).toBeLessThan(SRC.indexOf("await fetch(`${ENDPOINT}"));
+    /** 🔵 E-2 — 실제 첫 호출은 `RUNS_ENDPOINT` POST 다(run-sync 폐지). */
+    expect(SRC.indexOf("await fetch(`${ENDPOINT}")).toBe(-1);
+    expect(SRC.indexOf("`${RUNS_ENDPOINT}?")).toBeGreaterThan(-1);
+    expect(SRC.indexOf('assertExternalCallAllowed("APIFY")')).toBeLessThan(SRC.indexOf("`${RUNS_ENDPOINT}?"));
   });
 
   it("B-3 Gemini owner **셋** 이 전부 차단한다", () => {
@@ -296,6 +299,8 @@ describe("V9 D. 예외는 **실행 단위** 로만 준다", () => {
       "packages/crawler/src/discovery-benchmark/__tests__/p54c-google-discovery.test.ts",
       "packages/crawler/src/discovery-benchmark/__tests__/mi-p0-02-whitelist.test.ts",
       "apps/admin/src/app/api/price-history/_lib/__tests__/mi-gemini-005-negative.test.ts",
+      /** 🟢 E-2 — Apify 비동기 실행·abort·부분 회수 «모양» 을 fetch 스텁으로 잰다(네트워크 0). */
+      "apps/admin/src/app/api/price-history/_lib/__tests__/p1-e2-search-budget.test.ts",
       /** 정책 owner 자신. */
       "packages/shared/src/external-call-policy.ts",
     ];

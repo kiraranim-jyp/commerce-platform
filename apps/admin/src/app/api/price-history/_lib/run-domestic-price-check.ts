@@ -2056,6 +2056,9 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
         errorStatus: webSearchMetrics.errorStatus,
         errorCode: webSearchMetrics.errorCode,
         timeout: webSearchMetrics.timeout,
+        elapsedMs: webSearchMetrics.elapsedMs ?? null,
+        partial: webSearchMetrics.partial ?? null,
+        runStatus: webSearchMetrics.runStatus ?? null,
       })}`,
     );
     if (pool.urls.length > 0) {
