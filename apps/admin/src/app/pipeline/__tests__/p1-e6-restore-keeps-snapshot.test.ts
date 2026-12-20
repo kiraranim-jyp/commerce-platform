@@ -31,7 +31,8 @@ describe("E-6 복원은 «기존 스냅샷» 으로 돌아간다", () => {
   });
 
   it("R-3 🔴 저장 effect 가 스냅샷 ID 변화에도 다시 쓴다(첫 insert 응답 뒤 ID 가 남는다)", () => {
-    expect(src).toMatch(/detailOverride, snapshotId, productId, jobKey\]\);/);
+    /** 🔵 STALE-SAVE-LOCK(2026-12-20) — 저장된 내용 버전(savedRevision)도 같은 캐시에 남는다. */
+    expect(src).toMatch(/detailOverride, snapshotId, productId, jobKey, savedRevision\]\);/);
   });
 
   it("R-4 🟢 「새 상품 분석」은 여전히 세션 저장소를 비운다(B 가 A 의 ID 를 물려받지 않는다)", () => {
