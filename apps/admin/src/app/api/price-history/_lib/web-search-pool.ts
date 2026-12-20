@@ -365,12 +365,14 @@ async function apifySearch(query: string, token: string): Promise<ApifySearchOut
   if (!res.ok) throw new SearchHttpError(res.status, await readErrorType(res));
   let run = ((await res.json()) as { data?: ApifyRun })?.data ?? {};
   if (!run.id || !run.defaultDatasetId) throw new SearchRunError("NO_RUN_ID");
+  const runId: string = run.id;
+  const datasetId: string = run.defaultDatasetId;
 
   /** ② **같은 실행** 을 예산 안에서 기다린다 — 새 검색이 아니다. */
   while (!APIFY_TERMINAL.has(String(run.status)) && remaining() > 2_000) {
     const w = waitSeconds();
     const r = await apifyFetch(
-      `${APIFY_BASE}/actor-runs/${encodeURIComponent(run.id)}?${t}&waitForFinish=${w}`,
+      `${APIFY_BASE}/actor-runs/${encodeURIComponent(runId)}?${t}&waitForFinish=${w}`,
       { method: "GET" },
       w * 1000 + APIFY_REQUEST_SLACK_MS,
     );
@@ -388,7 +390,7 @@ async function apifySearch(query: string, token: string): Promise<ApifySearchOut
    */
   if (!finished) {
     try {
-      await apifyFetch(`${APIFY_BASE}/actor-runs/${encodeURIComponent(run.id)}/abort?${t}`, { method: "POST" }, 10_000);
+      await apifyFetch(`${APIFY_BASE}/actor-runs/${encodeURIComponent(runId)}/abort?${t}`, { method: "POST" }, 10_000);
     } catch {
       /* 🔴 best-effort */
     }
@@ -396,7 +398,7 @@ async function apifySearch(query: string, token: string): Promise<ApifySearchOut
 
   /** ④ 데이터셋 회수 — 진행 중이던 실행도 이미 넣은 페이지는 읽힌다. */
   const d = await apifyFetch(
-    `${APIFY_BASE}/datasets/${encodeURIComponent(run.defaultDatasetId)}/items?${t}&clean=true&format=json`,
+    `${APIFY_BASE}/datasets/${encodeURIComponent(datasetId)}/items?${t}&clean=true&format=json`,
     { method: "GET" },
     15_000,
   );
