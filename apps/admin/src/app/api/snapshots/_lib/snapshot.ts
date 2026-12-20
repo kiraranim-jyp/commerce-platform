@@ -199,7 +199,17 @@ export interface SaveSnapshotInput {
    * 필드 이름이 workspace(분석 상태 blob)와 헷갈리기 쉬워 주의가 필요하다 —
    * `workspace`는 데이터, `workspaceId`는 소유자다. */
   workspaceId: string;
+  /**
+   * 🔴 STALE-SAVE-LOCK — 이 저장이 «보고 고친» 내용 버전(`workspace.revision`).
+   * update 에서 없으면 저장하지 않는다(충돌). insert 에서는 쓰지 않는다.
+   */
+  baseRevision?: number | null;
 }
+
+/** 🔴 STALE-SAVE-LOCK — 충돌이면 `conflict: true` 와 **DB 의 최신 스냅샷** 을 같이 준다. */
+export type SaveSnapshotResult =
+  | { ok: true; snapshot: ProductSnapshot }
+  | { ok: false; error: string; conflict?: true; snapshot?: ProductSnapshot };
 
 /** id가 있으면 update, 없으면 insert — pipeline/page.tsx가 분석 완료 시점에
  * id 없이 첫 저장을 하고, 이후 편집마다 받은 id로 계속 upsert한다(matches
@@ -256,9 +266,7 @@ async function createProductIdentity(
   return (data as { id: string }).id;
 }
 
-export async function saveSnapshot(
-  input: SaveSnapshotInput,
-): Promise<{ ok: true; snapshot: ProductSnapshot } | { ok: false; error: string }> {
+export async function saveSnapshot(input: SaveSnapshotInput): Promise<SaveSnapshotResult> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return { ok: false, error: "Supabase가 설정되어 있지 않습니다." };
 
@@ -273,67 +281,66 @@ export async function saveSnapshot(
   if (input.id) {
     /**
      * ══════════════════════════════════════════════════════════════════════
-     * 🔵🔵🔵 **SEARCHRUN-PRESERVATION — UPDATE 가 `searchRun` 을 «버리지 않는다»**
-     *        (CPO 승인 2026-11-06 · migration 0 · **update 분기 한정**)
+     * 🔴🔴 STALE-SAVE-LOCK(CPO 승인 2026-12-20) — **읽었던 버전일 때만 저장한다**
      * ══════════════════════════════════════════════════════════════════════
      *
-     * 🔴🔴 **왜 필요한가**(실측) — 이 분기는 `workspace` 를 **통째 교체** 한다. 그런데
-     *    유일한 클라이언트(`pipeline/page.tsx:422`)가 `workspace` 를 **리터럴로 새로
-     *    만들고** 그 파일에 `searchRun` 이라는 글자가 **0회** 나온다 ⟹
-     *    **셀러가 상품을 한 번 편집해 저장하면 `searchRun` 이 조용히 사라졌다.**
-     *    🔴 그 칸은 「마지막 분석 실행의 Search 관측값」이고 국내 후보 보존의 자리다.
+     * 실측 사고 — 2026-12-20 10:22 `8e87f985`. 정리한 원상품 가격이 브라우저 세션에
+     * 남은 예전 화면의 2초 자동 저장으로 **37,200 EUR 로 되돌아갔다.** 이 분기는
+     * workspace 를 통째로 교체하는데 «무엇을 보고 저장했는가» 를 묻지 않았다.
      *
-     * 🔴🔴 **「삭제」와 「누락」을 가른다 — 이 블록의 전부가 그것이다.**
-     * ```
-     * 키 없음            → 🟢 기존 값 **보존**(클라이언트가 그 칸을 모른다 · 삭제 의도가 아니다)
-     * `searchRun: null`  → 🔴 **null 저장**(명시적 입력)
-     * `searchRun: {}`    → 🔴 **빈 객체 저장**(명시적 입력)
-     * 신규 값 있음        → 🔴 **신규 값으로 교체**
-     * ```
-     * 🔴 그래서 판단축이 **own-property 존재** 이고 **truthiness 가 아니다** —
-     *    truthiness 로 쓰면 `null`/`{}` 이 「누락」으로 읽혀 **삭제 계약이 깨진다**.
+     * 🔵 버전은 두 층이다:
+     *   `workspace.revision`  내용 버전. **셀러 화면이 쓰는 저장만** 올린다.
+     *                         (searchRun·카테고리 캐시 같은 서버 소유 칸은 올리지 않는다 —
+     *                          올리면 분석 직후 셀러의 첫 편집이 매번 충돌한다)
+     *   `updated_at`          행 버전. 「읽은 뒤 누가 썼는가」를 원자적으로 가른다(CAS).
      *
-     * 🔴 **INSERT 경로는 건드리지 않는다.** 🔴 **다른 workspace 칸도 손대지 않는다.**
-     * 🔴 **동시성은 이 변경이 고치지 않는다**(CPO 확인) — 낙관적 락·버전 칸은 범위 밖이다.
-     * 🟢 fail-soft — 조회가 실패하면 **기존 동작 그대로**(교체) 간다. 저장을 죽이지 않는다.
+     * 🔴 `baseRevision` 이 없으면 **저장하지 않는다**(충돌) — 버전을 모르는 화면
+     *    (배포 전 열린 탭 · 예전 세션)이 최신 DB 를 덮는 경로가 바로 그 사고였다.
+     * 🔴 충돌이어도 **DB 는 건드리지 않고** 최신 스냅샷을 돌려준다(복구는 화면이 한다).
+     * 🟢 수신에 `searchRun` 키가 없으면 기존 값을 보존한다(SEARCHRUN-PRESERVATION 그대로).
+     * 🟢 수신 상품에 `categoryRecommendationCache` 가 없으면 기존 값을 보존한다(같은 규칙).
      */
-    let workspaceToWrite = input.workspace;
-    const incoming: unknown = input.workspace;
-    const hasSearchRunKey =
-      typeof incoming === "object" &&
-      incoming !== null &&
-      Object.prototype.hasOwnProperty.call(incoming, "searchRun");
-    if (!hasSearchRunKey) {
-      const { data: prior } = await supabase
+    for (let attempt = 0; attempt < SAVE_CAS_ATTEMPTS; attempt += 1) {
+      const { data: currentRow, error: readError } = await supabase
         .from("product_snapshots")
-        .select("workspace")
+        .select("*")
         .eq("id", input.id)
         .eq("workspace_id", input.workspaceId)
         .maybeSingle();
-      const priorWorkspace = (prior as { workspace?: Record<string, unknown> } | null)?.workspace;
-      if (
-        priorWorkspace &&
-        typeof priorWorkspace === "object" &&
-        Object.prototype.hasOwnProperty.call(priorWorkspace, "searchRun")
-      ) {
-        /** 🟢 **그 한 칸만** 되살린다 — 수신 workspace 의 다른 칸은 그대로다. */
-        workspaceToWrite = {
-          ...(input.workspace as object),
-          searchRun: priorWorkspace.searchRun,
-        } as unknown as typeof input.workspace;
+      if (readError) return { ok: false, error: readError.message };
+      if (!currentRow) return { ok: false, error: "스냅샷을 찾을 수 없습니다." };
+      const current = currentRow as SnapshotRow;
+      const currentRevision = workspaceRevisionOf(current.workspace);
+      if (input.baseRevision == null || input.baseRevision !== currentRevision) {
+        console.warn(
+          `[STALE-SAVE-CONFLICT] ${JSON.stringify({
+            reason: input.baseRevision == null ? "BASE_REVISION_MISSING" : "REVISION_MISMATCH",
+            baseRevision: input.baseRevision ?? null,
+            currentRevision,
+          })}`,
+        );
+        return {
+          ok: false,
+          conflict: true,
+          error: "다른 곳에서 이 상품이 먼저 저장됐습니다.",
+          snapshot: toSnapshot(current),
+        };
       }
+      const workspaceToWrite = mergeServerOwnedFields(input.workspace, current.workspace, currentRevision + 1);
+      // 남의 스냅샷 id를 보내도 workspace가 다르면 0행이 갱신된다(덮어쓰기 불가).
+      // 🔴 `updated_at` 조건 — 읽은 뒤 누가 먼저 썼으면 0행이다(그때는 다시 읽는다).
+      const { data, error } = await supabase
+        .from("product_snapshots")
+        .update({ ...row, workspace: workspaceToWrite, updated_at: nextUpdatedAt(current.updated_at) })
+        .eq("id", input.id)
+        .eq("workspace_id", input.workspaceId)
+        .eq("updated_at", current.updated_at)
+        .select()
+        .maybeSingle();
+      if (error) return { ok: false, error: error.message };
+      if (data) return { ok: true, snapshot: toSnapshot(data as SnapshotRow) };
     }
-    // 남의 스냅샷 id를 보내도 workspace가 다르면 0행이 갱신된다(덮어쓰기 불가).
-    const { data, error } = await supabase
-      .from("product_snapshots")
-      .update({ ...row, workspace: workspaceToWrite, updated_at: new Date().toISOString() })
-      .eq("id", input.id)
-      .eq("workspace_id", input.workspaceId)
-      .select()
-      .maybeSingle();
-    if (error) return { ok: false, error: error.message };
-    if (!data) return { ok: false, error: "스냅샷을 찾을 수 없습니다." };
-    return { ok: true, snapshot: toSnapshot(data as SnapshotRow) };
+    return { ok: false, error: "저장이 몰려 잠시 뒤 다시 시도해 주세요." };
   }
 
   // Sprint B-1(CPO 지시) — 새 스냅샷(=새 Job)이 처음 생기는 순간이 바로 여기다.
@@ -494,20 +501,132 @@ export async function saveSnapshotSearchRun(
 ): Promise<boolean> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return false;
-  const { data, error } = await supabase
-    .from("product_snapshots")
-    .select("workspace")
-    .eq("id", id)
-    .eq("workspace_id", workspaceId)
-    .maybeSingle();
-  if (error || !data) return false;
-  const current = (data as { workspace?: Record<string, unknown> }).workspace ?? {};
-  /** 🟢 전개 뒤 **한 칸만** 덮는다 — 다른 칸은 읽은 값 그대로다. */
-  const next = { ...current, searchRun };
-  const { error: writeError } = await supabase
-    .from("product_snapshots")
-    .update({ workspace: next, updated_at: new Date().toISOString() })
-    .eq("id", id)
-    .eq("workspace_id", workspaceId);
-  return !writeError;
+  /**
+   * 🔴 STALE-SAVE-LOCK — 읽은 뒤 누가 먼저 썼으면(`updated_at` 불일치 → 0행) **다시 읽어**
+   *    그 최신 내용 위에 한 칸만 얹는다. 🔴 서버 소유 칸이라 `revision` 은 올리지 않는다.
+   */
+  for (let attempt = 0; attempt < SAVE_CAS_ATTEMPTS; attempt += 1) {
+    const { data, error } = await supabase
+      .from("product_snapshots")
+      .select("workspace, updated_at")
+      .eq("id", id)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    if (error || !data) return false;
+    const row = data as { workspace?: Record<string, unknown>; updated_at: string };
+    const current = row.workspace ?? {};
+    /** 🟢 전개 뒤 **한 칸만** 덮는다 — 다른 칸은 읽은 값 그대로다. */
+    const next = { ...current, searchRun };
+    const { data: written, error: writeError } = await supabase
+      .from("product_snapshots")
+      .update({ workspace: next, updated_at: nextUpdatedAt(row.updated_at) })
+      .eq("id", id)
+      .eq("workspace_id", workspaceId)
+      .eq("updated_at", row.updated_at)
+      .select("id")
+      .maybeSingle();
+    if (writeError) return false;
+    if (written) return true;
+  }
+  return false;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔴🔴 STALE-SAVE-LOCK — **카테고리 추천 캐시 한 칸만** 쓴다(CPO 2026-12-20 ⑥)
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 🔴 전에는 카테고리 추천 경로가 처음에 읽은 workspace **전체** 를 `saveSnapshot` 으로
+ *    되썼다. 외부 API 를 기다리는 사이 셀러가 저장한 편집이 **조용히 사라질 수 있었다.**
+ * 🟢 이제 `updated_at` 잠금으로 읽고, `canonicalProduct.categoryRecommendationCache`
+ *    **하나만** 바꿔 쓴다. 읽은 뒤 누가 먼저 썼으면 다시 읽어 그 위에 얹는다.
+ * 🔴 서버 소유 칸이라 `revision` 은 올리지 않는다(셀러 화면의 다음 저장이 충돌하지 않게).
+ */
+export async function saveSnapshotCategoryCache(
+  id: string,
+  workspaceId: string,
+  cache: unknown,
+): Promise<boolean> {
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return false;
+  for (let attempt = 0; attempt < SAVE_CAS_ATTEMPTS; attempt += 1) {
+    const { data, error } = await supabase
+      .from("product_snapshots")
+      .select("workspace, updated_at")
+      .eq("id", id)
+      .eq("workspace_id", workspaceId)
+      .maybeSingle();
+    if (error || !data) return false;
+    const row = data as { workspace?: Record<string, unknown>; updated_at: string };
+    const current = row.workspace ?? {};
+    const product = (current.canonicalProduct ?? {}) as Record<string, unknown>;
+    const nextProduct: Record<string, unknown> = { ...product };
+    if (cache === undefined) delete nextProduct.categoryRecommendationCache;
+    else nextProduct.categoryRecommendationCache = cache;
+    const next = { ...current, canonicalProduct: nextProduct };
+    const { data: written, error: writeError } = await supabase
+      .from("product_snapshots")
+      .update({ workspace: next, updated_at: nextUpdatedAt(row.updated_at) })
+      .eq("id", id)
+      .eq("workspace_id", workspaceId)
+      .eq("updated_at", row.updated_at)
+      .select("id")
+      .maybeSingle();
+    if (writeError) return false;
+    if (written) return true;
+  }
+  return false;
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   🔴 STALE-SAVE-LOCK 공용 도구 — 파일 «맨 끝» 에 둔다(자리가 계약이다:
+      위쪽 slice 계약이 함수 사이 구간을 본다).
+   ══════════════════════════════════════════════════════════════════════════ */
+
+/** 읽기 → 조건부 쓰기 재시도 횟수. 0행(경쟁)일 때만 다시 돈다. */
+const SAVE_CAS_ATTEMPTS = 3;
+
+/** 내용 버전. 없으면(이 기능 이전 스냅샷) 0 이다. */
+export function workspaceRevisionOf(workspace: unknown): number {
+  const r = (workspace as { revision?: unknown } | null | undefined)?.revision;
+  return typeof r === "number" && Number.isInteger(r) && r >= 0 ? r : 0;
+}
+
+/**
+ * 새 `updated_at` 은 **반드시 읽은 값보다 크다** — 같은 밀리초에 두 번 쓰면 값이 같아져
+ * 낡은 쓰기가 조건을 통과할 수 있다. DB 값은 마이크로초까지 오므로 밀리초 올림 +1.
+ */
+export function nextUpdatedAt(previous: string | null | undefined): string {
+  const prev = previous ? Date.parse(previous) : NaN;
+  const now = Date.now();
+  const floor = Number.isFinite(prev) ? prev + 1 : 0;
+  return new Date(Math.max(now, floor)).toISOString();
+}
+
+/**
+ * 셀러 화면 저장에 **서버 소유 칸** 을 되살린다 — 「키 없음 = 모른다(보존)」 규칙.
+ * 🔴 수신 값이 있으면(null·{} 포함) 그 값을 쓴다 — 명시적 입력이다.
+ */
+export function mergeServerOwnedFields(
+  incoming: SnapshotWorkspaceState,
+  prior: SnapshotWorkspaceState | null | undefined,
+  revision: number,
+): SnapshotWorkspaceState {
+  const next: Record<string, unknown> = { ...(incoming as unknown as Record<string, unknown>) };
+  const priorWs = (prior ?? {}) as unknown as Record<string, unknown>;
+  if (!Object.prototype.hasOwnProperty.call(next, "searchRun") && Object.prototype.hasOwnProperty.call(priorWs, "searchRun")) {
+    next.searchRun = priorWs.searchRun;
+  }
+  const incomingProduct = next.canonicalProduct as Record<string, unknown> | undefined;
+  const priorProduct = priorWs.canonicalProduct as Record<string, unknown> | undefined;
+  if (
+    incomingProduct &&
+    typeof incomingProduct === "object" &&
+    incomingProduct.categoryRecommendationCache === undefined &&
+    priorProduct?.categoryRecommendationCache !== undefined
+  ) {
+    next.canonicalProduct = { ...incomingProduct, categoryRecommendationCache: priorProduct.categoryRecommendationCache };
+  }
+  next.revision = revision;
+  return next as unknown as SnapshotWorkspaceState;
 }

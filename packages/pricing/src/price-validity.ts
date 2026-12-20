@@ -2,8 +2,47 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   "€": "EUR",
   "$": "USD",
   "£": "GBP",
-  kr: "SEK",
 };
+
+/**
+ * 🔴 CURRENCY-FALLBACK-FIX(CPO 승인 2026-12-20) — 문자열에서 통화를 «추정» 하는 규칙.
+ *
+ * 실측 오판(운영 함수 직접 호출) — `CA$84.00`·`A$ 120`·`$84.00 CAD` 가 전부 USD,
+ * 덴마크 `734,96 kr.` 가 SEK 였다. 원인은 ① 기호를 통화 코드보다 먼저 봤고
+ * ② `$` 가 지역 접두(CA·A·NZ…)를 무시했고 ③ `kr` 를 SEK 하나로 단정했다.
+ *
+ * 순서(앞이 이긴다):
+ *   ① 문자열 안의 ISO 통화 코드(알려진 것만) — `$84.00 CAD` → CAD
+ *   ② 지역 달러 접두 — `CA$`·`C$`→CAD · `A$`·`AU$`→AUD · `NZ$` · `HK$` · `S$`·`SG$`
+ *   ③ 모호하지 않은 기호 — € · £ · 그 밖의 `$`(→USD · `US$`·`$US` 포함 · 기존 정상 USD 사례 보존)
+ *   ④ 그 밖의 3글자 대문자 코드(기존 동작 유지)
+ * 🔴 `kr`(SEK·DKK·NOK·ISK)·`¥`(JPY·CNY) 같은 모호한 기호는 **추정하지 않는다** —
+ *    국가·상점 근거가 이 함수에는 없으므로 통화 없음(MISSING)이다.
+ */
+const KNOWN_CURRENCY_CODES = new Set([
+  "USD", "EUR", "GBP", "CAD", "AUD", "NZD", "JPY", "KRW", "CNY", "HKD", "SGD", "TWD",
+  "SEK", "DKK", "NOK", "ISK", "CHF", "PLN", "CZK", "HUF", "RON", "MXN", "BRL", "INR", "AED",
+]);
+const REGIONAL_DOLLAR_PREFIXES: Array<[RegExp, string]> = [
+  [/\bCA?\$/, "CAD"],
+  [/\bAU?\$/, "AUD"],
+  [/\bNZ\$/, "NZD"],
+  [/\bHK\$/, "HKD"],
+  [/\bSG?\$/, "SGD"],
+];
+
+export function inferCurrencyFromText(text: string): string | undefined {
+  for (const m of text.matchAll(/\b([A-Z]{3})\b/g)) {
+    if (KNOWN_CURRENCY_CODES.has(m[1])) return m[1];
+  }
+  for (const [re, code] of REGIONAL_DOLLAR_PREFIXES) {
+    if (re.test(text)) return code;
+  }
+  for (const [symbol, code] of Object.entries(CURRENCY_SYMBOLS)) {
+    if (text.includes(symbol)) return code;
+  }
+  return /\b([A-Z]{3})\b/.exec(text)?.[1];
+}
 
 export type PriceValidity = "VALID" | "MISSING" | "INVALID" | "UNRESOLVED";
 
@@ -71,16 +110,7 @@ export function resolveSourcePrice(
       amount = parsed != null ? roundAmount(parsed) : undefined;
     }
     if (!currency) {
-      for (const [symbol, code] of Object.entries(CURRENCY_SYMBOLS)) {
-        if (trimmed.includes(symbol)) {
-          currency = code;
-          break;
-        }
-      }
-    }
-    if (!currency) {
-      const codeMatch = /\b([A-Z]{3})\b/.exec(trimmed);
-      currency = codeMatch?.[1];
+      currency = inferCurrencyFromText(trimmed);
     }
   }
 

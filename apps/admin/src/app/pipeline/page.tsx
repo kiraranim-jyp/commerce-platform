@@ -23,6 +23,13 @@ import { readPipelineSSEStream } from "./sse";
 import { WorkflowPanel } from "./commerce/WorkflowPanel";
 import { MARKET_SIGNAL_NOT_STARTED, resolveWorkflow } from "./commerce/workflow";
 import { isStaleSnapshotResponse, resolveSnapshotSaveAction } from "./snapshot-save-guard";
+import {
+  SAVE_CONFLICT_BACKUP_KEY,
+  isUnchangedSincePersisted,
+  revisionFromWorkspace,
+  snapshotPayloadSignature,
+  type SaveConflictState,
+} from "./stale-save-lock";
 /** 🔴 CORE-2C — 북마크 1클릭 핸드오프. 규칙 owner 는 그 파일 하나다(사본 금지). */
 import { parseSuppliedUrlsParam, SUPPLIED_URL_PARAM } from "./supplied-url-handoff";
 /** 🔴 CORE-2D — 그 북마크릿을 셀러에게 전달하는 최소 UI(검색 UI 0 · 후보 목록 0). */
@@ -179,6 +186,26 @@ export default function PipelinePage() {
   // 새 시도를 큐에 넣고, 끝난 뒤 한 번만 재실행한다(누락 방지, 중복 insert 방지).
   const creatingSnapshotRef = useRef(false);
   const pendingSaveRetryRef = useRef(false);
+  /**
+   * 🔴🔴 STALE-SAVE-LOCK(CPO 승인 2026-12-20) — 저장 안전장치 다섯.
+   *   revision        이 화면이 «보고 고친» 내용 버전. 저장마다 `baseRevision` 으로 보낸다.
+   *                   🔴 state 로도 둔다 — 세션 복원 캐시에 같이 남아야 새로고침 뒤에도 맞다.
+   *   updateInFlight  update 는 한 번에 하나 — 겹치면 두 번째가 «자기 저장» 과 충돌한다.
+   *   persistedSig    마지막으로 저장(또는 불러온) 내용의 서명 — 같으면 저장하지 않는다.
+   *   captureBaseline 복원 직후 화면 내용을 «저장된 것» 으로 기록하라는 표시.
+   *   saveConflict    충돌 — 자동 저장을 멈추고 셀러에게 고르게 한다.
+   */
+  const revisionRef = useRef<number | null>(null);
+  const [savedRevision, setSavedRevision] = useState<number | null>(null);
+  const setRevision = (next: number | null) => {
+    revisionRef.current = next;
+    setSavedRevision(next);
+  };
+  const updateInFlightRef = useRef(false);
+  const persistedSigRef = useRef<string | null>(null);
+  const captureBaselineRef = useRef(false);
+  const [saveConflict, setSaveConflict] = useState<SaveConflictState | null>(null);
+  const saveConflictRef = useRef<SaveConflictState | null>(null);
   // P-13C-2 NEXT Sprint 5-A(CPO 지시, 2026-09-01) — 위 세 방어장치는 "같은 상품
   // 세션 안에서" 두 번째 insert가 겹치는 것만 막는다. "새 상품 분석"(resetWorkspace)
   // 으로 상품 A에서 상품 B로 넘어가면 얘기가 다르다: A의 POST는 이미 네트워크에
@@ -272,6 +299,9 @@ export default function PipelinePage() {
             // MARKET-CATEGORY-1 — 이어서 작업/재오픈 때도 이 상품을 어느
             // 카테고리로 조사했는지 그대로 복원한다(없으면 이 기능 이전 스냅샷).
             setMarketCategoryId(ws.marketCategoryProfileId ?? "");
+            /** 🔴 STALE-SAVE-LOCK — DB 에서 읽은 버전이 이 화면의 기준이다. 불러온 내용은 저장하지 않는다. */
+            setRevision(revisionFromWorkspace(ws));
+            captureBaselineRef.current = true;
             setHydrated(true);
             /**
              * ════════════════════════════════════════════════════════════════
@@ -343,6 +373,8 @@ export default function PipelinePage() {
             snapshotId?: string;
             productId?: string;
             jobKey?: string;
+            /** 🔴 STALE-SAVE-LOCK — 없으면(이 기능 이전 세션) 기준 버전을 모른다 ⟹ 첫 저장은 충돌한다. */
+            revision?: number;
           };
           if (saved.result && saved.product) {
             /**
@@ -354,7 +386,10 @@ export default function PipelinePage() {
               setSnapshotId(saved.snapshotId);
               setProductId(saved.productId ?? null);
               setJobKey(saved.jobKey ?? null);
+              setRevision(typeof saved.revision === "number" ? saved.revision : null);
             }
+            /** 🔴 STALE-SAVE-LOCK — 복원한 화면은 «새 편집이 아니다». 바뀌기 전에는 저장하지 않는다. */
+            captureBaselineRef.current = true;
             setUrl(saved.url ?? "");
             setMarketCategoryId(saved.marketCategoryProfileId ?? "");
             setResult(saved.result);
@@ -401,6 +436,7 @@ export default function PipelinePage() {
             snapshotId: snapshotIdRef.current ?? snapshotId ?? undefined,
             productId: productId ?? undefined,
             jobKey: jobKey ?? undefined,
+            revision: savedRevision ?? undefined,
           }),
         );
       } else {
@@ -414,10 +450,43 @@ export default function PipelinePage() {
        detailOverride 를 deps 에 넣으면서 목록이 완전해졌고, 그때부터 이 주석이
        「불필요한 disable」 경고를 냈다(lint 57W). 억제가 필요 없으면 억제를
        남기지 않는다 — 남아 있으면 다음 사람이 「여기 뭔가 빠져 있다」고 읽는다. */
-  }, [hydrated, url, result, product, items, thumbnails, representativeId, categoryMappings, marketCategoryId, detailOverride, snapshotId, productId, jobKey]);
+  }, [hydrated, url, result, product, items, thumbnails, representativeId, categoryMappings, marketCategoryId, detailOverride, snapshotId, productId, jobKey, savedRevision]);
 
-  async function saveSnapshotToServer() {
+  /**
+   * 🔴 STALE-SAVE-LOCK — 저장 내용 한 벌. 저장 요청과 «무변경 판정(서명)» 이 같은 값을 본다.
+   * (예전에는 fetch 본문 안에 바로 적혀 있었다 — 내용은 한 글자도 바꾸지 않았다.)
+   */
+  function buildSnapshotPayload() {
+    if (!result || !product) return null;
+    const representative = items.find((item) => item.id === representativeId);
+    return {
+      sourceUrl: url,
+      title: product.title.value || null,
+      thumbnailUrl: representative?.detailPublicUrl ?? null,
+      workspace: {
+        url,
+        pipelineResponse: { metadata: result.metadata, report: result.report, storageNote: result.storageNote },
+        canonicalProduct: product,
+        items: stripHeavyDataUrls(items),
+        thumbnails,
+        representativeId,
+        activeTab: "source",
+        developerMode,
+        platformSettings: {},
+        categoryMappings: categoryMappings ?? undefined,
+        detailOverride,
+        // MARKET-CATEGORY-1 — 셀러가 고른 조사 카테고리. 이 필드가 서버에
+        // 도착해야 분석 직후 국내 조사와 이후 "지금 확인"이 같은 사이트
+        // 집합을 뒤진다(api/snapshots/route.ts 참고).
+        marketCategoryProfileId: marketCategoryId || undefined,
+      },
+    };
+  }
+
+  async function saveSnapshotToServer(options?: { force?: boolean }) {
     if (!result || !product) return;
+    /** 🔴 STALE-SAVE-LOCK ③ — 충돌 중에는 자동 저장하지 않는다(셀러가 고른 «지금 화면으로 저장» 만 통과). */
+    if (saveConflictRef.current && !options?.force) return;
     // P-13C-2 NEXT P0 재조사 — isFirstInsert는 함수 시작 시점에 ref에서 한 번만
     // 읽는다(state가 아니라 ref라서 다른 진행 중인 호출과 동기적으로 최신값을
     // 공유한다). 이 값이 이 함수 실행 내내 "이번 호출이 insert인지 update인지"의
@@ -429,6 +498,20 @@ export default function PipelinePage() {
     // 상품과 무관한 이전 상품(A)의 것이다 — 아래에서 이 값과 비교해 그런
     // 경우 응답 처리 전체를 건너뛴다.
     const startGeneration = sessionGenerationRef.current;
+    /**
+     * 🔴 STALE-SAVE-LOCK — update 는 한 번에 하나. 앞 저장이 떠 있는 동안 또 보내면
+     *    둘 다 같은 `baseRevision` 을 들고 가서 **두 번째가 자기 저장과 충돌한다.**
+     *    끝난 뒤 «최신 화면» 으로 한 번 더 저장한다(아래 finally — `saveLatestRef`).
+     */
+    if (!isFirstInsert && updateInFlightRef.current) {
+      pendingSaveRetryRef.current = true;
+      return;
+    }
+    const payload = buildSnapshotPayload();
+    if (!payload) return;
+    const signature = snapshotPayloadSignature(payload);
+    /** 🔴 STALE-SAVE-LOCK ② — 마지막으로 저장(또는 불러온) 내용과 같으면 보내지 않는다. */
+    if (!isFirstInsert && !options?.force && isUnchangedSincePersisted(signature, persistedSigRef.current)) return;
     const saveAction = resolveSnapshotSaveAction(isFirstInsert, creatingSnapshotRef.current);
     if (saveAction.kind === "queue-retry") {
       // 다른 insert가 이미 진행 중 — 지금 트리거된 변경사항은 버리지 않고,
@@ -438,41 +521,26 @@ export default function PipelinePage() {
     }
     if (saveAction.kind === "insert") {
       creatingSnapshotRef.current = true;
+    } else {
+      updateInFlightRef.current = true;
     }
     try {
-      const representative = items.find((item) => item.id === representativeId);
       const res = await fetch("/api/snapshots", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           id: snapshotIdRef.current ?? undefined,
-          sourceUrl: url,
-          title: product.title.value || null,
-          thumbnailUrl: representative?.detailPublicUrl ?? null,
-          workspace: {
-            url,
-            pipelineResponse: { metadata: result.metadata, report: result.report, storageNote: result.storageNote },
-            canonicalProduct: product,
-            items: stripHeavyDataUrls(items),
-            thumbnails,
-            representativeId,
-            activeTab: "source",
-            developerMode,
-            platformSettings: {},
-            categoryMappings: categoryMappings ?? undefined,
-            detailOverride,
-            // MARKET-CATEGORY-1 — 셀러가 고른 조사 카테고리. 이 필드가 서버에
-            // 도착해야 분석 직후 국내 조사와 이후 "지금 확인"이 같은 사이트
-            // 집합을 뒤진다(api/snapshots/route.ts 참고).
-            marketCategoryProfileId: marketCategoryId || undefined,
-          },
+          ...payload,
+          /** 🔴 STALE-SAVE-LOCK — update 는 «보고 고친» 버전을 같이 보낸다(없으면 서버가 막는다). */
+          baseRevision: isFirstInsert ? undefined : (revisionRef.current ?? undefined),
         }),
       });
       /* 🔴 인라인 타입을 넓힌다 — 서버 응답(toSnapshot)에는 이미 productId 가
          실려 있는데 타입이 좁아서 «버려지고» 있었다. API 는 고치지 않는다. */
       const data = (await res.json()) as {
         ok: boolean;
-        snapshot?: { id: string; jobKey?: string | null; productId?: string | null };
+        conflict?: boolean;
+        snapshot?: { id: string; jobKey?: string | null; productId?: string | null; workspace?: unknown };
       };
       if (isStaleSnapshotResponse(startGeneration, sessionGenerationRef.current)) {
         // Sprint 5-A — 이 요청을 쏜 뒤 사용자가 "새 상품 분석"으로 넘어갔다.
@@ -482,6 +550,35 @@ export default function PipelinePage() {
         // creatingSnapshotRef/pendingSaveRetryRef를 건드리지 않는다(그 refs는
         // 이미 resetWorkspace()가 B를 위해 초기화해뒀다).
         return;
+      }
+      /**
+       * 🔴🔴 STALE-SAVE-LOCK ③ — **충돌.** 서버는 DB 를 건드리지 않았다(최신 저장본이 살아 있다).
+       *    지금 화면 내용은 버리지 않는다 — 이 탭에 백업하고, 자동 저장을 멈춘 뒤
+       *    셀러가 「최신 저장본 불러오기」 / 「지금 화면으로 저장」 중 고르게 한다.
+       */
+      if (res.status === 409 && data.conflict) {
+        const conflictId = snapshotIdRef.current ?? data.snapshot?.id ?? "";
+        try {
+          sessionStorage.setItem(
+            SAVE_CONFLICT_BACKUP_KEY,
+            JSON.stringify({ snapshotId: conflictId, at: new Date().toISOString(), payload }),
+          );
+        } catch {
+          /* 용량 초과 등 — 화면의 state 는 그대로 남아 있으므로 내용은 아직 잃지 않았다. */
+        }
+        const nextConflict: SaveConflictState = {
+          snapshotId: conflictId,
+          latestRevision: revisionFromWorkspace(data.snapshot?.workspace),
+          at: new Date().toISOString(),
+        };
+        saveConflictRef.current = nextConflict;
+        setSaveConflict(nextConflict);
+        return;
+      }
+      if (data.ok && data.snapshot) {
+        /** 🔴 STALE-SAVE-LOCK — 서버가 매긴 새 버전과 «방금 저장한 내용» 이 이 화면의 새 기준이다. */
+        setRevision(revisionFromWorkspace(data.snapshot.workspace));
+        persistedSigRef.current = signature;
       }
       if (data.ok && data.snapshot && isFirstInsert) {
         // 응답이 도착한 이 순간 동기적으로 ref부터 채운다 — setSnapshotId(state)는
@@ -588,7 +685,53 @@ export default function PipelinePage() {
           void saveSnapshotToServer();
         }
       }
+      /** 🔴 STALE-SAVE-LOCK — update 도 끝나면 잠금을 풀고, 그 사이 쌓인 변경을 «최신 화면» 으로 저장한다. */
+      if (!isFirstInsert && !isStaleSnapshotResponse(startGeneration, sessionGenerationRef.current)) {
+        updateInFlightRef.current = false;
+        if (pendingSaveRetryRef.current) {
+          pendingSaveRetryRef.current = false;
+          void saveLatestRef.current?.();
+        }
+      }
     }
+  }
+  /** 🔴 STALE-SAVE-LOCK — finally 의 재시도는 «그때의» 클로저가 아니라 최신 렌더의 함수를 부른다. */
+  const saveLatestRef = useRef<((options?: { force?: boolean }) => Promise<void>) | null>(null);
+  saveLatestRef.current = saveSnapshotToServer;
+
+  /**
+   * 🔴 STALE-SAVE-LOCK ② — 복원 직후 화면 내용을 «이미 저장된 것» 으로 기록한다.
+   *    복원과 `hydrated` 는 같은 렌더에 반영되므로 이 effect 가 보는 값이 곧 복원된 값이다.
+   *    그래서 그 뒤 실제로 바뀌기 전까지 2초 자동 저장이 아무것도 보내지 않는다.
+   */
+  useEffect(() => {
+    if (!hydrated || !captureBaselineRef.current) return;
+    captureBaselineRef.current = false;
+    const payload = buildSnapshotPayload();
+    if (payload) persistedSigRef.current = snapshotPayloadSignature(payload);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  /** 🔴 STALE-SAVE-LOCK ③ — 충돌 복구 두 갈래. 둘 다 셀러가 고른다(자동 선택 0). */
+  function loadLatestAfterConflict() {
+    const id = saveConflictRef.current?.snapshotId ?? snapshotIdRef.current;
+    if (!id) return;
+    try {
+      /* 예전 화면이 다시 복원되지 않게 복원 캐시만 지운다 — 충돌 백업은 남긴다. */
+      sessionStorage.removeItem(WORKSPACE_STORAGE_KEY);
+    } catch {
+      /* no-op */
+    }
+    window.location.assign(`/pipeline?resume=${encodeURIComponent(id)}`);
+  }
+  function overwriteAfterConflict() {
+    const conflict = saveConflictRef.current;
+    if (!conflict) return;
+    /** 🔴 셀러가 명시적으로 고른 덮어쓰기 — DB 의 최신 버전 «위에» 지금 화면을 저장한다. */
+    setRevision(conflict.latestRevision);
+    saveConflictRef.current = null;
+    setSaveConflict(null);
+    void saveLatestRef.current?.({ force: true });
   }
 
   // sessionStorage는 이 브라우저 탭 한정 캐시고, "최근 작업" 목록/다른 탭·기기
@@ -751,6 +894,13 @@ export default function PipelinePage() {
     snapshotIdRef.current = null;
     creatingSnapshotRef.current = false;
     pendingSaveRetryRef.current = false;
+    /** 🔴 STALE-SAVE-LOCK — 버전·잠금·서명·충돌은 상품마다 새로 시작한다. */
+    setRevision(null);
+    updateInFlightRef.current = false;
+    persistedSigRef.current = null;
+    captureBaselineRef.current = false;
+    saveConflictRef.current = null;
+    setSaveConflict(null);
     setCategoryCachePriming(false);
     setSnapshotId(null);
     setProductId(null);
@@ -1236,6 +1386,25 @@ export default function PipelinePage() {
             <ProgressPanel current={currentProgress} log={progressLog} developerMode={developerMode} />
           )}
         </>
+      )}
+
+      {saveConflict && (
+        /* 🔴 STALE-SAVE-LOCK ③ — 다른 탭·기기·서버가 먼저 저장했다. 지금 화면은 저장하지 않았고
+           이 탭에 백업돼 있다. 어느 쪽을 남길지는 셀러가 고른다. */
+        <div className="mt-4 rounded-md border border-warning/30 bg-warning-soft p-3 text-sm" data-testid="save-conflict">
+          <p className="font-medium text-warning">이 상품이 다른 곳에서 먼저 저장돼, 지금 화면의 변경은 저장하지 않았습니다.</p>
+          <p className="mt-1 text-xs text-text-secondary">
+            최신 저장본을 불러오거나, 지금 화면 내용으로 다시 저장할 수 있습니다. 지금 화면 내용은 이 탭에 백업돼 있습니다.
+          </p>
+          <div className="mt-2.5 flex gap-2">
+            <Button variant="secondary" size="sm" onClick={loadLatestAfterConflict}>
+              최신 저장본 불러오기
+            </Button>
+            <Button variant="secondary" size="sm" onClick={overwriteAfterConflict}>
+              지금 화면으로 저장
+            </Button>
+          </div>
+        </div>
       )}
 
       {error && (

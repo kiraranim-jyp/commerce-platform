@@ -101,7 +101,9 @@ describe("SEARCH-RUN-OBSERVABILITY-02", () => {
     const at = SNAP.indexOf("export async function saveSnapshotSearchRun");
     const body = SNAP.slice(at, at + 1200);
     /** 🟢 읽고 → 전개 → searchRun 만 교체. */
-    expect(body).toContain('.select("workspace")');
+    /** 🔵 STALE-SAVE-LOCK(2026-12-20) — 조건부 쓰기를 위해 행 버전(`updated_at`)도 같이 읽는다. */
+    expect(body).toContain('.select("workspace, updated_at")');
+    expect(body).toContain('.eq("updated_at", row.updated_at)');
     expect(body).toMatch(/\{\s*\.\.\.current,\s*searchRun\s*\}/);
     /** 🔴 다른 칸 이름을 **쓰지 않는다**(덮어쓰면 상품 데이터가 날아간다). */
     for (const other of ["canonicalProduct", "marketCategoryProfileId", "priceOverrideKrw"]) {

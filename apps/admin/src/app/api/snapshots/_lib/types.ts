@@ -22,6 +22,12 @@ import type { ProcessingReport, WorkspaceItem } from "../../pipeline/response.ty
  */
 export interface SnapshotWorkspaceState {
   url: string;
+  /**
+   * 🔴 STALE-SAVE-LOCK(2026-12-20) — **내용 버전**. 셀러 화면 저장이 성공할 때마다 서버가 +1 한다.
+   * 없으면 0(이 기능 이전 스냅샷). 화면은 읽은 값을 `baseRevision` 으로 돌려보내고,
+   * 서버는 그 값이 지금 DB 값과 같을 때만 저장한다. 🔴 클라이언트가 직접 올리지 않는다.
+   */
+  revision?: number;
   pipelineResponse: {
     metadata: ProductMetadata;
     report: ProcessingReport;
