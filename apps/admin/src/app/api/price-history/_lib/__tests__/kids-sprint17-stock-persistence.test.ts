@@ -281,7 +281,7 @@ describe("⑥ 경계 — 소스 계약", () => {
 
   it("후보 soldOut 맵은 덮지 않는다 — 원가 평가 사본에만 빈 칸을 채운다", () => {
     expect(MI).not.toMatch(/overseasSoldOutByUrl\.set\([^)]*(stockRecord|ShopifyStock)/);
-    expect(MI).toContain("if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutFromShopifyStock(stockRecordBasis(rec)));");
+    expect(MI).toContain(/* P1-B E-3: 상품 전체 재고가 아니라 원상품 사이즈와 맞는 변형만 본다 */ "if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutForOriginSizes(basis, sourcingCost.originSizes));");
   });
 
   it("저장 함수는 insert 를 하지 않는다 · 쓰는 칸은 stock_evidence 하나", () => {

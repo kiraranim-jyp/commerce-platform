@@ -1,146 +1,126 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildDomesticSourceEligibility, type DomesticSourceRegistryRow } from "../../domestic-price-sources/_lib/domestic-price-source";
+import { classifyOriginSourcing } from "../_lib/origin-sourcing";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
- * MI-URL-INPUT-UNIFICATION ④ — **국내/해외 판별과 그 배선.**
+ * MI-URL-INPUT-UNIFICATION ④ → 🔵 P1-A E-1(CPO 결정 2026-12-20) — **국내/해외 소싱 판별과 그 배선.**
  * ════════════════════════════════════════════════════════════════════════════
  *
- * 🔴 판별을 «동작으로» 잰다. 소스에 `currency` 라는 글자가 없다는 것만으로는
- * 「통화로 판별하지 않는다」를 증명할 수 없다 — 다른 이름으로 같은 짓을 할 수 있다.
- * 그래서 **원화로 파는 해외 사이트** 를 실제로 넣어 보고 「해외」로 남는지 본다.
- *
- * 실측 근거(저장소 기록): Bobo Choses `/en-kr` ₩162,000 · `/en-de` €75 —
- * 같은 판매처가 시장마다 통화를 바꾼다. `currency === "KRW"` 로 가르면 이
- * 상품이 국내 소싱으로 오판되고, 그 순간 착지원가에서 국제배송비가 사라진다.
+ * 🔴 원래 계약은 「등록부에 있으면 국내」였고 Bobo Choses 를 그 예로 잠갔다. CPO 가 그 규칙을 바꿨다 —
+ *    **등록부 존재만으로 국내 소싱을 확정하지 않는다.** 실측: `bobochoses.com` 원상품 170개가 국내로 분류돼
+ *    해외 원가·재고·물류비 축이 통째로 생략됐다(원가 관측은 판매처 국가 ES · 통화 EUR).
+ * 🟢 유지되는 계약 — ⒜ 통화로 판별하지 않는다 ⒝ 모르는 호스트를 국내로 열지 않는다
+ *    ⒞ 판별은 한 번 ⒟ 국내면 해외물류비·수입부담을 만들지 않는다.
  */
 
-const hoisted = vi.hoisted(() => ({
-  /** `domestic_price_sources` 카탈로그. 🔴 실제 seed 에 있는 도메인들이다. */
-  domains: [] as string[],
-  calls: 0,
-}));
+/** 운영 등록부의 실제 속성(2026-12-20 DB 실측 · 일부). */
+const ROWS: DomesticSourceRegistryRow[] = [
+  { id: "s1", domain: "looxloo.com", seller_type: "DOMESTIC", source_type: "RETAILER", enabled: true },
+  { id: "s2", domain: "bobochoses.com", seller_type: "GLOBAL", source_type: "GLOBAL", enabled: false },
+  { id: "s3", domain: "rulii.co.kr", seller_type: "DOMESTIC", source_type: "RETAILER", enabled: true },
+  { id: "s4", domain: "coupang.com", seller_type: "DOMESTIC", source_type: "MARKETPLACE", enabled: true },
+  { id: "s5", domain: "musinsa.com", seller_type: "DOMESTIC", source_type: "MARKETPLACE", enabled: true },
+  { id: "s6", domain: "donokids.com", seller_type: "DOMESTIC", source_type: null, enabled: true },
+];
+const REG = buildDomesticSourceEligibility(ROWS, true);
+const cls = (url: string, countries: (string | null)[] = []) =>
+  classifyOriginSourcing({ sourceUrl: url, originCountries: countries, registry: REG });
 
-vi.mock("../../domestic-price-sources/_lib/domestic-price-source", () => ({
-  listDomesticPriceSources: async () => {
-    hoisted.calls += 1;
-    return hoisted.domains.map((domain, index) => ({ id: `s${index}`, domain }));
-  },
-}));
-
-/* 아래 import 사슬이 Supabase/네트워크를 건드리지 않도록 끊는다. */
-vi.mock("@/lib/supabase-admin", () => ({ getSupabaseAdmin: () => null }));
-vi.mock("@/lib/exchange-rates", () => ({ fetchLiveExchangeRates: async () => ({ rates: {} }) }));
-
-const { isDomesticSourcedProduct } = await import("../_lib/market-intelligence");
-
-const WS = "ws-1";
-
-beforeEach(() => {
-  hoisted.calls = 0;
-  /* 030·032·034·036·037·074 가 실제로 seed 한 도메인 중 일부. */
-  hoisted.domains = [
-    "looxloo.com",
-    "bobochoses.com",
-    "rulii.co.kr",
-    "deuxbebe.com",
-    "coupang.com",
-    "musinsa.com",
-  ];
-});
-
-describe("🔴 통화로 판별하지 않는다", () => {
-  it("🔴 원화로 파는 «해외» 사이트를 국내로 오판하지 않는다 — 카탈로그에 없으면 해외다", async () => {
-    /* tennis-warehouse 는 국내 카탈로그에 없다 → 해외. 통화와 무관하다. */
-    expect(
-      await isDomesticSourcedProduct("https://www.tennis-warehouse.com/x/descpageMASGT-STMMLS.html", WS),
-    ).toBe(false);
+describe("🔵 E-1 — 원상품 판매처의 «실제 국가» 가 먼저다", () => {
+  it("🔴 Bobo Choses(ES 판매처)는 원화 시장 경로여도 «해외» 다 — 등록부에 있어도", () => {
+    expect(cls("https://bobochoses.com/en-kr/products/x", ["ES", "ES"])).toMatchObject({ sourcing: "OVERSEAS", basis: "ORIGIN_COUNTRY" });
+    expect(cls("https://bobochoses.com/products/x", ["ES"]).sourcing).toBe("OVERSEAS");
   });
 
-  it("🔴 Bobo Choses 는 카탈로그에 «국내 공식몰» 로 등록돼 있어 국내다 — 경로(/en-de)와 무관", async () => {
-    /* 🔴 이 사이트가 €75 로 팔든 ₩162,000 으로 팔든 판별은 «등록 사실» 로 한다.
-       즉 판별이 통화를 보지 않는다는 것을 양방향으로 못박는다. */
-    expect(await isDomesticSourcedProduct("https://bobochoses.com/en-de/products/x", WS)).toBe(true);
-    expect(await isDomesticSourcedProduct("https://bobochoses.com/ko-kr/products/x", WS)).toBe(true);
+  it("판매처 국가가 KR 이면 국내다(등록부와 무관)", () => {
+    expect(cls("https://example.com/p/1", ["KR"])).toMatchObject({ sourcing: "DOMESTIC", basis: "ORIGIN_COUNTRY" });
+  });
+
+  it("🔴 국가 근거가 섞이면 «미확인» 이다 — 어느 쪽으로도 강제하지 않는다", () => {
+    expect(cls("https://bobochoses.com/p", ["KR", "ES"])).toMatchObject({ sourcing: "UNKNOWN", basis: "ORIGIN_COUNTRY_MIXED" });
+  });
+
+  it("빈 문자열·null 국가는 근거가 아니다", () => {
+    expect(cls("https://www.coupang.com/vp/products/1", ["", null]).basis).toBe("REGISTRY_DOMESTIC_SELLER");
   });
 });
 
-describe("도메인 일치 규칙", () => {
-  it("등록된 국내 판매처면 true", async () => {
-    expect(await isDomesticSourcedProduct("https://www.coupang.com/vp/products/9765875397", WS)).toBe(true);
-    expect(await isDomesticSourcedProduct("https://rulii.co.kr/product/123", WS)).toBe(true);
+describe("🔵 E-1 — 국가 근거가 없으면 등록부의 «판매처 국가 속성» 만 본다", () => {
+  it("🔴 등록부에 있어도 GLOBAL 판매처는 국내로 강제하지 않는다 — «미확인»", () => {
+    expect(cls("https://bobochoses.com/en-de/products/x")).toMatchObject({ sourcing: "UNKNOWN", basis: "REGISTRY_SELLER_NOT_DOMESTIC" });
   });
 
-  it("www. 가 있어도 같다", async () => {
-    expect(await isDomesticSourcedProduct("https://www.musinsa.com/goods/1", WS)).toBe(true);
-    expect(await isDomesticSourcedProduct("https://musinsa.com/goods/1", WS)).toBe(true);
+  it("DOMESTIC 으로 선언된 국내 판매처는 국내다", () => {
+    expect(cls("https://www.coupang.com/vp/products/9765875397").sourcing).toBe("DOMESTIC");
+    expect(cls("https://rulii.co.kr/product/123").sourcing).toBe("DOMESTIC");
+    expect(cls("https://www.donokids.com/shop/1").sourcing).toBe("DOMESTIC");
   });
 
-  it("서브도메인도 같은 판매처다", async () => {
-    expect(await isDomesticSourcedProduct("https://shop.looxloo.com/p/1", WS)).toBe(true);
+  it("www. 가 있어도 같고, 서브도메인도 같은 판매처다", () => {
+    expect(cls("https://www.musinsa.com/goods/1").sourcing).toBe("DOMESTIC");
+    expect(cls("https://shop.looxloo.com/p/1").sourcing).toBe("DOMESTIC");
   });
 
-  it("🔴 비슷한 이름에 속지 않는다 — 접미사 일치만 인정한다", async () => {
-    /* `notlooxloo.com` 은 `looxloo.com` 으로 끝나지만 «다른 도메인» 이다. */
-    expect(await isDomesticSourcedProduct("https://notlooxloo.com/p/1", WS)).toBe(false);
-    expect(await isDomesticSourcedProduct("https://looxloo.com.evil.example/p/1", WS)).toBe(false);
+  it("🔴 비슷한 이름에 속지 않는다 — 접미사 경계만 인정한다", () => {
+    expect(cls("https://notlooxloo.com/p/1").sourcing).toBe("OVERSEAS");
+    expect(cls("https://looxloo.com.evil.example/p/1").sourcing).toBe("OVERSEAS");
   });
 
-  it("🔴 카탈로그에 없는 호스트는 «해외» 다 — 모르는 쪽으로 열지 않는다", async () => {
-    /* 열면 해외 상품의 착지원가에서 국제배송비가 조용히 빠진다 —
-       그 방향으로 틀리지 않도록 기본값을 기존 동작(해외)으로 둔다. */
-    expect(await isDomesticSourcedProduct("https://www.macys.com/shop/product/x", WS)).toBe(false);
-    expect(await isDomesticSourcedProduct("https://example.co.kr/p/1", WS)).toBe(false);
+  it("🔴 등록부에 없는 호스트는 «해외» 다 — 모르는 쪽을 국내로 열지 않는다(기존 기본값)", () => {
+    expect(cls("https://www.tennis-warehouse.com/x/descpageMASGT-STMMLS.html")).toMatchObject({ sourcing: "OVERSEAS", basis: "NOT_REGISTERED" });
+    expect(cls("https://example.co.kr/p/1").sourcing).toBe("OVERSEAS");
   });
 
-  it("URL 을 읽을 수 없으면 판별하지 않는다 — 기존 동작 유지", async () => {
-    expect(await isDomesticSourcedProduct("not a url", WS)).toBe(false);
-    expect(await isDomesticSourcedProduct("", WS)).toBe(false);
-  });
-
-  it("카탈로그가 비어 있으면 전부 해외다", async () => {
-    hoisted.domains = [];
-    expect(await isDomesticSourcedProduct("https://www.coupang.com/vp/products/1", WS)).toBe(false);
+  it("URL 을 읽을 수 없으면 해외(기존 동작) · 등록부를 못 읽어도 국내로 열지 않는다", () => {
+    expect(cls("not a url").basis).toBe("INVALID_URL");
+    expect(cls("").sourcing).toBe("OVERSEAS");
+    const down = classifyOriginSourcing({ sourceUrl: "https://www.coupang.com/vp/1", originCountries: [], registry: buildDomesticSourceEligibility([], false) });
+    expect(down).toMatchObject({ sourcing: "OVERSEAS", basis: "REGISTRY_UNAVAILABLE" });
   });
 });
 
 describe("🔴 배선 — MI 가 그 사실을 어디에 쓰는가", () => {
-  const source = async () => {
-    const { readFileSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    /* 🔴 주석을 벗긴다 — 이 파일은 결정을 설명하는 주석이 코드보다 길다. */
-    return readFileSync(join(__dirname, "..", "_lib", "market-intelligence.ts"), "utf8")
-      .replace(/\/\*[\s\S]*?\*\//g, "")
-      .replace(/^[ \t]*\/\/.*$/gm, "");
-  };
+  const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
+  const mi = () => strip(readFileSync(join(__dirname, "..", "_lib", "market-intelligence.ts"), "utf8"));
 
-  it("해외물류비 사다리에 그 사실을 넘긴다", async () => {
-    expect(await source()).toContain("overseasInbound: !domesticSourced");
+  it("해외물류비 사다리에 그 사실을 넘긴다", () => {
+    expect(mi()).toContain("overseasInbound: !domesticSourced");
   });
 
-  it("🔴 국내면 구매자 수입부담을 «만들지 않는다» — 없는 세금을 말하지 않는다", async () => {
-    const code = await source();
-    expect(code).toContain("cost != null && !domesticSourced");
+  it("🔴 국내 판정은 «DOMESTIC» 하나뿐이다 — 미확인을 국내로 읽지 않는다", () => {
+    expect(mi()).toMatch(/const domesticSourced = originSourcing\.sourcing === "DOMESTIC";/);
   });
 
-  it("🔴 국내면 국제배송비 «금액» 을 비운다 — ₩0 을 성분으로 내보내지 않는다", async () => {
-    const code = await source();
-    /* 산술에는 0 을 쓰지만(합계에 더할 항이 없다는 뜻), 성분으로는 null 이다. */
+  it("🔴 미확인이면 기본 물류비를 대지 않는다 — 판매자 입력이 없으면 null(UNKNOWN)", () => {
+    expect(mi()).toMatch(/originSourcingUnknown\s*\n?\s*\?\s*null/);
+  });
+
+  it("🔴 국내면 구매자 수입부담을 «만들지 않는다» — 없는 세금을 말하지 않는다", () => {
+    expect(mi()).toContain("cost != null && !domesticSourced");
+  });
+
+  it("🔴 국내면 국제배송비 «금액» 을 비운다 — ₩0 을 성분으로 내보내지 않는다", () => {
+    const code = mi();
     expect(code).toContain("shippingNotApplicable");
     expect(code).toMatch(/shippingNotApplicable\s*\n?\s*\?\s*\{\s*value:\s*null/);
   });
 
-  it("🔴 판별은 «한 번» 만 한다 — 두 축이 다른 답을 들고 가지 않는다", async () => {
-    const code = await source();
-    const detections = code.match(/await isDomesticSourcedProduct\(/g) ?? [];
-    expect(detections).toHaveLength(1);
+  it("🔴 판별은 «한 번» 만 한다 · 원상품 판매처 국가를 근거로 넘긴다", () => {
+    const code = mi();
+    expect(code.match(/classifyOriginSourcing\(/g) ?? []).toHaveLength(1);
+    expect(code).toContain("originCountries: originRecords.map((r) => r.marketCountry)");
+    expect(code).not.toContain("isDomesticSourcedProduct");
   });
 
-  it("🔴 판별 함수가 통화를 읽지 않는다", async () => {
-    const code = await source();
-    const fn = code.slice(code.indexOf("export async function isDomesticSourcedProduct"));
-    const body = fn.slice(0, fn.indexOf("\n}"));
-    expect(body).not.toContain("currency");
-    expect(body).not.toContain("KRW");
-    expect(body).not.toContain("price");
+  it("🔴 판별 함수가 통화·가격을 읽지 않는다", () => {
+    const src = strip(readFileSync(join(__dirname, "..", "_lib", "origin-sourcing.ts"), "utf8"));
+    /** 🔴 import 경로(`domestic-price-source`)는 제외하고 «판정 본문» 만 본다. */
+    const fn = src.slice(src.indexOf("export function classifyOriginSourcing"));
+    expect(fn).not.toMatch(/currency/i);
+    expect(fn).not.toContain("KRW");
+    expect(fn).not.toMatch(/price/);
   });
 });

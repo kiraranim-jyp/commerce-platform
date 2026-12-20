@@ -227,9 +227,10 @@ describe("⑦ 경계 — 국내 집계 · Identity · 후보 soldOut · GET 불�
   it("재고 근거는 해외 원가 평가의 품절 입력에만 — 후보 soldOut 맵을 덮지 않는다 · 수량 우선", () => {
     expect(MI).toContain("let sourcingCost = evaluateSourcing(overseasSoldOutByUrl);");
     expect(MI).toContain("const withStock = new Map(overseasSoldOutByUrl);");
-    expect(MI).toContain("if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutFromShopifyStock(stockRecordBasis(rec)));");
-    expect(MI).toContain("const reevaluated = evaluateSourcing(withStock);");
-    expect(MI.match(/soldOutFromShopifyStock\(/g)).toHaveLength(1);
+    expect(MI).toContain(/* P1-B E-3: 상품 전체 재고가 아니라 원상품 사이즈와 맞는 변형만 본다 */ "if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutForOriginSizes(basis, sourcingCost.originSizes));");
+    expect(MI).toContain("const reevaluated = evaluateSourcing(withStock, sizesFromStock);");
+    expect(MI.match(/soldOutForOriginSizes\(/g)).toHaveLength(1);
+    expect(MI).not.toMatch(/soldOutFromShopifyStock\(/);
     expect(MI).not.toMatch(/overseasSoldOutByUrl\.set\([^)]*stock/i);
     // S17 — probe 는 여전히 원가 평가가 있을 때만(바깥 `if (sourcingCost) {` 블록 안) 돈다
     const gate = MI.indexOf("if (sourcingCost) {\n    for (const r of overseasEvidence)");

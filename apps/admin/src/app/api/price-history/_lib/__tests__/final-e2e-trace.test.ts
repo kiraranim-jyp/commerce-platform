@@ -123,7 +123,9 @@ const transient = (o: Partial<Record<string, unknown>> & { url: string }) => ({
 }) as never;
 
 const stockOk = (url: string, sizes: readonly string[] | null, observedAt: string): ShopifyStockEvidence => ({
-  source: "SHOPIFY_JS", requestUrl: `${url}.js`, observedAt, outcome: "OK", httpStatus: 200, productState: "IN_STOCK", variants: [],
+  source: "SHOPIFY_JS", requestUrl: `${url}.js`, observedAt, outcome: "OK", httpStatus: 200, productState: "IN_STOCK",
+  /** P1-B E-3 — 실제 `.js` 응답은 변형을 늘 싣는다(사이즈별 재고는 변형에서 읽는다). */
+  variants: (sizes ?? []).map((s, i) => ({ id: i + 1, options: [s], state: "IN_STOCK" as const, basis: "AVAILABLE" as const, rawAvailable: true })),
   sizes: (sizes ?? []).map((s, i) => ({ size: s, state: "IN_STOCK", link: "MATCHED", variantId: i + 1 })),
 });
 

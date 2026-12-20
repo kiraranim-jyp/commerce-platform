@@ -85,7 +85,6 @@ import {
   judgeLinkSourceDomesticMarketEligibility,
   judgeTransientDomainDomesticMarketEligibility,
   type DomesticMarketEligibility,
-  listDomesticPriceSources,
   loadDomesticSourceEligibility,
 } from "../../domestic-price-sources/_lib/domestic-price-source";
 /**
@@ -100,50 +99,22 @@ import { evaluateOverseasSourcing, soldOutFromAvailability } from "./overseas-so
 import {
   mergeStockEvidenceRecord,
   selectStockProbeTargets,
-  soldOutFromShopifyStock,
+  planStockProbes,
+  sizesFromShopifyStock,
+  soldOutForOriginSizes,
+  type StockProbePlanItem,
   stockEvidenceForScreen,
   stockRecordBasis,
   type OverseasStockProbe,
   type StockEvidenceRecord,
 } from "./overseas-stock-probe";
 import { buildSourcingCostQuote } from "./sourcing-cost-quote";
+import { classifyOriginSourcing } from "./origin-sourcing";
 
 /**
- * ════════════════════════════════════════════════════════════════════════════
- * MI-URL-INPUT-UNIFICATION(CPO 결정, 2026-10-06) — **이 상품을 해외에서
- * 들여오는가.**
- * ════════════════════════════════════════════════════════════════════════════
- *
- * 🔴 **통화로 판별하지 않는다.** 해외 사이트가 원화로 파는 경우가 실재한다 —
- * 이 저장소의 실측 기록: Bobo Choses `/en-kr` ₩162,000 · `/en-de` €75.
- * `currency === "KRW"` 로 가르면 그 상품이 국내 소싱으로 «오판» 된다.
- *
- * 그래서 **등록된 국내 판매처 도메인** 과 맞춰 본다. 이미 있는 데이터다
- * (`domestic_price_sources.domain`, 029~074 가 조사해서 채운 카탈로그).
- *
- * 🔴 **카탈로그에 없는 호스트는 「해외」로 둔다.** 「모르는 곳이니 국내일 수도」
- * 로 열면 해외 상품의 착지원가에서 국제배송비가 조용히 빠진다 — 기존 숫자가
- * 변하는 쪽이라 그 방향으로는 틀리지 않는다(해외 회귀 0 보장).
+ * 🔵 P1-A E-1(CPO 결정 2026-12-20) — 「이 상품을 해외에서 들여오는가」의 owner 는 `origin-sourcing.ts`
+ *    (`classifyOriginSourcing`)다. 전의 `isDomesticSourcedProduct`(등록부 «존재» 만으로 국내 확정)는 폐기했다.
  */
-/* 🔴 테스트가 «동작으로» 재도록 export 한다 — 소스 문자열 검사만으로는
-   「통화로 판별하지 않는다」를 증명할 수 없다. */
-export async function isDomesticSourcedProduct(sourceUrl: string, workspaceId: string): Promise<boolean> {
-  let host: string;
-  try {
-    host = new URL(sourceUrl).hostname.replace(/^www\./, "").toLowerCase();
-  } catch {
-    /* URL 을 못 읽으면 판별하지 않는다 — 기존 동작(해외)을 유지한다. */
-    return false;
-  }
-  if (!host) return false;
-  const sources = await listDomesticPriceSources(workspaceId);
-  return sources.some((source) => {
-    const domain = (source.domain ?? "").replace(/^www\./, "").toLowerCase();
-    if (!domain) return false;
-    /* 서브도메인도 같은 판매처다(shop.example.com ↔ example.com). */
-    return host === domain || host.endsWith(`.${domain}`);
-  });
-}
 
 /**
  * N-4.18-K STEP K-2(대표님 지시, 2026-08-26: "새로운 가격판정 엔진을 만들지
@@ -1110,7 +1081,18 @@ export async function computeMarketIntelligence(
    * 한 번만 구해 아래로 흘린다. 두 번 판정하면 배송비 축과 세금 축이 서로
    * 다른 답을 들고 갈 수 있다.
    */
-  const domesticSourced = await isDomesticSourcedProduct(product.sourceUrl, workspaceId);
+  /**
+   * 🔵 P1-A E-1 — 원상품 판매처의 실제 국가(원가 관측) → 등록부의 판매처 국가 속성 → 미등록(해외) 순으로 판정한다.
+   *    🔴 판단 불가(UNKNOWN)는 국내로 강제하지 않는다 — 해외물류비는 판매자 입력이 없으면 «미확인» 이 되고
+   *    (`resolveOverseasShipping` 의 UNKNOWN) 원가를 지어내지 않는다.
+   */
+  const originSourcing = classifyOriginSourcing({
+    sourceUrl: product.sourceUrl,
+    originCountries: originRecords.map((r) => r.marketCountry),
+    registry: domesticSourceEligibility,
+  });
+  const domesticSourced = originSourcing.sourcing === "DOMESTIC";
+  const originSourcingUnknown = originSourcing.sourcing === "UNKNOWN";
 
   const resolvedShipping = resolveOverseasShipping({
     /* 🔴 국내 소싱이면 해외물류비 축이 «적용되지 않는다»(NOT_APPLICABLE).
@@ -1118,7 +1100,12 @@ export async function computeMarketIntelligence(
     overseasInbound: !domesticSourced,
     // 🔴 저장된 priceBreakdown 이 «있을 때만» 판매자 값이다. 없으면 아래
     //    legacyFallbackKrw 가 답한다 — 실측 328건 중 89건이 이 경우다.
-    sellerEnteredKrw: product.priceBreakdown ? product.priceBreakdown.shippingKrw : undefined,
+    sellerEnteredKrw: product.priceBreakdown
+      ? product.priceBreakdown.shippingKrw
+      : /** 🔴 소싱 경로 미확인이면 기본 물류비를 대지 않는다(null = 「모른다」 → UNKNOWN). */
+        originSourcingUnknown
+        ? null
+        : undefined,
     // 🔴 P0-C STEP 3 §8 — ₩12,000 의 «숫자» 는 바꾸지 않는다. 다만 그 값이
     //    적용될 때 LEGACY_FALLBACK 이라는 이름이 붙도록 한다. 예전에는 이 경우
     //    근거가 아예 없었고, 그래서 아무도 모르는 채 원가에 들어갔다.
@@ -1688,7 +1675,10 @@ export async function computeMarketIntelligence(
    *    품절 입력 맵 외에는 입력이 한 글자도 다르지 않다 — 첫 평가는 후보 맵 «그대로», 재평가는 그 맵의
    *    사본(비어 있던 칸만 재고 근거로 채움)이다. 🔴 후보 맵 자체는 바뀌지 않는다.
    */
-  const evaluateSourcing = (overseasSoldOutByUrl: ReadonlyMap<string, boolean | null>) =>
+  const evaluateSourcing = (
+    overseasSoldOutByUrl: ReadonlyMap<string, boolean | null>,
+    sizesFromStock: ReadonlyMap<string, readonly string[] | null> = new Map(),
+  ) =>
     domesticSourced || shippingKrw == null
       ? null
       : evaluateOverseasSourcing({
@@ -1718,7 +1708,7 @@ export async function computeMarketIntelligence(
              *    🔴 없으면 null ⟹ 「사이즈 호환 미확인」 참고 후보(CPO §4-3 그대로).
              *    🔴 판정·가격 집계 자격은 바뀌지 않는다 — 소싱 공식/참고 분류만 이 값을 읽는다.
              */
-            sizes: overseasSizesByUrl.get(r.url) ?? null,
+            sizes: overseasSizesByUrl.get(r.url) ?? sizesFromStock.get(r.url) ?? null,
           })),
           /** 🔵 SPRINT 8 — 6항목 견적 조립은 `buildSourcingCostQuote` 하나(같은 동작 · 측정이 식을 복제하지 않게). */
           quote: (amount, currency) =>
@@ -1753,11 +1743,14 @@ export async function computeMarketIntelligence(
     new Map(savedCandidateRows?.flatMap((r) => (r.stockEvidence ? [[reviewKey(r.discoveredUrl), r.stockEvidence] as const] : [])) ?? []);
   const stockRecords: Record<string, StockEvidenceRecord> = {};
   const stockRecordsToPersist: Record<string, StockEvidenceRecord> = {};
+  let stockProbePlan: StockProbePlanItem[] = [];
   if (sourcingCost) {
     for (const r of overseasEvidence) {
       const rec = savedStock.get(reviewKey(r.url));
       if (rec) stockRecords[r.url] = rec;
     }
+    /** 🔵 P1-B E-3 — 후보마다 «왜 확인했나/안 했나» 를 응답에 남긴다(계산 입력 아님). */
+    stockProbePlan = planStockProbes(sourcingCost);
     if (options?.overseasStockProbe) {
       for (const t of selectStockProbeTargets(sourcingCost)) {
         try {
@@ -1771,15 +1764,24 @@ export async function computeMarketIntelligence(
     }
     if (Object.keys(stockRecords).length > 0) {
       /** 🔴 수량 우선 — 이미 값(수량·HTML 근거)이 있는 칸은 건드리지 않고 비어 있던 칸만 채운 «사본». */
+      /**
+       * 🔵 P1-B E-3 — 원상품 사이즈와 «맞는 변형» 의 재고만 쓴다(상품 전체 재고가 아니다) ·
+       *    사이즈 선택지를 못 읽었던 후보는 `.js` 변형 옵션을 선택지로 쓴다(그 사실로 사이즈 호환을 다시 판정).
+       */
       const withStock = new Map(overseasSoldOutByUrl);
+      const sizesFromStock = new Map<string, readonly string[] | null>();
       for (const [url, rec] of Object.entries(stockRecords)) {
-        if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutFromShopifyStock(stockRecordBasis(rec)));
+        const basis = stockRecordBasis(rec);
+        if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutForOriginSizes(basis, sourcingCost.originSizes));
+        sizesFromStock.set(url, sizesFromShopifyStock(basis));
       }
-      const reevaluated = evaluateSourcing(withStock);
+      const reevaluated = evaluateSourcing(withStock, sizesFromStock);
       const stockEvidence = Object.fromEntries(
         Object.entries(stockRecords).map(([url, rec]) => [url, stockEvidenceForScreen(rec, options?.overseasStockProbe ? sourcingObservedAt : null)]),
       );
-      sourcingCost = reevaluated ? { ...reevaluated, stockEvidence } : sourcingCost;
+      sourcingCost = reevaluated ? { ...reevaluated, stockEvidence, stockProbePlan } : sourcingCost;
+    } else {
+      sourcingCost = { ...sourcingCost, stockProbePlan };
     }
   }
   /**
@@ -1987,6 +1989,8 @@ export async function computeMarketIntelligence(
     savedCandidateRows: attachDerivedKrw(savedCandidateRows, candidateKrwByUrl),
     /** 🔵 SPRINT 17 — POST 가 저장할 «이번에 확인한» 재고 근거(내부용 · route 가 저장 후 응답에 싣지 않는다). */
     _stockRecordsToPersist: stockRecordsToPersist,
+    /** 🔵 P1-A E-1 — 소싱 경로 판정과 그 근거(화면·검증이 읽는다 · 계산 입력 아님). */
+    originSourcing,
     /** 🔴 010R 관측용 — 가격이 붙어 버킷에 들어간 수 / 가격 없어 빠진 수.
      *    🔴 위 판정 계산은 이 칸을 읽지 않는다. */
     geminiPricedCount,

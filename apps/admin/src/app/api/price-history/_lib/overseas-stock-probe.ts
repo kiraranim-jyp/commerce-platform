@@ -1,5 +1,5 @@
-import type { ShopifyStockEvidence } from "@commerce/crawler/src/shopify-js-stock";
-import type { SourcingCostResult } from "./overseas-sourcing-cost";
+import { shopifyJsUrlFor, type ShopifyStockEvidence } from "@commerce/crawler/src/shopify-js-stock";
+import { normalizeSizeLabel, type SourcingCostResult } from "./overseas-sourcing-cost";
 
 /**
  * 🔵🔵 KIDS MI SPRINT 16 — 해외 SAME 판매처 재고 확인(요청 대상 선정 · 결과 해석). 순수.
@@ -14,12 +14,95 @@ export const MAX_STOCK_PROBES_PER_ANALYSIS = 5;
 
 export type OverseasStockProbe = (url: string, sizes: readonly string[] | null, observedAt: string) => Promise<ShopifyStockEvidence>;
 
-export function selectStockProbeTargets(result: SourcingCostResult): { url: string; sizes: readonly string[] | null }[] {
+/**
+ * 🔵 P1-B E-3(CPO 2026-12-20) — 참고 후보마다 «재고 확인을 왜 하는가 / 왜 안 하는가».
+ *    전까지는 사이즈 선택지가 이미 수집된(`COMPATIBLE`) 후보만 요청했다 — 실측(2026-12-20 E2E 5건) **0회**.
+ *    사이즈 선택지를 못 읽은 후보는 «사이즈 미확인» 으로 남아 영영 확인되지 않았다.
+ *    🟢 이제 사이즈 선택지가 없는 후보도 요청한다 — Shopify `.js` 응답의 변형 옵션이 그 선택지다.
+ */
+export type StockProbeDecision =
+  | "PROBE"
+  /** 이미 재고 근거가 있다(수량·HTML) — 요청하지 않는다(수량 우선). */
+  | "STOCK_ALREADY_KNOWN"
+  /** 판매처 사이즈가 원상품 사이즈와 겹치지 않는다 — 재고를 알아도 공식 후보가 될 수 없다. */
+  | "SIZE_NO_OVERLAP"
+  /** 원상품 사이즈를 모른다 — 옵션을 맞출 기준이 없다. */
+  | "ORIGIN_SIZES_UNKNOWN"
+  /** Shopify `.js` 주소를 만들 수 없는 판매처 — 요청하지 않는다(UNKNOWN 유지). */
+  | "UNSUPPORTED_SITE"
+  /** 분석당 상한 초과. */
+  | "OVER_LIMIT";
+
+export interface StockProbePlanItem {
+  url: string;
+  domain: string;
+  decision: StockProbeDecision;
+}
+
+export function planStockProbes(result: SourcingCostResult): StockProbePlanItem[] {
   const unknownStock = new Set(result.excluded.filter((e) => e.reason === "AVAILABILITY_UNKNOWN").map((e) => e.url));
+  let probes = 0;
   return result.referenceOptions
-    .filter((o) => o.source === "OVERSEAS_SAME_CANDIDATE" && unknownStock.has(o.url) && o.sizeCompatibility === "COMPATIBLE")
-    .slice(0, MAX_STOCK_PROBES_PER_ANALYSIS)
+    .filter((o) => o.source === "OVERSEAS_SAME_CANDIDATE")
+    .map((o) => {
+      const base = { url: o.url, domain: o.domain };
+      if (!unknownStock.has(o.url)) return { ...base, decision: "STOCK_ALREADY_KNOWN" as const };
+      if (o.sizeCompatibility === "NO_OVERLAP_FOUND") return { ...base, decision: "SIZE_NO_OVERLAP" as const };
+      if (!result.originSizes) return { ...base, decision: "ORIGIN_SIZES_UNKNOWN" as const };
+      /** 🔴 COMPATIBLE 이거나 «판매처 사이즈 미수집» 이어야 한다(UNKNOWN 인데 sizes 가 있으면 겹침 판단이 끝난 것). */
+      if (!(o.sizeCompatibility === "COMPATIBLE" || (o.sizeCompatibility === "UNKNOWN" && !o.sizes))) {
+        return { ...base, decision: "SIZE_NO_OVERLAP" as const };
+      }
+      if (!shopifyJsUrlFor(o.url)) return { ...base, decision: "UNSUPPORTED_SITE" as const };
+      if (probes >= MAX_STOCK_PROBES_PER_ANALYSIS) return { ...base, decision: "OVER_LIMIT" as const };
+      probes += 1;
+      return { ...base, decision: "PROBE" as const };
+    });
+}
+
+export function selectStockProbeTargets(result: SourcingCostResult): { url: string; sizes: readonly string[] | null }[] {
+  const plan = new Map(planStockProbes(result).map((p) => [p.url, p.decision]));
+  return result.referenceOptions
+    .filter((o) => plan.get(o.url) === "PROBE")
     .map((o) => ({ url: o.url, sizes: o.sizes }));
+}
+
+/**
+ * 🔵 P1-B E-3 — 변형 옵션에서 사이즈 선택지를 꺼낸다(옵션 축이 «하나» 일 때만).
+ *    🔴 축이 둘 이상(사이즈×색상)이면 어떤 값이 사이즈인지 단정하지 않는다 → null.
+ */
+export function sizesFromShopifyStock(ev: Pick<ShopifyStockEvidence, "outcome" | "variants"> | null | undefined): string[] | null {
+  if (!ev || ev.outcome !== "OK" || ev.variants.length === 0) return null;
+  if (!ev.variants.every((v) => v.options.length === 1)) return null;
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const v of ev.variants) {
+    const k = normalizeSizeLabel(v.options[0]!);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    out.push(v.options[0]!);
+  }
+  return out.length > 0 ? out : null;
+}
+
+/**
+ * 🔵 P1-B E-3 — **원상품 사이즈와 정확히 맞는 변형** 의 재고만 본다(상품 전체 재고가 아니다).
+ *    매칭 = `normalizeSizeLabel` 동일(사이즈 호환 판정과 같은 규칙) · 옵션 축 하나일 때만.
+ *    맞는 변형 중 하나라도 재고 있음 ⟹ false · 맞는 변형 전부 품절 ⟹ true · 그 외 ⟹ null(UNKNOWN).
+ * 🔴 다른 사이즈의 재고로 «판매중» 을 만들지 않는다 · 모르면 판매중으로 바꾸지 않는다.
+ */
+export function soldOutForOriginSizes(
+  ev: Pick<ShopifyStockEvidence, "outcome" | "variants"> | null | undefined,
+  originSizes: readonly string[] | null,
+): boolean | null {
+  if (!ev || ev.outcome !== "OK" || !originSizes || originSizes.length === 0) return null;
+  if (!ev.variants.every((v) => v.options.length === 1)) return null;
+  const want = new Set(originSizes.map(normalizeSizeLabel).filter(Boolean));
+  const hits = ev.variants.filter((v) => want.has(normalizeSizeLabel(v.options[0]!)));
+  if (hits.length === 0) return null;
+  if (hits.some((v) => v.state === "IN_STOCK")) return false;
+  if (hits.every((v) => v.state === "OUT_OF_STOCK")) return true;
+  return null;
 }
 
 /** 상품 단위 상태 → 원가 비교의 품절 입력. 🔴 UNKNOWN 은 null(판매중으로 바꾸지 않는다). */

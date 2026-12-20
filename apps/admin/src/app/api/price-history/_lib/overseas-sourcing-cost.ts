@@ -217,6 +217,8 @@ export interface SourcingCostResult {
    * 🔴 «수집 당시» 근거다 · 저장되지 않는다(POST 응답에만 실린다).
    */
   stockEvidence?: Record<string, import("./overseas-stock-probe").SourcingStockEvidence>;
+  /** 🔵 P1-B E-3 — 참고 후보마다 재고 확인 결정(왜 했나/안 했나). 계산 입력 아님. */
+  stockProbePlan?: import("./overseas-stock-probe").StockProbePlanItem[];
 }
 
 const CURRENCY_RE = /^[A-Z]{3}$/;
