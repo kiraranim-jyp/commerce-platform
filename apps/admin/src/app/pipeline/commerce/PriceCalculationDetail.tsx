@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { CanonicalProduct } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import {
   DEFAULT_PRICE_BREAKDOWN_INPUT,
   DEFAULT_PRICE_ROUNDING_UNIT,
@@ -280,7 +281,7 @@ export function PriceCalculationDetail({
   // MI-FINAL-UX-3 — 그 게이트가 computeProfitabilityNumbers 안으로 들어갔다.
   // 같은 조건에서 수익성 요약도 숫자를 갖지 않아야 하기 때문이다("상세에는
   // 값이 있는데 요약만 확인 불가"가 이번 지시의 출발점이었다).
-  const priceUnresolved = product.priceValidity !== "VALID";
+  const priceUnresolved = !isOriginalPriceUsable(product);
   const profit = computeProfitabilityNumbers(
     {
       originalAmount: draftOriginalAmount,

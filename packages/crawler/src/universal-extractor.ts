@@ -369,6 +369,13 @@ export async function universalExtract(
           `[universal-extractor] 원본 국가 통화가 아니라 가격만 버린다: ${url} (받은 통화=${got}${expectedCurrency ? `, 기대=${expectedCurrency}` : ""}${usedDirectFallback ? ", HTTP 폴백" : ""})`,
         );
         productData.price = undefined;
+        /* 🔴 VALID-ZERO-PRICE-01 — 가격을 버리면 «가격을 읽었다» 는 표시와 출처도
+           같이 버린다. 전에는 가격만 지워서 priceValidity=VALID · 출처 json-ld(신뢰도
+           90%)가 남았고, 저장 단계가 그 빈자리를 {amount:0, currency:""} 로 채워
+           「읽었는데 0원」 스냅샷이 생겼다(운영 7건 · 국내몰 4곳 재현). */
+        productData.priceValidity = "MISSING";
+        productData.priceRawText = undefined;
+        delete productDataSources.price;
       }
     }
 
