@@ -53,8 +53,9 @@ describe("롯데ON 리다이렉트 진단 로그", () => {
     const res = await callLotteOnApi("KEY", { method: "GET", path: LOTTEON_READ_PATHS.identity });
     expect(res.ok).toBe(false);
     expect(res.ok ? null : res.step).toBe("NETWORK_ERROR");
-    expect(calls).toHaveLength(2);
-    expect(calls[1]!.init.redirect).toBe("manual");
+    // 쿠키를 실어도 계속 302 면 상한(20)까지 따라간 뒤 실패하고, 진단 요청이 1회 더 나간다.
+    expect(calls).toHaveLength(21);
+    expect(calls.every((c) => c.init.redirect === "manual")).toBe(true);
     const line = warn.mock.calls.map((c) => String(c[0])).find((s) => s.startsWith("[LOTTEON-REDIRECT-DIAG]"));
     expect(line).toBeDefined();
     const j = JSON.parse(line!.slice(line!.indexOf("{")));
@@ -68,10 +69,9 @@ describe("롯데ON 리다이렉트 진단 로그", () => {
     expect(line).not.toContain("KEY");
   });
 
-  it("POST 는 다시 보내지 않는다", async () => {
+  it("POST 가 실패해도 진단 요청은 보내지 않는다", async () => {
     const res = await callLotteOnApi("KEY", { method: "POST", path: Object.values(LOTTEON_WRITE_PATHS)[0] as string, body: {} });
     expect(res.ok).toBe(false);
-    expect(calls).toHaveLength(1);
     expect(warn.mock.calls.some((c) => String(c[0]).startsWith("[LOTTEON-REDIRECT-DIAG]"))).toBe(false);
   });
 
