@@ -27,8 +27,10 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
   if (rows.length === 0) return null;
 
   /** 🔴 숫자가 아니거나 유한하지 않으면 **금액을 만들지 않는다**(지어내기 0). */
+  /** 🔴 WEEK-CLOSE — 필수 도착원가가 미확정이면 «확정» 권장가를 그리지 않는다(CPO 2026-12-21). */
+  const unresolved = props.unresolvedArrivalCosts ?? [];
   const price =
-    typeof props.recommendedPriceKrw === "number" && Number.isFinite(props.recommendedPriceKrw)
+    unresolved.length === 0 && typeof props.recommendedPriceKrw === "number" && Number.isFinite(props.recommendedPriceKrw)
       ? props.recommendedPriceKrw
       : null;
 
@@ -71,6 +73,11 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
           </span>
         )}
       </div>
+      {unresolved.length > 0 && (
+        <p data-testid="judgement-summary-unresolved-costs" className="mt-1 text-[11px] text-text-secondary">
+          필수 도착원가 미확정: {unresolved.join(" · ")} — 확정 마진·권장가를 계산하지 않습니다
+        </p>
+      )}
       <dl className="mt-2 space-y-1">
         {rows.map((row) => (
           <div key={row.label} className="flex items-baseline justify-between gap-3">

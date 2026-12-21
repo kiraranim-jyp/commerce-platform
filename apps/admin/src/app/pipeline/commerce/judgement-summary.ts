@@ -45,6 +45,11 @@ export interface TransientGroup {
 export interface JudgementSummaryInput {
   /** 이미 확정된 판매 판단 문구. 없으면 아직 판단 전이다. */
   verdictLabel: string | null;
+  /**
+   * 🔴 WEEK-CLOSE(CPO 2026-12-21) — 미확정 필수 도착원가 «이름» 들(서버 `arrivalCostGate.items`).
+   *    비어 있지 않으면 요약은 확정 권장가를 그리지 않고 이 항목을 그대로 말한다.
+   */
+  unresolvedArrivalCosts?: string[];
   /** 국내/해외 시장 요약 — `market-evidence.ts` 가 낸 **그 객체** 다. */
   domestic: MarketEvidenceSummary | null;
   overseas: MarketEvidenceSummary | null;

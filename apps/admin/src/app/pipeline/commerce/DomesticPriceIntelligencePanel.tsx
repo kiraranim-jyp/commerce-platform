@@ -908,6 +908,8 @@ export interface PriceHistoryResponse {
    *       지우면 응답 모양을 거짓으로 적게 된다.
    */
   referenceProfitability?: ReferenceProfitabilityResult | null;
+  /** 🔴 WEEK-CLOSE — 미확정 필수 도착원가(서버 산출 그대로 · 화면은 계산하지 않는다). */
+  arrivalCostGate?: { blocked: boolean; items: Array<{ id: string; label: string; reason: string }> };
 }
 
 interface DecisionFactor {
@@ -2182,6 +2184,8 @@ export type JudgementSummarySource = Pick<
   | "sellerDecision"
   /** 🔵 MI-REVIEW-MATCH-DISPLAY-1 — 표시 분기 재료. 🔴 판정 계산에는 쓰지 않는다. */
   | "representativeVerdict"
+  /** 🔴 WEEK-CLOSE — 미확정 도착원가 표시 재료(계산 0). */
+  | "arrivalCostGate"
 >;
 
 export function buildJudgementSummaryInput(input: {
@@ -2221,6 +2225,8 @@ export function buildJudgementSummaryInput(input: {
      *    (그 값의 owner 는 `CommerceWorkspace` 이고 요약에는 **렌더 prop** 으로 들어간다).
      */
     decisionReason: hasAnyData ? (sellerDecision.reasons?.[0] ?? null) : null,
+    /** 🔴 WEEK-CLOSE — 서버가 낸 미확정 항목 «이름» 그대로(새 판정 0). */
+    unresolvedArrivalCosts: data.arrivalCostGate?.blocked ? data.arrivalCostGate.items.map((i) => i.label) : [],
     /**
      * ══════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 MI-SELLER-RESULT-UX-REFINE-1 C — **「가격 계산 기준」을 «사실» 로 공급한다**
