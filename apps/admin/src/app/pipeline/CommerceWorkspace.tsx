@@ -2071,14 +2071,6 @@ export function CommerceWorkspace({
   );
 
   /**
-   * 🔴 WEEK-CLOSE(CPO 2026-12-21) — MI «판단·표시» 영역(결론 요약 · 시장 가격 비교 · 적용 버튼)에
-   *    쓰는 권장가. 서버가 필수 도착원가 미확정을 알리면 «확정» 권장가로 내세우지 않는다.
-   *    🔴 `recommendedPriceKrw` 자체와 PriceEditor(Commerce 가격 편집)는 바꾸지 않는다.
-   */
-  const miRecommendedPriceKrw =
-    (judgementSummary?.unresolvedArrivalCosts?.length ?? 0) > 0 ? null : recommendedPriceKrw;
-
-  /**
    * MI/PRICE-1(CEO 지시, 2026-09-12) — 제품 전체에서 **유일한 상세 계산 화면**.
    *
    * 노드를 여기서 한 번만 만들어 MI ④ 💰 수익성의 접힘으로 내려보낸다. 예전에
@@ -3767,7 +3759,7 @@ export function CommerceWorkspace({
             *    **쓰지 않는다** — 그 값은 화면의 추천 판매가가 **아니다**(실측 확정).
             * 🔴 나머지 칸은 패널 콜백 그대로다 — 이 자리는 **재계산하지 않는다**.
             */}
-          <ProductJudgementSummary {...judgementSummary} recommendedPriceKrw={miRecommendedPriceKrw} />
+          <ProductJudgementSummary {...judgementSummary} recommendedPriceKrw={recommendedPriceKrw} />
         </div>
       )}
       {/**
@@ -3902,7 +3894,7 @@ export function CommerceWorkspace({
              *    같은 변수** 다 ⟹ 결론 영역과 확정 카드가 **다른 권장가를 말할 수 없다**.
              * 🔴 새 산식을 만들지 않았다 — 이 WU 의 계산 추가는 **0** 이다.
              */
-            recommendedPriceKrw={miRecommendedPriceKrw}
+            recommendedPriceKrw={recommendedPriceKrw}
             /**
              * 🔴 B 는 **서버 산출**(`computePriceRecommendation`)이고 패널이 올려보낸
              *    값이다. 🔴 A 와 합치지 않는다 — 상세의 **근거 한 줄** 로만 쓰인다.
@@ -3928,6 +3920,8 @@ export function CommerceWorkspace({
              *    흐름에서도 판매판단을 들고 있어야 한다(변이 M6 가 그것을 문다).
              */
             sellVerdictCopy={resolveSellVerdictCopy(sellVerdict, representativeCode)}
+            /** 🔴 WEEK-CLOSE — 미확정 필수 도착원가(서버 산출 그대로). 있으면 확정 권장가·적용 버튼을 세우지 않는다. */
+            unresolvedArrivalCosts={judgementSummary?.unresolvedArrivalCosts ?? []}
             /**
              * 🔵🔵 CORE-UX-SELLER-01 ② — **A 를 실제 판매가격으로 확정하는 CTA.**
              *
@@ -3937,7 +3931,7 @@ export function CommerceWorkspace({
              *    그래야 「₩0 을 판매가로 설정」 같은 거짓 동작이 구조적으로 불가능하다.
              */
             onApplyRecommendedPrice={
-              miRecommendedPriceKrw != null ? () => updateSalePriceKrw(miRecommendedPriceKrw) : undefined
+              recommendedPriceKrw != null ? () => updateSalePriceKrw(recommendedPriceKrw) : undefined
             }
             /**
              * ══════════════════════════════════════════════════════════════════
