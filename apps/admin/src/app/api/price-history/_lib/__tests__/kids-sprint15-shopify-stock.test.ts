@@ -44,7 +44,8 @@ describe("SPRINT 15 — 미확인의 코드 지점", () => {
   it("판정은 `inventory_management`·`inventory_policy`·`inventory_quantity` 셋만 본다 — 변형의 `available` 칸은 읽지 않는다", () => {
     /** 기록된 7곳의 모양(WU-136 실측: 관리 "shopify" · 수량 칸 없음) → 판정 null. `available: true` 가 있어도 그대로 null. */
     expect(shopifyVariantStockState({ inventory_management: "shopify" })).toBeNull();
-    expect(shopifyVariantStockState({ inventory_management: "shopify", available: true } as V as never)).toBeNull();
+    /** 🔴 WEEK-CLOSE(CPO 2026-12-21) 재고 정책으로 의미가 바뀌었다 — `.js` 와 같은 의미 — 수량이 없을 때 available:true 는 판매중 근거다. */
+    expect(shopifyVariantStockState({ inventory_management: "shopify", available: true } as V as never)).toBe(true);
     expect(shopifyVariantsAvailability([{ inventory_management: "shopify" }, { inventory_management: "shopify" }])).toBeNull();
     /** 수량이 오면 확정 — 판매중 / 전부 0 이면 품절. */
     expect(shopifyVariantsAvailability([{ inventory_management: "shopify", inventory_quantity: 0 }, { inventory_management: "shopify", inventory_quantity: 2 }])).toBe(true);
@@ -76,7 +77,8 @@ describe("SPRINT 15 — `available` 칸의 의미 검증(CONTROL · 저장 `.js`
     const ad013 = fixture(/^bobochoses-b226ad013/)[0]!.v;
     const xs = ad013.find((x) => x.available === false)!;
     expect(xs.inventory_management ?? null).toBeNull();
-    expect(shopifyVariantStockState(xs as never)).toBe(true);
+    /** 🔴 WEEK-CLOSE(CPO 2026-12-21) 재고 정책으로 의미가 바뀌었다 — 재고 칸이 없고 available:false 면 판매 가능이 아니라 UNKNOWN(null)이다. */
+    expect(shopifyVariantStockState(xs as never)).toBeNull();
     expect(shopifyVariantsAvailability(ad013 as never)).toBe(true);
   });
 });
