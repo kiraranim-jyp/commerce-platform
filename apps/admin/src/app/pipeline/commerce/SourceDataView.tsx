@@ -1,6 +1,7 @@
 "use client";
 
 import type { CanonicalProduct, FieldSource } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import { buildProductIdentityDna } from "@commerce/shared";
 import { convertToKrw, formatKrw } from "@commerce/pricing";
 
@@ -16,7 +17,7 @@ import { InfoTip } from "./registration-fields";
 import { EditableText, EditableTextarea } from "./EditableField";
 import { OptionVariantEditor } from "./OptionVariantEditor";
 import { variantsWithUnknownStock } from "@commerce/shared";
-import { extractionSourceLabel, ProvenanceBadge } from "./provenance";
+import { displayFieldSource, extractionSourceLabel, ProvenanceBadge } from "./provenance";
 
 /**
  * Sprint A-9(작업4 — CEO 지시: "현재 원본 가격만 가져옵니다. 원하는 것은
@@ -178,7 +179,7 @@ export function SourceDataView({
                   placeholder="통화"
                   className="w-16 rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-border focus:border-primary focus:bg-surface focus:outline-none"
                 />
-                {product.priceValidity !== "VALID" ? (
+                {!isOriginalPriceUsable(product) ? (
                   // N-3.54(CPO 지시: "원본 가격을 못 읽었으면 가격을 계산하지
                   // 말고") — 원본 가격을 못 읽은 상태에서 "≈ ₩0"을 보여주면
                   // 진짜 0원 상품처럼 보인다(이 화면이 바로 그 혼란의
@@ -618,7 +619,7 @@ function Row({
   children,
 }: {
   label: string;
-  field: { source: FieldSource; confidence: number };
+  field: { source: FieldSource; confidence: number; value?: unknown };
   children: React.ReactNode;
 }) {
   return (
@@ -627,10 +628,10 @@ function Row({
       <td className="py-2 pr-2">{children}</td>
       <td className="py-2 pr-2 text-xs text-text-secondary">{extractionSourceLabel(field)}</td>
       <td className="py-2 pr-2 text-xs text-text-secondary">
-        {field.source === "USER_EDITED" ? "—" : `${Math.round(field.confidence * 100)}%`}
+        {field.source === "USER_EDITED" || displayFieldSource(field) === "REQUIRED" ? "—" : `${Math.round(field.confidence * 100)}%`}
       </td>
       <td className="py-2">
-        <ProvenanceBadge source={field.source} />
+        <ProvenanceBadge source={displayFieldSource(field)} />
       </td>
     </tr>
   );

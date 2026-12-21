@@ -53,8 +53,10 @@ function row(over: Partial<GeminiTransientRow> = {}): GeminiTransientRow {
 /* ───────────────── A. 판매여부 세 상태 (생산자 술어) ───────────────── */
 
 describe("A. shopifyVariantAvailability — 「모른다」를 품절로 만들지 않는다", () => {
-  it("A-1 재고추적을 안 하면 판매중이다", () => {
-    expect(shopifyVariantAvailability({ variants: [{ inventory_management: null }] })).toBe(true);
+  it("A-1 재고추적을 안 하면 «모른다» — available:true 근거가 있을 때만 판매중", () => {
+    /** 🔴 WEEK-CLOSE(CPO 2026-12-21) 재고 정책으로 의미가 바뀌었다 — 재고 추적 안 함만으로 판매중이라 하지 않는다. */
+    expect(shopifyVariantAvailability({ variants: [{ inventory_management: null }] })).toBeNull();
+    expect(shopifyVariantAvailability({ variants: [{ inventory_management: null, available: true }] as never })).toBe(true);
   });
 
   it("A-2 backorder 허용(continue)이면 판매중이다", () => {

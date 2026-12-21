@@ -146,7 +146,9 @@ describe("SPRINT 14 — 배선 경계", () => {
   const MI = strip(readFileSync(join(__dirname, "../market-intelligence.ts"), "utf8"));
 
   it("수량 근거 우선 · HTML 근거는 null 일 때만 · UNKNOWN 은 null", () => {
-    expect(MI).toContain("overseasSoldOutByUrl.set(e.discoveredUrl, e.soldOut ?? soldOutFromAvailability(e.availabilityEvidence));");
+    /** 🔴 WEEK-CLOSE(CPO 2026-12-21) 재고 정책으로 의미가 바뀌었다 — 수량 우선 · HTML 보조는 그대로이고, 상품 단위 «판매중» 은 원상품 사이즈가 있으면 사이즈 미확인(null)이 된다. */
+    expect(MI).toContain("const productLevel = e.soldOut ?? soldOutFromAvailability(e.availabilityEvidence);");
+    expect(MI).toContain("productLevel === false && originSizeList.length > 0 ? null : productLevel");
     expect(soldOutFromAvailability({ status: "IN_STOCK" })).toBe(false);
     expect(soldOutFromAvailability({ status: "OUT_OF_STOCK" })).toBe(true);
     expect(soldOutFromAvailability({ status: "UNKNOWN" })).toBeNull();

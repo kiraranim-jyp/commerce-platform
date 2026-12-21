@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import type { FieldSource } from "@commerce/shared";
-import { extractionSourceLabel, ProvenanceBadge } from "./provenance";
+import { displayFieldSource, extractionSourceLabel, ProvenanceBadge } from "./provenance";
 
 /**
  * REWORK-11 ①(CEO 판정, 2026-09-15: "섹션 순서가 같다를 통합 완료로 인정하지
@@ -77,7 +77,7 @@ export function FieldRow({
   /** 라벨 바로 뒤(ⓘ 툴팁 등). 라벨 글자 자체는 건드리지 않는다 — 테스트와
    *  스크롤 목적지가 라벨 문자열로 자리를 찾는다. */
   labelSuffix?: ReactNode;
-  field?: { source: FieldSource; confidence: number };
+  field?: { source: FieldSource; confidence: number; value?: unknown };
   required?: boolean;
   /**
    * REWORK-14 — «어디서 온 값인가»를 **글자로만** 말하는 자리.
@@ -133,7 +133,7 @@ export function FieldRow({
         {field ? (
           <span className={SOURCE_SLOT_CLASS}>
             {sourceLabel && sourceLabel !== "—" && <span>{sourceLabel}</span>}
-            <ProvenanceBadge source={field.source} />
+            <ProvenanceBadge source={displayFieldSource(field)} />
           </span>
         ) : originLabel ? (
           <span className={SOURCE_SLOT_CLASS}>

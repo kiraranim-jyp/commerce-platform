@@ -787,6 +787,26 @@ function inferLegacyPriceValidity(price: { amount: number; currency: string }): 
   return "VALID";
 }
 
+/**
+ * 🔴 VALID-ZERO-PRICE-01(CPO 승인 2026-12-21) — **「원본 가격을 쓸 수 있는가」의 단일 술어.**
+ *
+ * `priceValidity === "VALID"` 문자열 하나만으로는 판정하지 않는다. 운영에서
+ * `VALID` 인데 `price = {amount: 0, currency: ""}` 인 스냅샷이 실재했고(7건),
+ * 현재 코드에서도 국내몰 4곳이 같은 모양을 다시 만들었다 — 추출기가 원화 가격을
+ * 버리면서 표시는 남겼기 때문이다. 표시와 값이 어긋날 수 있으므로 «값» 까지 본다:
+ * 금액이 유한한 양수이고 통화가 비어 있지 않을 때만 쓸 수 있다.
+ */
+export function isOriginalPriceUsable(
+  product: Pick<CanonicalProduct, "priceValidity"> & {
+    price?: { value?: { amount: number; currency: string } | null } | null;
+  },
+): boolean {
+  if (product.priceValidity !== "VALID") return false;
+  const value = product.price?.value;
+  if (!value) return false;
+  return Number.isFinite(value.amount) && value.amount > 0 && typeof value.currency === "string" && value.currency.trim() !== "";
+}
+
 export function backfillCanonicalProduct(raw: CanonicalProduct): CanonicalProduct {
   return {
     ...raw,

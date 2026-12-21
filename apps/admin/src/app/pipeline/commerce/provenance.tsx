@@ -44,7 +44,30 @@ export function ProvenanceBadge({ source }: { source: FieldSource }) {
  * 있지 않아(추출 시점에 confidence로만 환산 저장) 여기서 값을 지어내지
  * 않고, 사용자 입력/기본값/참조 등 이미 구분되는 case만 그대로 남긴다.
  */
-export function extractionSourceLabel(field: { source: FieldSource; confidence: number }): string {
+/**
+ * 🔴 P2(CPO 승인 2026-12-21) — **값이 비어 있으면 「사용자 입력」으로 그리지 않는다.**
+ *
+ * 셀러가 칸을 비우면 저장값은 `{ value: "", source: "USER_EDITED" }` 가 된다. 그 출처
+ * 기록은 «지우지 않는다»(입력했다가 비웠다는 사실을 보존한다) — 바꾸는 것은 «표시» 뿐이다.
+ * 빈 칸에 「사용자 확정 · 사용자 입력」이 붙으면 셀러는 값이 들어 있다고 읽는다.
+ * 실측: 운영 사용자 입력 칸 479개 중 빈 값 11개(스냅샷 10개).
+ * 실제 값이 있는 사용자 입력은 그대로 「사용자 입력」이다.
+ */
+export function isBlankFieldValue(value: unknown): boolean {
+  if (value == null) return true;
+  if (typeof value === "string") return value.trim() === "";
+  if (Array.isArray(value)) return value.length === 0;
+  return false;
+}
+
+/** 화면에 그릴 출처 — 사용자 입력인데 값이 비었으면 「입력 필요」(REQUIRED)로 그린다. 저장값은 바꾸지 않는다. */
+export function displayFieldSource(field: { source: FieldSource; value?: unknown }): FieldSource {
+  if (field.source === "USER_EDITED" && "value" in field && isBlankFieldValue(field.value)) return "REQUIRED";
+  return field.source;
+}
+
+export function extractionSourceLabel(field: { source: FieldSource; confidence: number; value?: unknown }): string {
+  if (displayFieldSource(field) === "REQUIRED") return "—";
   if (field.source === "USER_EDITED") return "사용자 입력";
   if (field.source === "DEFAULT") return "기본값";
   if (field.source === "REQUIRED") return "—";

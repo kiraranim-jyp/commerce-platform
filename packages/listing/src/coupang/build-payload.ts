@@ -10,6 +10,7 @@ import type {
 import { getRegistrationImageUrl, getSelectedImageUrl, isRegistrationSafeImageUrl } from "@commerce/shared";
 import { computeVariantFinalPriceKrw, type VariantPriceUnresolvedReason } from "@commerce/pricing";
 import { payloadStockQuantity, variantStockWithSellerDefault } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import { manufacturerInputFromProduct, resolveManufacturer } from "../common/manufacturer";
 import { resolveCommonOrigin } from "../common/origin";
 /* 🔴 P5.6 실측 — 태그 중복제거 규칙은 한 곳이다. */
@@ -2041,10 +2042,12 @@ export interface CoupangPricingIssue {
  * validate-payload.ts와 동일한 게이트를 Coupang에도 그대로 적용한다. */
 export function validateCoupangPricing(
   payload: CoupangPayload,
-  product: Pick<CoupangProductInput, "priceValidity">,
+  product: Pick<CoupangProductInput, "priceValidity" | "price">,
 ): CoupangPricingIssue[] {
   const issues: CoupangPricingIssue[] = [];
-  if (product.priceValidity !== "VALID") {
+  /* 🔴 VALID-ZERO-PRICE-01 — 「VALID」 문자열만 믿지 않는다. VALID 인데 금액 0 ·
+     통화 빈칸인 스냅샷이 운영에 실재했다(7건). 값까지 보는 단일 술어로 막는다. */
+  if (!isOriginalPriceUsable(product)) {
     issues.push({
       field: "salePrice",
       message: "원본 상품 가격을 확인할 수 없습니다 — 해외 사이트의 가격을 확인한 후 등록할 수 있습니다.",

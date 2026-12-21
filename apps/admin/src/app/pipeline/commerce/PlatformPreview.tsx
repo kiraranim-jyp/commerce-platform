@@ -29,6 +29,7 @@ import type {
   FieldSource,
   SmartStoreKcDeclaration,
 } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import { resolveSourceStock, variantsWithUnknownStock } from "@commerce/shared";
 import { CategoryRecommendationPanel } from "./CategoryRecommendationPanel";
 import { ChannelPriceSection } from "./ChannelPriceSection";
@@ -1006,7 +1007,7 @@ export function PlatformPreview({
   // 않는다. readinessSummary(위에서 이미 계산)와 N-3.54의 priceValidity,
   // N-3.52의 kcStatus를 그대로 재조합해 4단계 상태 + 우선순위 목록만
   // 만든다(RegistrationStatusBanner.tsx).
-  const priceValid = product.priceValidity === "VALID";
+  const priceValid = isOriginalPriceUsable(product);
   const registrationState = resolveRegistrationReadinessState(
     readinessSummary,
     priceValid,

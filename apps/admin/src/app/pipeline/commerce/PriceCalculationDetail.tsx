@@ -2,12 +2,14 @@
 
 import { useState } from "react";
 import type { CanonicalProduct } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 import {
   DEFAULT_PRICE_BREAKDOWN_INPUT,
   DEFAULT_PRICE_ROUNDING_UNIT,
   formatKrw,
   formatOriginalPrice,
   resolveOverseasShipping,
+  hasKnownRateToKrw,
 } from "@commerce/pricing";
 // MI/PRICE-1 — 라벨 어휘는 판단 카드의 수익성 요약과 같은 표에서 가져온다.
 // 같은 숫자를 두 화면이 다른 이름으로 부르던 것이 이 저장소가 반복해서 고쳐 온
@@ -280,7 +282,7 @@ export function PriceCalculationDetail({
   // MI-FINAL-UX-3 — 그 게이트가 computeProfitabilityNumbers 안으로 들어갔다.
   // 같은 조건에서 수익성 요약도 숫자를 갖지 않아야 하기 때문이다("상세에는
   // 값이 있는데 요약만 확인 불가"가 이번 지시의 출발점이었다).
-  const priceUnresolved = product.priceValidity !== "VALID";
+  const priceUnresolved = !isOriginalPriceUsable(product);
   const profit = computeProfitabilityNumbers(
     {
       originalAmount: draftOriginalAmount,
@@ -356,6 +358,26 @@ export function PriceCalculationDetail({
    * 🔴 그러나 입력칸은 «남긴다». 숫자를 감추면서 고칠 자리까지 없애면 판매자가
    *    되돌아올 방법이 없다 — 그건 막는 것이 아니라 가두는 것이다.
    */
+  /**
+   * 🔴 WEEK-CLOSE R2 — **환율 미확정은 배송비 미확정과 다른 문장이다.**
+   *    `computeProfitabilityNumbers` 가 환율을 모르는 통화에서도 null 을 돌려주므로,
+   *    아래 「배송비를 입력하라」 분기로 떨어뜨리면 원인을 거짓으로 말한다
+   *    (P0-C STEP 3b 가 막은 그 함정). 술어는 같은 owner `hasKnownRateToKrw` 다.
+   */
+  if (!hasKnownRateToKrw(product.price.value.currency, liveRates)) {
+    return (
+      <div className="space-y-2.5 text-sm">
+        <div className="rounded-md border border-border bg-background px-3 py-2.5" data-testid="fx-rate-unavailable">
+          <p className="text-sm font-medium text-text-primary">환율 미확정 — 원화 환산을 하지 않습니다</p>
+          <p className="mt-1 text-xs text-text-secondary">
+            {product.price.value.currency} 환율을 확인할 수 없어 {PRICE_MEANING_LABEL.LANDED_COST}·권장 판매가격·예상 이익을
+            계산하지 않습니다. 원본 가격 {formatOriginalPrice(product.price.value.amount, product.price.value.currency)}은 그대로입니다.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (!profit) {
     return (
       <div className="space-y-2.5 text-sm">

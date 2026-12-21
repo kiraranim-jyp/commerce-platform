@@ -2,7 +2,7 @@
 
 import type { CanonicalProduct, FieldSource } from "@commerce/shared";
 import { EditableText, EditableTextarea } from "./EditableField";
-import { ProvenanceBadge } from "./provenance";
+import { displayFieldSource, ProvenanceBadge } from "./provenance";
 
 export function AIContentPanel({
   product,
@@ -132,7 +132,7 @@ function Field({
   children,
 }: {
   label: string;
-  field: { source: FieldSource };
+  field: { source: FieldSource; value?: unknown };
   children: React.ReactNode;
 }) {
   return (
@@ -141,7 +141,7 @@ function Field({
         <label className="text-[11px] font-medium uppercase tracking-wide text-text-tertiary">
           {label}
         </label>
-        <ProvenanceBadge source={field.source} />
+        <ProvenanceBadge source={displayFieldSource(field)} />
       </div>
       <div className="mt-1">{children}</div>
     </div>

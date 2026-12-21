@@ -204,7 +204,13 @@ describe("S2-① Coupang — RATE_UNAVAILABLE 이면 등록 전에 PRICE_UNRESOL
   });
 
   it("🟢 대조군 — 그 표시가 없으면 PRICE_UNRESOLVED 가 발생하지 않는다(무차별 차단이 아니다)", () => {
-    const issues = validateCoupangPricing(payloadWith(undefined), { priceValidity: "VALID" } as never);
+    /* 🔴 VALID-ZERO-PRICE-01 — 대조군은 «정상 상품» 이어야 한다. 전에는 `{priceValidity:"VALID"}`
+       만 넘겼는데, 가격 값이 없는 그 모양이 바로 그 WU 가 막는 「VALID 인데 가격 없음」이다.
+       실제 원본 가격을 실어 「표시가 없으면 막지 않는다」는 원래 뜻을 그대로 잰다. */
+    const issues = validateCoupangPricing(payloadWith(undefined), {
+      priceValidity: "VALID",
+      price: { value: { amount: 100, currency: "EUR" }, source: "ORIGINAL", confidence: 0.9 },
+    } as never);
     expect(issues.some((i) => i.code === "PRICE_UNRESOLVED")).toBe(false);
   });
 

@@ -11,6 +11,7 @@ import type {
   LotteOnChannelInfo,
   PlatformId,
 } from "@commerce/shared";
+import { isOriginalPriceUsable } from "@commerce/shared";
 /* P0-A.29-C — 육안 비교 카드에 넘길 «대표 이미지». 셀러가 누끼본을 골랐으면 그것을,
    아니면 원본을 돌려주는 기존 함수를 그대로 쓴다(선택 규칙을 여기서 다시 쓰지 않는다). */
 import { getSelectedImageUrl } from "@commerce/shared";
@@ -1869,7 +1870,7 @@ export function CommerceWorkspace({
     const out: Partial<
       Record<PlatformId, { state: RegistrationReadinessState; priorityItems: PriorityItem[]; requiredTotal: number }>
     > = {};
-    const priceValid = product.priceValidity === "VALID";
+    const priceValid = isOriginalPriceUsable(product);
     for (const platformId of WORKSPACE_PLATFORM_ORDER) {
       try {
         // PHASE 3.2 — 잠정치도 실제 탭과 **같은 채널 인자**로 계산한다. 여기서
@@ -2112,7 +2113,7 @@ export function CommerceWorkspace({
           originalAmount: product.price.value.amount,
           originalCurrency: product.price.value.currency,
           breakdownInput: product.priceBreakdown ?? DEFAULT_PRICE_BREAKDOWN_INPUT,
-          priceResolved: product.priceValidity === "VALID",
+          priceResolved: isOriginalPriceUsable(product),
           priceOverrideKrw: product.priceOverrideKrw?.value ?? null,
         },
         exchangeRates?.rates,
@@ -2130,7 +2131,7 @@ export function CommerceWorkspace({
   const commonInfoLevel: ReadinessLevel = useMemo(() => {
     const hasTitle = Boolean(product.title.value.trim());
     const hasImages = product.images.length > 0;
-    const priceValid = product.priceValidity === "VALID";
+    const priceValid = isOriginalPriceUsable(product);
     if (!hasTitle || !hasImages || !priceValid) return "RED";
     const hasBrand = Boolean(product.brand.value.trim());
     const hasDescription = Boolean(product.description.value.trim() || product.descriptionKo.value.trim());
@@ -2180,9 +2181,9 @@ export function CommerceWorkspace({
     items.push({
       key: "price",
       label: "가격",
-      ok: product.priceValidity === "VALID",
+      ok: isOriginalPriceUsable(product),
       // N-3.54 — 원본 가격을 못 읽었으면 계산하지 않는다. 그 사실만 옮긴다.
-      detail: product.priceValidity === "VALID" ? undefined : "원본 가격을 확인할 수 없습니다",
+      detail: isOriginalPriceUsable(product) ? undefined : "원본 가격을 확인할 수 없습니다",
       onClick: handleRequestPriceReview,
     });
     // 옵션이 없는 것은 결함이 아니다 — 단일 상품으로 등록된다(PlatformPreview와
@@ -4064,7 +4065,7 @@ export function CommerceWorkspace({
                  canonical-product가 조용히 채운 0/빈 통화를 "원본 가격"이라고
                  부르면 안 된다(N-3.54가 이 필드를 만든 이유 그대로). */
               snapshotOriginPrice={
-                product.priceValidity === "VALID"
+                isOriginalPriceUsable(product)
                   ? { amount: product.price.value.amount, currency: product.price.value.currency }
                   : null
               }
