@@ -126,6 +126,55 @@ function parseEnvelope(parsed: unknown): Pick<LotteOnApiResponse, "returnCode" |
   };
 }
 
+/**
+ * 🔴 WEEK-CLOSE 진단(2026-12-21) — 롯데ON 이 리다이렉트를 끝없이 돌려줄 때 «첫 응답» 의
+ * 모양만 기록한다(`redirect count exceeded`).
+ * 🟢 GET 일 때만 같은 주소로 **리다이렉트를 따라가지 않는** 요청을 한 번 더 보낸다 —
+ *    쓰기 요청(POST)은 다시 보내지 않는다.
+ * 🔴 쿠키는 «이름» 만 남기고 값은 남기지 않는다. Location 은 호스트·경로만(쿼리 제외).
+ * 🟢 반환값·판정은 바뀌지 않는다 — 원래 실패 결과를 그대로 돌려준다.
+ */
+async function logLotteOnRedirectDiagnostics(target: string, apiKey: string): Promise<void> {
+  try {
+    const res = await lotteOnFetch(target, {
+      method: "GET",
+      headers: buildHeaders(apiKey, false),
+      redirect: "manual",
+      signal: AbortSignal.timeout(LOTTEON_REQUEST_TIMEOUT_MS),
+      dispatcher: await lotteOnProxyDispatcher(),
+    });
+    const location = res.headers.get("location");
+    let locationShape: string | null = null;
+    if (location) {
+      try {
+        const u = new URL(location, target);
+        locationShape = `${u.host}${u.pathname}${u.search ? "?…" : ""}`;
+      } catch {
+        locationShape = "(unparseable)";
+      }
+    }
+    const cookieNames = res.headers
+      .getSetCookie()
+      .map((c) => c.split("=")[0]?.trim())
+      .filter(Boolean);
+    await res.body?.cancel().catch(() => undefined);
+    console.warn(
+      "[LOTTEON-REDIRECT-DIAG] " +
+        JSON.stringify({
+          path: new URL(target).pathname,
+          status: res.status,
+          location: locationShape,
+          sameTarget: locationShape !== null && locationShape.startsWith(`${new URL(target).host}${new URL(target).pathname}`),
+          setCookieNames: cookieNames,
+          xCdn: res.headers.get("x-cdn"),
+          server: res.headers.get("server"),
+        }),
+    );
+  } catch (error) {
+    console.warn("[LOTTEON-REDIRECT-DIAG] " + JSON.stringify({ failed: describeErrorCauseChain(error).slice(0, 3) }));
+  }
+}
+
 async function request(
   apiKey: string,
   base: string,
@@ -166,11 +215,15 @@ async function request(
       raw: parsed,
     };
   } catch (error) {
+    const causeChain = describeErrorCauseChain(error);
+    if (method === "GET" && causeChain.some((c) => c.includes("redirect count exceeded"))) {
+      await logLotteOnRedirectDiagnostics(url.toString(), apiKey);
+    }
     return {
       ok: false,
       step: "NETWORK_ERROR",
       message: error instanceof Error ? error.message : "롯데ON API 서버에 연결할 수 없습니다.",
-      causeChain: describeErrorCauseChain(error),
+      causeChain,
     };
   }
 }
