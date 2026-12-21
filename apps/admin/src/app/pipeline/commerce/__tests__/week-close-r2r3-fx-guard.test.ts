@@ -126,6 +126,7 @@ describe("R2 — 상세 화면(마운트 DOM)", () => {
 
 describe("R3 — 참고가격 기준 마진은 추정 환율 원가를 쓰지 않는다(운영 배선)", () => {
   const code = readFileSync(join(__dirname, "../../../api/price-history/_lib/market-intelligence.ts"), "utf8")
+    .replace(/\r\n/g, "\n")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
   it("computeReferenceProfitability 의 원가 인자가 isRateEstimate 를 본다", () => {
