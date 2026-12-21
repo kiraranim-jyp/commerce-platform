@@ -3,7 +3,7 @@ import { classifyNetworkError, missingFieldError } from "@/lib/connection-error"
 import { getOutboundProxyDiagnosticsAsync } from "@/lib/outbound-proxy";
 import { getLotteOnCredentials } from "../_lib/env";
 import { callLotteOnApi, getLotteOnOutboundIp, LOTTEON_READ_PATHS } from "../_lib/client";
-import { classifyLotteOnHttpStatus, classifyLotteOnReturnCode } from "../_lib/connection-error";
+import { classifyLotteOnHttpStatus, classifyLotteOnReturnCode, lotteOn403Step } from "../_lib/connection-error";
 
 /**
  * LOTTEON COMMERCE SPRINT 2 Phase 1 — 롯데ON 연결 테스트.
@@ -51,7 +51,7 @@ export async function POST() {
   }
 
   // HTTP 레벨 실패 — 401 인증키 / 403 IP 미등록 / 404 / 429 / 5xx.
-  const httpIssue = classifyLotteOnHttpStatus(result.httpStatus);
+  const httpIssue = classifyLotteOnHttpStatus(result.httpStatus, result.blockSource);
   if (httpIssue) {
     // 403(IP 미등록)일 때 셀러가 등록해야 할 값을 바로 알려준다 — 이 값이
     // 없으면 "어떤 IP를 등록하라는 거냐"로 한 라운드가 더 돈다.
@@ -62,7 +62,8 @@ export async function POST() {
       proxyProvider: proxy.provider,
       ...httpIssue,
       debug: {
-        step: result.httpStatus === 403 ? "IP_NOT_ALLOWLISTED" : "HTTP_ERROR",
+        step: result.httpStatus === 403 ? lotteOn403Step(result.blockSource) : "HTTP_ERROR",
+        blockSource: result.blockSource ?? null,
         httpStatus: result.httpStatus,
         returnCode: result.returnCode,
         lotteOnMessage: result.message,
