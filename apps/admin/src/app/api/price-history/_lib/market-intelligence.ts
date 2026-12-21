@@ -104,6 +104,7 @@ import {
   soldOutForOriginSizes,
   type StockProbePlanItem,
   stockEvidenceForScreen,
+  freshStockBasis,
   stockRecordBasis,
   type OverseasStockProbe,
   type StockEvidenceRecord,
@@ -698,6 +699,9 @@ export async function computeMarketIntelligence(
    *    소싱 원가 선택만 이 맵을 읽는다.
    */
   const overseasSoldOutByUrl = new Map<string, boolean | null>();
+  /** 🔴 WEEK-CLOSE — 셀러(원상품) 사이즈 목록. 아래 evaluateSourcing 의 origin.sizes 와 «같은 식» 이다. */
+  const originSizeList: readonly string[] =
+    (product.optionGroups ?? []).find((g) => /size|사이즈|taille|größe|grosse/i.test(g.name))?.values ?? [];
   /** 동일상품 근거 분류(CODE_CONFIRMED · NAME_ONLY …) — 근거 owner 값 그대로. */
   const overseasBasisByUrl = new Map<string, string | null>();
   /** 🔵 SPRINT 5 — 후보 사이즈 선택지(sink 값 그대로 · 없으면 null). 소싱 평가만 읽는다. */
@@ -764,7 +768,19 @@ export async function computeMarketIntelligence(
          * 🔵 SPRINT 14 — 수량 근거(`soldOut`)가 우선이다. 없을 때만 HTML Offer 재고 근거로 보조한다.
          * 🔴 이 맵은 **해외 소싱 평가만** 읽는다(국내 집계 · 판정 입력 아님).
          */
-        overseasSoldOutByUrl.set(e.discoveredUrl, e.soldOut ?? soldOutFromAvailability(e.availabilityEvidence));
+        {
+          const productLevel = e.soldOut ?? soldOutFromAvailability(e.availabilityEvidence);
+          /**
+           * 🔴 WEEK-CLOSE(CPO 2026-12-21) — 상품 단위 「판매중」(아무 변형 하나라도 판매중)은
+           *    셀러 사이즈의 판매중 근거가 아니다. 원상품에 사이즈가 있으면 «사이즈 미확인»(null)으로
+           *    둔다 — 그러면 기존 `.js` 사이즈 재고 확인 대상(AVAILABILITY_UNKNOWN)이 된다.
+           *    🔴 상품 단위 «품절»(전 변형 품절)은 셀러 사이즈도 품절이므로 그대로 둔다.
+           */
+          overseasSoldOutByUrl.set(
+            e.discoveredUrl,
+            productLevel === false && originSizeList.length > 0 ? null : productLevel,
+          );
+        }
         overseasBasisByUrl.set(e.discoveredUrl, e.domesticAggregationBasis ?? null);
         overseasSizesByUrl.set(e.discoveredUrl, e.sizes ?? null);
         overseasEvidence.push({
@@ -1780,12 +1796,26 @@ export async function computeMarketIntelligence(
       const sizesFromStock = new Map<string, readonly string[] | null>();
       for (const [url, rec] of Object.entries(stockRecords)) {
         const basis = stockRecordBasis(rec);
-        if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutForOriginSizes(basis, sourcingCost.originSizes));
+        /**
+         * 🔴 WEEK-CLOSE(CPO 2026-12-21)
+         *    ① 3일(임시 운영 기준)을 넘은 근거는 현재 재고 판정에 쓰지 않는다(freshStockBasis → null)
+         *    ② 셀러 사이즈와 «정확히» 맞는 근거가 있으면 그것이 상품 단위 값보다 «우선» 한다
+         *    🔴 맞는 사이즈 근거가 없으면 아무것도 덮지 않는다(다른 사이즈 재고를 근거로 쓰지 않는다)
+         */
+        const fresh = freshStockBasis(rec, sourcingObservedAt);
+        const sizeVerdict = fresh ? soldOutForOriginSizes(fresh, sourcingCost.originSizes) : null;
+        if (sizeVerdict !== null) withStock.set(url, sizeVerdict);
         sizesFromStock.set(url, sizesFromShopifyStock(basis));
       }
       const reevaluated = evaluateSourcing(withStock, sizesFromStock);
       const stockEvidence = Object.fromEntries(
-        Object.entries(stockRecords).map(([url, rec]) => [url, stockEvidenceForScreen(rec, options?.overseasStockProbe ? sourcingObservedAt : null)]),
+        Object.entries(stockRecords).map(([url, rec]) => [
+          url,
+          stockEvidenceForScreen(rec, options?.overseasStockProbe ? sourcingObservedAt : null, {
+            now: sourcingObservedAt,
+            originSizes: sourcingCost?.originSizes ?? null,
+          }),
+        ]),
       );
       sourcingCost = reevaluated ? { ...reevaluated, stockEvidence, stockProbePlan } : sourcingCost;
     } else {
