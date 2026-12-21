@@ -65,6 +65,7 @@ describe("도착원가 항목 분류 — 대조군 넷", () => {
 
 describe("운영 배선(market-intelligence) — 주석 제외 소스", () => {
   const code = readFileSync(join(__dirname, "../market-intelligence.ts"), "utf8")
+    .replace(/\r\n/g, "\n")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
   it("게이트 입력은 기존 owner(domesticSourced · buyerImportCharge)", () => {
