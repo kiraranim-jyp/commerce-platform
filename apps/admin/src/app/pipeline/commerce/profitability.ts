@@ -1,4 +1,4 @@
-import { computePriceBreakdown, type PriceBreakdown, type PriceBreakdownInput } from "@commerce/pricing";
+import { computePriceBreakdown, hasKnownRateToKrw, type PriceBreakdown, type PriceBreakdownInput } from "@commerce/pricing";
 
 /**
  * MI-FINAL-UX-3(CEO 지시, 2026-09-12) — 수익성 요약과 상세 계산이 **같은 세 숫자**를
@@ -78,6 +78,16 @@ export function computeProfitabilityNumbers(
    * 여기에도 단다 — 한쪽만 막으면 화면의 권장가와 등록가가 갈린다.
    */
   if (!(source.originalAmount > 0) || !source.originalCurrency) return null;
+  /**
+   * 🔴 WEEK-CLOSE R2(CPO 2026-12-21) — **환율을 모르는 통화로 수익성을 만들지 않는다.**
+   *
+   * `convertToKrw` 는 환율표(실시간·고정표 둘 다)에 없는 통화를 **원본 금액 그대로
+   * KRW** 로 돌려준다(currency.ts 최후 폴백). 그 값이 여기 착지원가가 되면
+   * `499 XYZ → ₩499` 위에 권장가·예상이익이 선다 — 잘못된 수익성이다.
+   * 🟢 술어는 기존 owner `hasKnownRateToKrw` 하나다(사본 0). 환율을 아는 통화는
+   *    경로가 그대로다(대조군 불변). 원본 금액·통화는 지우지 않는다.
+   */
+  if (!hasKnownRateToKrw(source.originalCurrency, liveRates)) return null;
   /**
    * 🔴 P0-C STEP 3(CEO 승인, 2026-09-20) — **배송비를 모르면 숫자를 그리지 않는다.**
    *

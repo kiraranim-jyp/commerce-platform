@@ -2072,7 +2072,14 @@ export async function computeMarketIntelligence(
      */
     referenceProfitability: computeReferenceProfitability({
       referencePriceKrw: marginBasisSummary.byCurrency.KRW?.lowestAmount ?? null,
-      landedCostKrw: cost?.landedCostKrw ?? null,
+      /**
+       * 🔴 WEEK-CLOSE R3(CPO 2026-12-21) — **추정 환율 원가를 확정 원가처럼 쓰지 않는다.**
+       *    추천가는 이미 `!cost.isRateEstimate` 게이트 안에서만 계산된다(위 SPRINT2-①).
+       *    이 참고 마진만 그 게이트 밖에 있어, 환율 미확인(1:1 폴백)이나 비상 고정표
+       *    원가로 「참고 마진 N%」를 냈다. 🟢 같은 플래그를 읽어 원가를 비운다 —
+       *    `computeReferenceProfitability` 는 원가 null 이면 마진을 만들지 않는다(기존 동작).
+       */
+      landedCostKrw: cost && !cost.isRateEstimate ? cost.landedCostKrw : null,
       targetMarginPercent: breakdownInput.marginPercent,
       sellerCount: marginBasisSummary.byCurrency.KRW?.count ?? 0,
       excludedUnverified: marginBasisSummary.unverifiedCount,
