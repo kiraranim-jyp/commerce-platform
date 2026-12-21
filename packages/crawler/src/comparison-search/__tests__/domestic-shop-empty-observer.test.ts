@@ -50,9 +50,7 @@ describe("observeEmptySearchPage", () => {
 describe("배선 — 여섯 어댑터가 반환 직전에 부른다", () => {
   for (const f of ["rulii", "looxloo", "chocoel", "deuxbebe", "littleluna", "foretforet"]) {
     it(f, () => {
-      const code = readFileSync(join(__dirname, `../${f}.ts`), "utf8").replace(/
-/g, "
-").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+      const code = readFileSync(join(__dirname, `../${f}.ts`), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
       expect(code).toContain(
         "observeEmptySearchPage({ domain: DOMAIN, requestUrl: url, response, html, candidateCount: candidates.length });\n  return candidates;",
       );
