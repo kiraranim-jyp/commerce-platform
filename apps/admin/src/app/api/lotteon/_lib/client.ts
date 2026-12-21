@@ -175,6 +175,68 @@ async function logLotteOnRedirectDiagnostics(target: string, apiKey: string): Pr
   }
 }
 
+/**
+ * 🔵 LOTTEON-COOKIE(CEO 승인 2026-12-22) — 리다이렉트를 «쿠키를 유지하며» 따라간다.
+ *
+ * 롯데ON 앞단(Imperva)이 클라우드 IP 요청에 `302 → 같은 주소 + Set-Cookie` 를 돌려준다
+ * (Production 진단 로그 실측). 기본 fetch 는 쿠키를 보관하지 않아 같은 302 를 끝없이
+ * 받다가 `redirect count exceeded` 로 실패했다.
+ * 🟢 브라우저가 기본으로 하는 동작만 한다 — 응답이 준 쿠키를 다음 요청에 싣는다.
+ *    캡차·스크립트 검사는 풀지 않는다(그런 응답이면 그대로 실패한다).
+ * 🟢 리다이렉트 의미는 fetch 기본과 같다 — 최대 20회 · 301/302/303 에서 POST 는 GET 으로
+ *    바뀌고 본문을 버린다 · 307/308 은 메서드·본문 유지.
+ * 🔴 쿠키는 «이 요청 하나» 안에서만 산다(모듈 전역 저장 0) · 같은 호스트에만 보낸다.
+ */
+const LOTTEON_MAX_REDIRECTS = 20;
+
+async function fetchFollowingRedirectsWithCookies(
+  target: string,
+  init: {
+    method: "GET" | "POST";
+    headers: Record<string, string>;
+    body: string | undefined;
+    signal: AbortSignal;
+    dispatcher: ProxyAgent | undefined;
+  },
+) {
+  const jar = new Map<string, string>();
+  let current = target;
+  let method: "GET" | "POST" = init.method;
+  let body = init.body;
+  for (let hop = 0; ; hop++) {
+    const currentHost = new URL(current).host;
+    const headers: Record<string, string> = { ...init.headers };
+    if (body === undefined) delete headers["Content-Type"];
+    if (jar.size > 0 && currentHost === new URL(target).host) {
+      headers.Cookie = [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+    }
+    const res = await lotteOnFetch(current, {
+      method,
+      headers,
+      body,
+      redirect: "manual",
+      signal: init.signal,
+      dispatcher: init.dispatcher,
+    });
+    for (const sc of res.headers.getSetCookie()) {
+      const pair = sc.split(";")[0] ?? "";
+      const eq = pair.indexOf("=");
+      if (eq > 0) jar.set(pair.slice(0, eq).trim(), pair.slice(eq + 1).trim());
+    }
+    const location = res.headers.get("location");
+    if (res.status < 300 || res.status >= 400 || !location) return res;
+    await res.body?.cancel().catch(() => undefined);
+    if (hop + 1 >= LOTTEON_MAX_REDIRECTS) {
+      throw new TypeError("fetch failed", { cause: new Error("redirect count exceeded") });
+    }
+    if ((res.status === 301 || res.status === 302 || res.status === 303) && method === "POST") {
+      method = "GET";
+      body = undefined;
+    }
+    current = new URL(location, current).toString();
+  }
+}
+
 async function request(
   apiKey: string,
   base: string,
@@ -191,7 +253,7 @@ async function request(
   }
 
   try {
-    const res = await lotteOnFetch(url.toString(), {
+    const res = await fetchFollowingRedirectsWithCookies(url.toString(), {
       method,
       headers: buildHeaders(apiKey, body !== undefined),
       body: body !== undefined ? JSON.stringify(body) : undefined,
