@@ -77,7 +77,19 @@ describe("운영 배선(market-intelligence) — 주석 제외 소스", () => {
   });
   it("응답에서 확정 권장가·참고 마진을 비운다", () => {
     expect(code).toContain("recommendation: arrivalCostGated ? null : recommendation,");
-    expect(code).toContain("landedCostKrw: arrivalCostGated ? null : (cost?.landedCostKrw ?? null),");
+    /**
+     * 🔴 병합 순서와 무관하게 «같은 의미» 를 본다 — 참고 마진 원가 인자 한 줄이 «셀러 부담 도착원가 미확정이면
+     *    비운다» 로 시작하는가. 그 뒤 원가 표현(#34 의 추정 환율 배제 등)은 이 계약의 관심이 아니다.
+     */
+    const rp = code.indexOf("referenceProfitability: computeReferenceProfitability(");
+    expect(rp).toBeGreaterThan(0);
+    const landed = code
+      .slice(rp, code.indexOf("})", rp))
+      .split("\n")
+      .map((l) => l.trim())
+      .filter((l) => l.startsWith("landedCostKrw:"));
+    expect(landed).toHaveLength(1);
+    expect(landed[0].startsWith("landedCostKrw: arrivalCostGated ? null : ")).toBe(true);
     expect(code).toContain("arrivalCostGate: { blocked: arrivalCostGated, items: unresolvedArrivalCosts, unreflected: unreflectedArrivalCosts },");
   });
   it("🔴 대표 판정 «입력» 은 원본(sellability · recommendation)을 그대로 쓴다", () => {
