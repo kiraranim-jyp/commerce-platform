@@ -92,6 +92,21 @@ const SIZE_LINK_LABEL: Record<StockEvidence["sizes"][number]["link"], string> = 
   MULTI_AXIS: "옵션 축이 여러 개",
 };
 
+/**
+ * 🔴 WEEK-CLOSE(CPO 2026-12-21) — 헤드라인은 «셀러 사이즈» 와 «유효기간» 기준으로 말한다.
+ *    상품 단위 판매중이어도 셀러 사이즈 근거가 없으면 「판매중(사이즈 미확인)」 ·
+ *    유효기간을 넘은 근거는 「현재 재고 미확인」(마지막 성공 값은 괄호로 남긴다).
+ *    정책 필드가 없는(이전 응답) 근거는 예전 문구 그대로다.
+ */
+export function stockHeadline(ev: StockEvidence): string {
+  const product = STOCK_STATE_LABEL[ev.productState];
+  if (ev.stale) return `현재 재고 미확인(마지막 확인: ${product})`;
+  if (ev.sellerSizeState === "OUT_OF_STOCK") return "셀러 사이즈 품절 확인";
+  if (ev.sellerSizeState === "IN_STOCK") return "셀러 사이즈 판매중 확인";
+  if (ev.sellerSizeState === "UNCONFIRMED" && ev.productState === "IN_STOCK") return "판매중(사이즈 미확인)";
+  return product;
+}
+
 /** 🔵 SPRINT 16 — 재고 근거 한 덩어리(상품 단위 · 사이즈별 · 수집 시각 · 출처). «현재 재고» 로 쓰지 않는다. */
 function StockEvidenceLine({ ev }: { ev: StockEvidence }) {
   const why = STOCK_OUTCOME_LABEL[ev.outcome];
@@ -105,9 +120,14 @@ function StockEvidenceLine({ ev }: { ev: StockEvidence }) {
     >
       <p>
         재고 근거(<span data-testid="cost-review-stock-origin">{ev.origin === "SAVED" ? "이전 분석에서 저장된 근거" : "이번 분석에서 확인"}</span> · 수집 당시{" "}
-        {ev.observedAt} · 출처 Shopify 상품 옵션 정보): <span data-testid="cost-review-stock-state">{STOCK_STATE_LABEL[ev.productState]}</span>
+        {ev.observedAt} · 출처 Shopify 상품 옵션 정보): <span data-testid="cost-review-stock-state">{stockHeadline(ev)}</span>
         {why && <> — {why}</>}
       </p>
+      {ev.stale && (
+        <p data-testid="cost-review-stock-stale">
+          이 근거는 유효기간(3일 · 임시 운영 기준)을 넘었습니다 — 현재 재고는 미확인으로 봅니다.
+        </p>
+      )}
       {ev.laterFailedAttempt && (
         <p data-testid="cost-review-stock-later-failure">
           이후 확인 시도({ev.laterFailedAttempt.observedAt})는 실패했습니다

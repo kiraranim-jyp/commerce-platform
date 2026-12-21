@@ -171,19 +171,60 @@ export function stockRecordBasis(rec: StockEvidenceRecord): ShopifyStockEvidence
   return rec.lastSuccess ?? rec.latest;
 }
 
+/**
+ * 🔴 WEEK-CLOSE(CPO 2026-12-21) — **재고 근거 유효기간 3일.**
+ *    🔴🔴 이 값은 관측 데이터에서 도출한 «통계적» 유효기간이 **아니다** — 출시 초기의 보수적
+ *    «운영 안전 기준»(임시)이다. 실측(원상품 재관측 197쌍 · 상태 변화 0 · 3일 초과 간격 11쌍)으로는
+ *    3/7/14일 어느 것도 입증되지 않았다. 운영 실측이 쌓이면 재평가한다.
+ *    3일을 넘은 근거는 «현재 재고» 판정에 쓰지 않는다(UNKNOWN) · 기록은 지우지 않는다.
+ */
+export const STOCK_EVIDENCE_VALIDITY_MS = 3 * 24 * 60 * 60 * 1000;
+
+export function isStockEvidenceFresh(observedAt: string, now: string): boolean {
+  const at = Date.parse(observedAt);
+  const ref = Date.parse(now);
+  if (!Number.isFinite(at) || !Number.isFinite(ref)) return false;
+  return ref - at <= STOCK_EVIDENCE_VALIDITY_MS;
+}
+
+/** 현재 재고 판정에 쓸 수 있는 근거 — 성공 근거이고 3일 이내일 때만. 아니면 null(UNKNOWN). */
+export function freshStockBasis(rec: StockEvidenceRecord, now: string): ShopifyStockEvidence | null {
+  const basis = rec.lastSuccess;
+  return basis && basis.outcome === "OK" && isStockEvidenceFresh(basis.observedAt, now) ? basis : null;
+}
+
 /** 화면용 — 근거가 «이번 분석» 인지 «저장된 이전 분석» 인지, 그 뒤 실패한 시도가 있는지. */
 export type SourcingStockEvidence = ShopifyStockEvidence & {
   origin: "THIS_ANALYSIS" | "SAVED";
   /** 근거보다 나중의 시도가 실패했으면 그 시도(아니면 null). */
   laterFailedAttempt: { observedAt: string; outcome: ShopifyStockEvidence["outcome"] } | null;
+  /** 🔴 WEEK-CLOSE — 근거가 유효기간(3일 · 임시 운영 기준)을 넘었는가. 넘으면 현재 재고는 UNKNOWN. */
+  stale?: boolean;
+  /**
+   * 🔴 WEEK-CLOSE — 셀러(원상품) 사이즈와 «정확히» 맞는 변형 기준 판정.
+   *    UNCONFIRMED = 맞는 사이즈 근거가 없다 ⟹ 상품 단위 판매중이어도 「판매중(사이즈 미확인)」.
+   */
+  sellerSizeState?: "IN_STOCK" | "OUT_OF_STOCK" | "UNCONFIRMED";
 };
 
-export function stockEvidenceForScreen(rec: StockEvidenceRecord, analysisObservedAt: string | null): SourcingStockEvidence {
+export function stockEvidenceForScreen(
+  rec: StockEvidenceRecord,
+  analysisObservedAt: string | null,
+  policy?: { now: string; originSizes: readonly string[] | null },
+): SourcingStockEvidence {
   const basis = stockRecordBasis(rec);
   const later = rec.latest !== basis && rec.latest.observedAt > basis.observedAt;
+  const fresh = policy ? freshStockBasis(rec, policy.now) : null;
+  const sizeVerdict = fresh && policy ? soldOutForOriginSizes(fresh, policy.originSizes) : null;
   return {
     ...basis,
     origin: analysisObservedAt != null && basis.observedAt === analysisObservedAt ? "THIS_ANALYSIS" : "SAVED",
     laterFailedAttempt: later ? { observedAt: rec.latest.observedAt, outcome: rec.latest.outcome } : null,
+    ...(policy
+      ? {
+          stale: basis.outcome === "OK" && !isStockEvidenceFresh(basis.observedAt, policy.now),
+          sellerSizeState: sizeVerdict === false ? "IN_STOCK" : sizeVerdict === true ? "OUT_OF_STOCK" : "UNCONFIRMED",
+        }
+      : {}),
   };
 }

@@ -114,7 +114,9 @@ describe("E-3 ③ — 배선", () => {
   const CR = strip(readFileSync(join(__dirname, "..", "candidate-review.ts"), "utf8"));
 
   it("재평가는 사이즈 정확 매칭 결과와 `.js` 사이즈 선택지를 같이 넘긴다", () => {
-    expect(MI).toContain("withStock.set(url, soldOutForOriginSizes(basis, sourcingCost.originSizes))");
+    /** 🔴 WEEK-CLOSE(CPO 2026-12-21) 재고 정책으로 의미가 바뀌었다 — 사이즈 정확 매칭(3일 이내 근거)이 그대로 재평가 입력이 된다. */
+    expect(MI).toContain("soldOutForOriginSizes(fresh, sourcingCost.originSizes)");
+    expect(MI).toContain("withStock.set(url, sizeVerdict)");
     expect(MI).toContain("sizesFromStock.set(url, sizesFromShopifyStock(basis))");
     expect(MI).toContain("sizes: overseasSizesByUrl.get(r.url) ?? sizesFromStock.get(r.url) ?? null");
   });

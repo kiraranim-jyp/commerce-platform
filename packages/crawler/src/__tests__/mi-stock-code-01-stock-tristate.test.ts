@@ -23,8 +23,10 @@ import { shopifyVariantAvailability } from "../comparison-search/product-url-fac
 const NO_QTY = { inventory_management: "shopify", inventory_policy: "deny" } as const;
 
 describe("① variant 하나의 재고 상태", () => {
-  it("재고추적 안 함 → true", () => {
-    expect(shopifyVariantStockState({ inventory_management: null })).toBe(true);
+  it("재고추적 안 함 → available 근거가 없으면 null · available:true 면 true", () => {
+    /** 🔴 WEEK-CLOSE(CPO 2026-12-21) 재고 정책으로 의미가 바뀌었다 — 재고 추적 안 함만으로는 판매중 근거가 아니다(.js judgeVariantStock 과 같은 의미). */
+    expect(shopifyVariantStockState({ inventory_management: null })).toBeNull();
+    expect(shopifyVariantStockState({ inventory_management: null, available: true })).toBe(true);
   });
   it("backorder 허용 → true (수량 0 이어도)", () => {
     expect(shopifyVariantStockState({ inventory_management: "shopify", inventory_policy: "continue", inventory_quantity: 0 })).toBe(true);

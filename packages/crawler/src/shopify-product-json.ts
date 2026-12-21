@@ -106,11 +106,24 @@ export function shopifyVariantStockState(variant: {
   inventory_management?: string | null;
   inventory_policy?: string | null;
   inventory_quantity?: number;
+  available?: boolean;
 }): boolean | null {
-  if (!variant.inventory_management) return true;
+  /**
+   * 🔴 WEEK-CLOSE(CPO 2026-12-21) — **재고 관리 칸이 «없다» 는 이유만으로 판매중이라 하지 않는다.**
+   *    전에는 `!inventory_management → true` 였다 — 칸이 «아예 없는» 응답(재고 정보 없음)과
+   *    명시적 null(재고 추적 안 함)을 둘 다 판매중으로 읽었다. `.js` 판정(judgeVariantStock)은
+   *    `available` 이 있을 때만 판매중으로 본다 ⟹ 두 owner 가 같은 의미를 내도록 맞춘다.
+   *    판매중을 입증할 수 없으면 null(UNKNOWN) · `soldOut` 의 의미(true=품절 확인)는 불변.
+   */
   if (variant.inventory_policy === "continue") return true;
-  if (typeof variant.inventory_quantity === "number" && Number.isFinite(variant.inventory_quantity)) {
+  const tracked = typeof variant.inventory_management === "string" && variant.inventory_management !== "";
+  if (tracked && typeof variant.inventory_quantity === "number" && Number.isFinite(variant.inventory_quantity)) {
     return variant.inventory_quantity > 0;
+  }
+  if (typeof variant.available === "boolean") {
+    /** `.js` 와 같다 — 추적 안 함 + available:false 는 품절로 단정하지 않는다(UNTRACKED_UNAVAILABLE). */
+    if (!variant.available && !tracked) return null;
+    return variant.available;
   }
   return null;
 }
@@ -140,9 +153,17 @@ function stockStatusOf(state: boolean | null): "RESOLVED" | "SOLD_OUT" | "STOCK_
   return "STOCK_UNKNOWN";
 }
 
-/** 가격 variant 선택용 — «확인된» 구매 가능만 true(예전 선택 결과와 같다). */
+/**
+ * 가격 variant 선택용 — 예전 선택 결과와 같다.
+ * 🔴 WEEK-CLOSE — 재고 «판정» 규칙이 보수적으로 바뀌어도 **가격용 변형 선택은 바꾸지 않는다**
+ *    (가격 산정 경로 불변 · 재고 판정과 별개 축). 그래서 예전 술어를 그대로 둔다.
+ */
 function isVariantAvailable(variant: ShopifyJsonVariant): boolean {
-  return shopifyVariantStockState(variant) === true;
+  if (!variant.inventory_management) return true;
+  if (variant.inventory_policy === "continue") return true;
+  return typeof variant.inventory_quantity === "number" && Number.isFinite(variant.inventory_quantity)
+    ? variant.inventory_quantity > 0
+    : false;
 }
 
 /**
