@@ -73,6 +73,11 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
           </span>
         )}
       </div>
+      {(props.unreflectedArrivalCosts ?? []).length > 0 && (
+        <p data-testid="judgement-summary-unreflected-costs" className="mt-1 text-[11px] text-text-secondary">
+          원가에 반영되지 않은 비용: {(props.unreflectedArrivalCosts ?? []).join(" · ")}
+        </p>
+      )}
       {unresolved.length > 0 && (
         <p data-testid="judgement-summary-unresolved-costs" className="mt-1 text-[11px] text-text-secondary">
           필수 도착원가 미확정: {unresolved.join(" · ")} — 확정 마진·권장가를 계산하지 않습니다

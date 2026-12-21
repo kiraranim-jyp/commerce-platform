@@ -109,7 +109,7 @@ import {
   type StockEvidenceRecord,
 } from "./overseas-stock-probe";
 import { buildSourcingCostQuote } from "./sourcing-cost-quote";
-import { arrivalCostGateReason, listUnresolvedArrivalCosts, MARGIN_REASON_RE } from "./arrival-cost-gate";
+import { arrivalCostGateReason, listUnreflectedArrivalCosts, listUnresolvedArrivalCosts, MARGIN_REASON_RE } from "./arrival-cost-gate";
 import { classifyOriginSourcing } from "./origin-sourcing";
 
 /**
@@ -1290,6 +1290,8 @@ export async function computeMarketIntelligence(
    */
   const unresolvedArrivalCosts = listUnresolvedArrivalCosts({ hasCost: cost != null, domesticSourced, buyerImportCharge });
   const arrivalCostGated = unresolvedArrivalCosts.length > 0;
+  /** 🔴 WEEK-CLOSE 2차 — 막지는 않지만 원가에 반영되지 않은 항목(구매자 부담 제외분 포함). */
+  const unreflectedArrivalCosts = listUnreflectedArrivalCosts({ hasCost: cost != null, domesticSourced, buyerImportCharge });
 
   const unifiedDecision: UnifiedPriceDecision | null =
     cost != null && currentSellingPriceKrw != null
@@ -1998,7 +2000,7 @@ export async function computeMarketIntelligence(
     /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 확정 권장가·마진을 응답에 싣지 않는다. */
     recommendation: arrivalCostGated ? null : recommendation,
     /** 🔴 WEEK-CLOSE — 화면이 미확정 비용 항목을 «구체적으로» 말할 수 있게 그대로 싣는다. */
-    arrivalCostGate: { blocked: arrivalCostGated, items: unresolvedArrivalCosts },
+    arrivalCostGate: { blocked: arrivalCostGated, items: unresolvedArrivalCosts, unreflected: unreflectedArrivalCosts },
     alertSignal,
     /** K-1 threshold 판정에 쓸 원재료(가격 알림 저장 로직에서만 사용, GET
      * 응답 스키마에는 그대로 노출하지 않는다 — 화면은 sellerAction만 본다). */

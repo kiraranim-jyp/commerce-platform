@@ -2,55 +2,64 @@ import { JSDOM } from "jsdom";
 import { readFileSync } from "fs";
 import { join } from "path";
 import { beforeEach, describe, expect, it } from "vitest";
-import { arrivalCostGateReason, listUnresolvedArrivalCosts } from "../arrival-cost-gate";
+import { DELIVERY_TERMS_LABEL, IMPORT_MODE_LABEL } from "@commerce/pricing";
+import { arrivalCostGateReason, assessArrivalCosts, listUnreflectedArrivalCosts, listUnresolvedArrivalCosts } from "../arrival-cost-gate";
 
 /**
- * WEEK-CLOSE(CPO 2026-12-21) — 필수 도착원가 하나라도 미확정이면 확정 판매 추천·마진·권장가를 내지 않는다.
- * 회귀 사례: Bobo B226AC009(795ef121 · 4e0c7f12) — 관세·수입부가세·결제환전·구매대행 UNKNOWN 인데 🟢 판매 추천 · 마진 40%.
+ * WEEK-CLOSE 2차(CPO 2026-12-21) — 도착원가를 항목별로 가른다. 기존 CEO 정책(MI-COST-POLICY-1 ·
+ * GOLF-01-TAX: 관세·부가세는 구매자 부담)을 «미확정» 으로 뒤집지 않는다.
+ * 대조군 넷: ① 기존 정책으로 정상 계산 ② 셀러 부담 확인 ③ 구매자 부담 제외 ④ 실제 추가 비용 미확정.
  */
-const axes = (known: boolean) => [
-  { id: "DESTINATION", known: true },
-  { id: "IMPORT_MODE", known },
-  { id: "DELIVERY_TERMS", known },
-];
+type Ax = { id: string; known: boolean; value: string | null };
+const charge = (over: { mode?: string | null; terms?: string | null; duty?: number | null; vat?: number | null } = {}) => {
+  const axes: Ax[] = [
+    { id: "DESTINATION", known: true, value: "대한민국" },
+    { id: "IMPORT_MODE", known: over.mode != null, value: over.mode ?? null },
+    { id: "DELIVERY_TERMS", known: over.terms != null, value: over.terms ?? null },
+  ];
+  return { axes, duty: { amountKrw: over.duty ?? null }, vat: { amountKrw: over.vat ?? null } };
+};
+const base = { hasCost: true, domesticSourced: false };
 
-describe("listUnresolvedArrivalCosts", () => {
-  it("수입 상품 · 세율 없음 · 부담주체 미확인 → 네 항목 전부 미확정", () => {
-    const r = listUnresolvedArrivalCosts({
-      hasCost: true,
-      domesticSourced: false,
-      buyerImportCharge: { axes: axes(false), duty: { amountKrw: null }, vat: { amountKrw: null } },
-    });
-    expect(r.map((i) => i.id)).toEqual(["customsDuty", "importVat", "paymentFxFee", "agencyFee"]);
+describe("도착원가 항목 분류 — 대조군 넷", () => {
+  it("① 현재 데이터(수입 형태·배송 조건 미확인) — 판정을 막지 않는다 · 미반영 항목은 알린다", () => {
+    const input = { ...base, buyerImportCharge: charge() };
+    expect(listUnresolvedArrivalCosts(input)).toEqual([]);
+    expect(listUnreflectedArrivalCosts(input).map((i) => i.id)).toEqual(["customsDuty", "importVat", "paymentFxFee", "agencyFee"]);
+    const duty = assessArrivalCosts(input).find((i) => i.id === "customsDuty")!;
+    expect(duty.burden).toBe("BUYER");
+    expect(duty.reason).toContain("사업자 정식수입이면 셀러 부담");
   });
-  it("🔴 세액이 있어도 부담 주체(수입 형태·배송 조건)가 미확인이면 미확정이다 — 「별도」 문구로 해결 간주 금지", () => {
-    const r = listUnresolvedArrivalCosts({
-      hasCost: true,
-      domesticSourced: false,
-      buyerImportCharge: { axes: axes(false), duty: { amountKrw: 3000 }, vat: { amountKrw: 5000 } },
-    });
-    expect(r.find((i) => i.id === "customsDuty")?.reason).toContain("부담 주체");
-    expect(r).toHaveLength(4);
-  });
-  it("부담 주체·세액이 확인되면 관세·부가세는 빠진다(수수료 두 항목은 수집 경로가 없어 남는다)", () => {
-    const r = listUnresolvedArrivalCosts({
-      hasCost: true,
-      domesticSourced: false,
-      buyerImportCharge: { axes: axes(true), duty: { amountKrw: 3000 }, vat: { amountKrw: 5000 } },
-    });
-    expect(r.map((i) => i.id)).toEqual(["paymentFxFee", "agencyFee"]);
-  });
-  it("대조군 — 국내 소싱(수입 없음)은 게이트가 서지 않는다", () => {
-    expect(listUnresolvedArrivalCosts({ hasCost: true, domesticSourced: true, buyerImportCharge: null })).toEqual([]);
-  });
-  it("원가 자체가 없으면 게이트 대상이 아니다(이미 수익성 미확정)", () => {
-    expect(listUnresolvedArrivalCosts({ hasCost: false, domesticSourced: false, buyerImportCharge: null })).toEqual([]);
-  });
-  it("사유 문장이 항목 이름을 구체적으로 적는다", () => {
-    const r = listUnresolvedArrivalCosts({ hasCost: true, domesticSourced: false, buyerImportCharge: null });
-    expect(arrivalCostGateReason(r)).toBe(
-      "필수 도착원가 미확정: 관세 · 수입부가세 · 결제·환전 수수료 · 구매대행 수수료 — 확정 마진·권장가를 계산하지 않습니다",
+  it("② 셀러 부담 확인(사업자 정식수입) · 세액 없음 → 관세·부가세가 판정을 막는다", () => {
+    const input = { ...base, buyerImportCharge: charge({ mode: IMPORT_MODE_LABEL.COMMERCIAL_IMPORT }) };
+    expect(listUnresolvedArrivalCosts(input).map((i) => i.id)).toEqual(["customsDuty", "importVat"]);
+    expect(arrivalCostGateReason(listUnresolvedArrivalCosts(input))).toBe(
+      "셀러 부담 도착원가 미확정: 관세 · 수입부가세 — 확정 마진·권장가를 계산하지 않습니다",
     );
+  });
+  it("②-b 셀러 부담 · 세액이 있어도 원가에 들어가 있지 않으면 막는다(무시하지 않는다)", () => {
+    const input = { ...base, buyerImportCharge: charge({ mode: IMPORT_MODE_LABEL.COMMERCIAL_IMPORT, duty: 3000, vat: 5000 }) };
+    expect(listUnresolvedArrivalCosts(input)).toHaveLength(2);
+  });
+  it("③ 구매자 부담(구매대행 개인통관) — 정책상 원가 제외 · 막지 않는다", () => {
+    const input = { ...base, buyerImportCharge: charge({ mode: IMPORT_MODE_LABEL.PERSONAL_CLEARANCE, duty: 3000, vat: 5000 }) };
+    expect(listUnresolvedArrivalCosts(input)).toEqual([]);
+    expect(assessArrivalCosts(input).find((i) => i.id === "importVat")!.reason).toContain("구매자 부담");
+  });
+  it("③-b DDP — 판매처 선납이라 관세·부가세는 존재하지 않는 추가 비용(미반영 목록에서도 빠진다)", () => {
+    const input = { ...base, buyerImportCharge: charge({ terms: DELIVERY_TERMS_LABEL.DDP }) };
+    expect(listUnreflectedArrivalCosts(input).map((i) => i.id)).toEqual(["paymentFxFee", "agencyFee"]);
+  });
+  it("④ 결제·환전 / 구매대행 수수료 — 금액·이용 여부 미확인 → 막지 않고 «원가 미반영» 으로 알린다(금액 추정 0)", () => {
+    const items = assessArrivalCosts({ ...base, buyerImportCharge: charge() });
+    const fx = items.find((i) => i.id === "paymentFxFee")!;
+    const ag = items.find((i) => i.id === "agencyFee")!;
+    expect([fx.blocking, fx.included, fx.burden]).toEqual([false, false, "SELLER"]);
+    expect([ag.blocking, ag.exists, ag.burden]).toEqual([false, "UNKNOWN", "UNKNOWN"]);
+  });
+  it("국내 소싱 · 원가 없음 → 해당 없음", () => {
+    expect(assessArrivalCosts({ hasCost: true, domesticSourced: true, buyerImportCharge: null })).toEqual([]);
+    expect(assessArrivalCosts({ hasCost: false, domesticSourced: false, buyerImportCharge: null })).toEqual([]);
   });
 });
 
@@ -69,7 +78,7 @@ describe("운영 배선(market-intelligence) — 주석 제외 소스", () => {
   it("응답에서 확정 권장가·참고 마진을 비운다", () => {
     expect(code).toContain("recommendation: arrivalCostGated ? null : recommendation,");
     expect(code).toContain("landedCostKrw: arrivalCostGated ? null : (cost?.landedCostKrw ?? null),");
-    expect(code).toContain("arrivalCostGate: { blocked: arrivalCostGated, items: unresolvedArrivalCosts },");
+    expect(code).toContain("arrivalCostGate: { blocked: arrivalCostGated, items: unresolvedArrivalCosts, unreflected: unreflectedArrivalCosts },");
   });
   it("🔴 대표 판정 «입력» 은 원본(sellability · recommendation)을 그대로 쓴다", () => {
     const i = code.indexOf("const representativeVerdictRaw = deriveRepresentativeSellerVerdict({");
@@ -86,7 +95,7 @@ beforeEach(() => {
   Object.assign(globalThis, { window: w, document: w.document, HTMLElement: w.HTMLElement, Node: w.Node, IS_REACT_ACT_ENVIRONMENT: true });
   container = w.document.getElementById("root") as HTMLDivElement;
 });
-async function mountSummary(unresolved: string[]) {
+async function mountSummary(unresolved: string[], unreflected: string[] = []) {
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   const { act } = await import("react");
@@ -101,6 +110,7 @@ async function mountSummary(unresolved: string[]) {
         decisionReason: "x",
         recommendedPriceKrw: 87120,
         unresolvedArrivalCosts: unresolved,
+        unreflectedArrivalCosts: unreflected,
       } as never),
     );
   });
@@ -121,6 +131,12 @@ describe("결론 요약(마운트 DOM)", () => {
     const { root, act } = await mountSummary([]);
     expect(container.querySelector('[data-testid="judgement-summary-recommended-price"]')?.textContent).toContain("87,120");
     expect(container.querySelector('[data-testid="judgement-summary-unresolved-costs"]')).toBeNull();
+    await act(async () => root.unmount());
+  });
+  it("미반영 항목만 있으면 권장가는 그대로이고 «원가에 반영되지 않은 비용» 을 함께 말한다", async () => {
+    const { root, act } = await mountSummary([], ["결제·환전 수수료(외화 결제 수수료 — 금액 근거가 없어 원가에 반영하지 않았습니다)"]);
+    expect(container.querySelector('[data-testid="judgement-summary-recommended-price"]')?.textContent).toContain("87,120");
+    expect(container.querySelector('[data-testid="judgement-summary-unreflected-costs"]')?.textContent).toContain("원가에 반영되지 않은 비용: 결제·환전 수수료");
     await act(async () => root.unmount());
   });
 });

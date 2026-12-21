@@ -909,7 +909,12 @@ export interface PriceHistoryResponse {
    */
   referenceProfitability?: ReferenceProfitabilityResult | null;
   /** 🔴 WEEK-CLOSE — 미확정 필수 도착원가(서버 산출 그대로 · 화면은 계산하지 않는다). */
-  arrivalCostGate?: { blocked: boolean; items: Array<{ id: string; label: string; reason: string }> };
+  arrivalCostGate?: {
+    blocked: boolean;
+    items: Array<{ id: string; label: string; reason: string }>;
+    /** 🔴 WEEK-CLOSE 2차 — 막지 않지만 원가에 반영되지 않은 항목. */
+    unreflected?: Array<{ id: string; label: string; reason: string }>;
+  };
 }
 
 interface DecisionFactor {
@@ -2227,6 +2232,8 @@ export function buildJudgementSummaryInput(input: {
     decisionReason: hasAnyData ? (sellerDecision.reasons?.[0] ?? null) : null,
     /** 🔴 WEEK-CLOSE — 서버가 낸 미확정 항목 «이름» 그대로(새 판정 0). */
     unresolvedArrivalCosts: data.arrivalCostGate?.blocked ? data.arrivalCostGate.items.map((i) => i.label) : [],
+    /** 🔴 WEEK-CLOSE 2차 — 「이름: 이유」 그대로(새 판정 0). */
+    unreflectedArrivalCosts: (data.arrivalCostGate?.unreflected ?? []).map((i) => `${i.label}(${i.reason})`),
     /**
      * ══════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 MI-SELLER-RESULT-UX-REFINE-1 C — **「가격 계산 기준」을 «사실» 로 공급한다**
