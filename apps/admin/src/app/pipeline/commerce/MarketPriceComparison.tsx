@@ -527,6 +527,11 @@ export interface MarketPriceComparisonProps {
    */
   onApplyRecommendedPrice?: () => void;
   /**
+   * 🔴 WEEK-CLOSE(CPO 2026-12-21) — 미확정 필수 도착원가 «이름» 들. 비어 있지 않으면
+   *    확정 권장가(A)와 「이 가격으로 설정」 버튼을 세우지 않는다(변수 owner 는 그대로 하나).
+   */
+  unresolvedArrivalCosts?: readonly string[];
+  /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 R2 STEP 7 — **최종 선택 가격.** 🔴 owner 는 `priceOverrideKrw` «하나» 다
    * ══════════════════════════════════════════════════════════════════════════
@@ -574,7 +579,7 @@ export function MarketPriceComparison({
   brandMarketProfile,
   costPriceKrw,
   costUnresolvedReason,
-  recommendedPriceKrw,
+  recommendedPriceKrw: recommendedPriceKrwInput,
   marketPriceKrw,
   marketPriceMarginPercent,
   onOpenPriceCalculation,
@@ -583,11 +588,16 @@ export function MarketPriceComparison({
   sellVerdictCopy,
   /** 🔵 MI-INVESTIGATION-STATE-UX-2 ④ — 기본 `"READY"`(기존 호출부 동작 불변). */
   investigation = "READY",
-  onApplyRecommendedPrice,
+  onApplyRecommendedPrice: onApplyRecommendedPriceInput,
+  unresolvedArrivalCosts = [],
   finalPriceKrw = null,
   onConfirmPriceKrw,
   onOpenPriceEditor,
 }: MarketPriceComparisonProps): JSX.Element | null {
+  /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 «확정» 권장가로 내세우지 않는다(값을 바꾸지 않고 비운다). */
+  const arrivalCostBlocked = unresolvedArrivalCosts.length > 0;
+  const recommendedPriceKrw = arrivalCostBlocked ? null : recommendedPriceKrwInput;
+  const onApplyRecommendedPrice = arrivalCostBlocked ? undefined : onApplyRecommendedPriceInput;
   const domestic = selectMiSameCandidates(rows, "KR");
   const overseas = selectMiSameCandidates(rows, "OVERSEAS");
   /**

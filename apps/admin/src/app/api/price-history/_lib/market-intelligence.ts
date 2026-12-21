@@ -110,6 +110,7 @@ import {
   type StockEvidenceRecord,
 } from "./overseas-stock-probe";
 import { buildSourcingCostQuote } from "./sourcing-cost-quote";
+import { arrivalCostGateReason, listUnreflectedArrivalCosts, listUnresolvedArrivalCosts, MARGIN_REASON_RE } from "./arrival-cost-gate";
 import { classifyOriginSourcing } from "./origin-sourcing";
 
 /**
@@ -1298,6 +1299,16 @@ export async function computeMarketIntelligence(
         })
       : null;
 
+  /**
+   * 🔴 WEEK-CLOSE(CPO 2026-12-21) — 필수 도착원가(관세·수입부가세·결제환전·구매대행)가
+   *    하나라도 미확정이면 «확정» 판매 추천·마진·권장가를 내지 않는다(arrival-cost-gate.ts).
+   *    🔴 판정 «입력» 은 바꾸지 않는다 — 아래 대표 판정·응답 표시 단계에서만 낮춘다.
+   */
+  const unresolvedArrivalCosts = listUnresolvedArrivalCosts({ hasCost: cost != null, domesticSourced, buyerImportCharge });
+  const arrivalCostGated = unresolvedArrivalCosts.length > 0;
+  /** 🔴 WEEK-CLOSE 2차 — 막지는 않지만 원가에 반영되지 않은 항목(구매자 부담 제외분 포함). */
+  const unreflectedArrivalCosts = listUnreflectedArrivalCosts({ hasCost: cost != null, domesticSourced, buyerImportCharge });
+
   const unifiedDecision: UnifiedPriceDecision | null =
     cost != null && currentSellingPriceKrw != null
       ? computeUnifiedPriceDecision({
@@ -1480,7 +1491,7 @@ export async function computeMarketIntelligence(
   // unifiedDecision/sellability를 재계산하지 않고, 이미 위에서 낸 결과를 그대로
   // 단일 대표 상태로 압축한다(deriveRepresentativeSellerVerdict는 새 판정을
   // 만들지 않는 presentation-layer 함수 — packages/pricing 참고).
-  const representativeVerdict = deriveRepresentativeSellerVerdict({
+  const representativeVerdictRaw = deriveRepresentativeSellerVerdict({
     unifiedDecision,
     sellability,
     domesticMatched: domesticSummary.sellerCount > 0,
@@ -1503,6 +1514,23 @@ export async function computeMarketIntelligence(
   // 무조건 3단계(🟢 판매 추천/🟡 조건부 판매/🔴 판매 비추천)로 통합한다. 기존
   // 5단계(representativeVerdict) 내부 판정은 그대로 유지한다(재계산 없음) —
   // toSellerFacingVerdict()는 그 값을 화면용으로 압축만 하는 presentation layer.
+  /**
+   * 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 READY(판매 진행 추천)를 NEEDS_INFO(추가 정보 필요)로
+   *    낮추고 «확정 마진» 사유 줄을 내린다. 셀러 화면 판정은 그대로 SELLER_FACING_MAP 을 지나
+   *    🟡 조건부 판매가 된다(새 매핑 0). 입력(unifiedDecision·sellability·recommendation)은 불변.
+   */
+  const representativeVerdict: typeof representativeVerdictRaw = arrivalCostGated
+    ? {
+        ...representativeVerdictRaw,
+        ...(representativeVerdictRaw.code === "READY"
+          ? { code: "NEEDS_INFO" as const, icon: "🟠" as const, title: "추가 정보가 필요합니다", description: arrivalCostGateReason(unresolvedArrivalCosts) }
+          : {}),
+        reasons: [
+          arrivalCostGateReason(unresolvedArrivalCosts),
+          ...representativeVerdictRaw.reasons.filter((r) => !MARGIN_REASON_RE.test(r)),
+        ],
+      }
+    : representativeVerdictRaw;
   const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdict);
 
   // N-4.18-K STEP K-1/K-2 — computeMarketAlert()에 넘길 "변화량"은 국내는
@@ -1603,12 +1631,26 @@ export async function computeMarketIntelligence(
   // P-31 — PRICE REALITY → CASE → MARKET SIGNAL → SELLER GUIDANCE 순서.
   // sellerFacingVerdict(가격/매칭 레이어)가 최종 판정의 단일 소스이고,
   // buildSellerDecision()은 그것을 시장 신호로 "강등만" 할 수 있다.
-  const sellerDecision = buildSellerDecision({
+  const sellerDecisionRaw = buildSellerDecision({
     priceVerdict: sellerFacingVerdict.code,
     marketCase: recommendation?.marketCase ?? null,
-    estimatedMarginPercent: recommendation?.estimatedMarginPercent ?? null,
+    /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 «확정 마진» 을 판단 근거로 넘기지 않는다. */
+    estimatedMarginPercent: arrivalCostGated ? null : (recommendation?.estimatedMarginPercent ?? null),
     signals: marketSignals.signals,
   });
+  /**
+   * 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 「핵심 판단 이유」 첫 줄이 그 사실을 말한다.
+   *    마진 수치를 «확정» 처럼 말하는 줄은 내린다(사실 항목 factors 는 그대로).
+   */
+  const sellerDecision: typeof sellerDecisionRaw = arrivalCostGated
+    ? {
+        ...sellerDecisionRaw,
+        reasons: [
+          arrivalCostGateReason(unresolvedArrivalCosts),
+          ...sellerDecisionRaw.reasons.filter((r) => !MARGIN_REASON_RE.test(r)),
+        ],
+      }
+    : sellerDecisionRaw;
 
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -1932,7 +1974,15 @@ export async function computeMarketIntelligence(
     // 그대로 노출한다. domesticCompetition(=resolved)은 하위호환을 위해 그대로 둔다.
     domesticMarketSplit,
     sellerAction,
-    sellability,
+    /** 🔴 WEEK-CLOSE — 표시용 사본만 낮춘다(대표 판정 입력으로 쓴 원본은 불변). */
+    sellability: arrivalCostGated
+      ? {
+          ...sellability,
+          ...(sellability.level === "GREEN" ? { level: "YELLOW" as const, title: "조건부 판매" } : {}),
+          reason: arrivalCostGateReason(unresolvedArrivalCosts),
+          estimatedMarginPercent: null,
+        }
+      : sellability,
     representativeVerdict,
     sellerFacingVerdict,
     marketSignals,
@@ -1977,7 +2027,10 @@ export async function computeMarketIntelligence(
     buyerImportCharge,
     decision,
     unifiedDecision,
-    recommendation,
+    /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 확정 권장가·마진을 응답에 싣지 않는다. */
+    recommendation: arrivalCostGated ? null : recommendation,
+    /** 🔴 WEEK-CLOSE — 화면이 미확정 비용 항목을 «구체적으로» 말할 수 있게 그대로 싣는다. */
+    arrivalCostGate: { blocked: arrivalCostGated, items: unresolvedArrivalCosts, unreflected: unreflectedArrivalCosts },
     alertSignal,
     /** K-1 threshold 판정에 쓸 원재료(가격 알림 저장 로직에서만 사용, GET
      * 응답 스키마에는 그대로 노출하지 않는다 — 화면은 sellerAction만 본다). */
@@ -2108,8 +2161,10 @@ export async function computeMarketIntelligence(
        *    이 참고 마진만 그 게이트 밖에 있어, 환율 미확인(1:1 폴백)이나 비상 고정표
        *    원가로 「참고 마진 N%」를 냈다. 🟢 같은 플래그를 읽어 원가를 비운다 —
        *    `computeReferenceProfitability` 는 원가 null 이면 마진을 만들지 않는다(기존 동작).
+       * 🔴 WEEK-CLOSE(#36) — 미확정 «셀러 부담» 도착원가가 있으면 참고 마진도 만들지 않는다.
+       *    두 조건은 서로를 대체하지 않는다 — 각각 지우면 각자의 계약이 FAIL 한다.
        */
-      landedCostKrw: cost && !cost.isRateEstimate ? cost.landedCostKrw : null,
+      landedCostKrw: arrivalCostGated ? null : cost && !cost.isRateEstimate ? cost.landedCostKrw : null,
       targetMarginPercent: breakdownInput.marginPercent,
       sellerCount: marginBasisSummary.byCurrency.KRW?.count ?? 0,
       excludedUnverified: marginBasisSummary.unverifiedCount,

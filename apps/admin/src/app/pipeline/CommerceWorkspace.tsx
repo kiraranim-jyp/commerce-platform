@@ -3921,6 +3921,8 @@ export function CommerceWorkspace({
              *    흐름에서도 판매판단을 들고 있어야 한다(변이 M6 가 그것을 문다).
              */
             sellVerdictCopy={resolveSellVerdictCopy(sellVerdict, representativeCode)}
+            /** 🔴 WEEK-CLOSE — 미확정 필수 도착원가(서버 산출 그대로). 있으면 확정 권장가·적용 버튼을 세우지 않는다. */
+            unresolvedArrivalCosts={judgementSummary?.unresolvedArrivalCosts ?? []}
             /**
              * 🔵🔵 CORE-UX-SELLER-01 ② — **A 를 실제 판매가격으로 확정하는 CTA.**
              *
