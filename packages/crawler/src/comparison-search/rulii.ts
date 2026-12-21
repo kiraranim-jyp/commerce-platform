@@ -3,6 +3,7 @@ import type { ProductOption } from "./evidence";
 import { decodeHtmlEntities } from "./html-entities";
 import { productFactsFromListing } from "./seller-facts";
 import type { ComparisonCandidate } from "./types";
+import { observeEmptySearchPage } from "./empty-search-observer";
 
 const FETCH_TIMEOUT_MS = 10000;
 const CHROME_UA =
@@ -211,5 +212,6 @@ export async function searchRulii(query: string): Promise<ComparisonCandidate[]>
     });
   }
 
+  observeEmptySearchPage({ domain: DOMAIN, requestUrl: url, response, html, candidateCount: candidates.length });
   return candidates;
 }
