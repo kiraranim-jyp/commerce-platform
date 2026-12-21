@@ -132,7 +132,13 @@ describe("R3 — 참고가격 기준 마진은 추정 환율 원가를 쓰지 �
     const i = code.indexOf("referenceProfitability: computeReferenceProfitability(");
     expect(i).toBeGreaterThan(0);
     const call = code.slice(i, code.indexOf("})", i));
-    expect(call).toContain("landedCostKrw: cost && !cost.isRateEstimate ? cost.landedCostKrw : null");
+    /**
+     * 🔴 병합 순서와 무관하게 «같은 의미» 를 본다 — 원가 인자 한 줄(landedCostKrw)이 추정 환율 원가를
+     *    배제하는가. #36(도착원가)이 같은 줄 앞에 자기 게이트를 붙여도 이 의미는 그대로여야 한다.
+     */
+    const landed = call.split("\n").map((l) => l.trim()).filter((l) => l.startsWith("landedCostKrw:"));
+    expect(landed).toHaveLength(1);
+    expect(landed[0]).toContain("cost && !cost.isRateEstimate ? cost.landedCostKrw : null");
   });
   it("추천가 게이트(isRateEstimate)는 그대로 살아 있다", () => {
     expect(code).toContain("if (!cost.isRateEstimate)");
