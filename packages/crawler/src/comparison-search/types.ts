@@ -208,7 +208,7 @@ export interface ComparisonSearchResult {
    * 세션당 누적 호출량이 쌓이면 여러 Shopify 도메인이 동시에 429를 반환했고, 이게
    * 셀러 화면에는 "찾지 못했습니다"와 구분 없이 보였다. status가 "error"일 때만
    * 의미 있고, 그 외에는 undefined. */
-  errorKind?: "RATE_LIMITED" | "TEMPORARY_ERROR";
+  errorKind?: "RATE_LIMITED" | "TEMPORARY_ERROR" | "BLOCKED";
   /** N-4.18-P-4 STEP P-4-2 — 원문 검색(searchTerm/title)이 0건이라 브랜드 한글
    * alias(brand-alias.ts)로 재검색해서 얻은 결과일 때만 채워진다. 없으면(undefined)
    * 원문 검색 결과라는 뜻 — 하위호환(기존 호출부는 이 필드를 몰라도 됨). */
