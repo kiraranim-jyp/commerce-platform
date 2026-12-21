@@ -6,6 +6,7 @@ import {
   classifyLotteOnHttpStatus,
   classifyLotteOnNetworkError,
   classifyLotteOnReturnCode,
+  lotteOn403Step,
 } from "./connection-error";
 
 /**
@@ -170,14 +171,14 @@ export async function runLotteOnRead(options: {
     };
   }
 
-  const httpIssue = classifyLotteOnHttpStatus(result.httpStatus);
+  const httpIssue = classifyLotteOnHttpStatus(result.httpStatus, result.blockSource);
   if (httpIssue) {
     logLotteOnFailure(context(), `HTTP_${result.httpStatus}`, null);
     return {
       ok: false,
       response: NextResponse.json({
         ok: false,
-        reason: result.httpStatus === 403 ? "IP_NOT_ALLOWLISTED" : "HTTP_ERROR",
+        reason: result.httpStatus === 403 ? lotteOn403Step(result.blockSource) : "HTTP_ERROR",
         httpStatus: result.httpStatus,
         ...context(),
         ...httpIssue,

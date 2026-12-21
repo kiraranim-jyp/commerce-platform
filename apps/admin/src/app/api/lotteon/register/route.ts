@@ -330,7 +330,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ ok: false, result, validation });
   }
 
-  const httpIssue = classifyLotteOnHttpStatus(response.httpStatus);
+  const httpIssue = classifyLotteOnHttpStatus(response.httpStatus, response.blockSource);
   if (httpIssue) {
     const result = finish({
       status: "FAILED",

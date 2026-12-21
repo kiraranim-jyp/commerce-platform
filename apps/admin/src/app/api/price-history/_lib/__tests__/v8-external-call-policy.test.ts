@@ -304,6 +304,7 @@ describe("V9 D. 예외는 **실행 단위** 로만 준다", () => {
       /** 🟢 롯데ON 리다이렉트 진단·쿠키 유지 «모양» 을 undici fetch 스텁으로 잰다(네트워크 0 · 2026-12-22). */
       "apps/admin/src/app/api/lotteon/__tests__/redirect-diagnostics.test.ts",
       "apps/admin/src/app/api/lotteon/__tests__/cookie-redirect.test.ts",
+      "apps/admin/src/app/api/lotteon/__tests__/lotteon-403-source.test.ts",
       /** 정책 owner 자신. */
       "packages/shared/src/external-call-policy.ts",
     ];

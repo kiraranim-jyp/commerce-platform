@@ -83,6 +83,22 @@ export interface LotteOnApiResponse {
   /** 파싱 원문(JSON이 아니면 null). 자격증명은 요청 헤더에만 있으므로 응답
    * 원문에는 키가 절대 포함되지 않는다. */
   raw: unknown;
+  /**
+   * 🔵 출시 안정화(CPO 2026-12-23) — **403 일 때만** 채운다: 그 403 을 누가 냈는가.
+   *  - LOTTEON_API     JSON 봉투로 응답했다(롯데ON 본체 — 문서상 IP 미등록)
+   *  - EDGE_SECURITY   JSON 이 아니고 Imperva(x-iinfo/x-cdn) 헤더가 있다 — 앞단 보안 서비스 차단
+   *  - UNKNOWN         둘 다 아니다 — 원인을 단정하지 않는다
+   * Production 실측(2026-12-22): OCI·FIXIE 출구 모두 EDGE_SECURITY(text/html 차단 페이지).
+   */
+  blockSource?: LotteOn403Source;
+}
+
+export type LotteOn403Source = "LOTTEON_API" | "EDGE_SECURITY" | "UNKNOWN";
+
+export function classifyLotteOn403Source(input: { json: boolean; hasEdgeHeader: boolean }): LotteOn403Source {
+  if (input.json) return "LOTTEON_API";
+  if (input.hasEdgeHeader) return "EDGE_SECURITY";
+  return "UNKNOWN";
 }
 
 export interface LotteOnApiError {
@@ -273,6 +289,7 @@ async function request(
      * 가르기 위해 «모양» 만 남긴다: 상태 · content-type · JSON 여부 · 본문 앞 160자(공백 압축).
      * 🟢 반환값은 바뀌지 않는다. 🔴 요청 헤더·인증키는 남기지 않는다.
      */
+    const hasEdgeHeader = res.headers.has("x-iinfo") || res.headers.has("x-cdn");
     if (res.status === 403) {
       console.warn(
         "[LOTTEON-403-SHAPE] " +
@@ -280,7 +297,7 @@ async function request(
             path: url.pathname,
             contentType: res.headers.get("content-type"),
             json: parsed !== null,
-            hasIncapHeader: res.headers.has("x-iinfo") || res.headers.has("x-cdn"),
+            hasIncapHeader: hasEdgeHeader,
             bodyHead: text.replace(/\s+/g, " ").slice(0, 160),
           }),
       );
@@ -293,6 +310,7 @@ async function request(
       ...envelope,
       returnOk: envelope.returnCode === LOTTEON_RETURN_CODE_OK,
       raw: parsed,
+      ...(res.status === 403 ? { blockSource: classifyLotteOn403Source({ json: parsed !== null, hasEdgeHeader }) } : {}),
     };
   } catch (error) {
     const causeChain = describeErrorCauseChain(error);

@@ -36,7 +36,42 @@ const LOTTEON_STATUS_MESSAGE: Record<number, ConnectionErrorInfo> = {
   },
 };
 
-export function classifyLotteOnHttpStatus(httpStatus: number): ConnectionErrorInfo | null {
+/**
+ * 🔵 출시 안정화(CPO 2026-12-23) — **403 을 «누가» 냈는지에 따라 문구를 가른다.**
+ * 🔴 Production 실측(2026-12-22): OCI·FIXIE 출구 모두 롯데ON 본체가 아니라 앞단 보안 서비스
+ *    (Imperva)가 HTML 차단 페이지로 403 을 냈다. 그것을 「IP 미등록」으로 말하면 셀러는 이미
+ *    등록된 IP 를 다시 등록하러 간다 — 거짓 안내다.
+ * 🟢 IP 미등록 문구는 롯데ON 본체(JSON 응답)가 403 을 냈을 때만 쓴다.
+ */
+const LOTTEON_403_BY_SOURCE: Record<"EDGE_SECURITY" | "UNKNOWN", ConnectionErrorInfo> = {
+  EDGE_SECURITY: {
+    errorType: "PROVIDER_SERVER_ERROR",
+    userMessage: "롯데ON 앞단 보안 서비스가 요청을 차단했습니다(IP 미등록 문제가 아닙니다).",
+    nextAction:
+      "롯데ON API 서버까지 요청이 닿지 않았습니다. 롯데ON 측 조치가 필요하며 현재 문의 중입니다. 그동안 롯데ON 등록은 사용할 수 없습니다.",
+  },
+  UNKNOWN: {
+    errorType: "UNKNOWN_ERROR",
+    userMessage: "롯데ON 접근이 거부됐습니다(원인 미확정).",
+    nextAction: "응답이 롯데ON API 형식이 아닙니다. 잠시 후 다시 시도하고, 반복되면 담당자에게 알려주세요.",
+  },
+};
+
+export type LotteOn403Step = "IP_NOT_ALLOWLISTED" | "EDGE_SECURITY_BLOCKED" | "ACCESS_DENIED_UNKNOWN";
+
+export function lotteOn403Step(blockSource: "LOTTEON_API" | "EDGE_SECURITY" | "UNKNOWN" | undefined): LotteOn403Step {
+  if (blockSource === "LOTTEON_API") return "IP_NOT_ALLOWLISTED";
+  if (blockSource === "EDGE_SECURITY") return "EDGE_SECURITY_BLOCKED";
+  return "ACCESS_DENIED_UNKNOWN";
+}
+
+export function classifyLotteOnHttpStatus(
+  httpStatus: number,
+  blockSource?: "LOTTEON_API" | "EDGE_SECURITY" | "UNKNOWN",
+): ConnectionErrorInfo | null {
+  if (httpStatus === 403 && blockSource !== "LOTTEON_API") {
+    return LOTTEON_403_BY_SOURCE[blockSource === "EDGE_SECURITY" ? "EDGE_SECURITY" : "UNKNOWN"];
+  }
   const known = LOTTEON_STATUS_MESSAGE[httpStatus];
   if (known) return known;
   if (httpStatus >= 500) {
