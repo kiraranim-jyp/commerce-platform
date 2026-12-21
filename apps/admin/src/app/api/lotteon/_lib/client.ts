@@ -261,11 +261,29 @@ async function request(
       dispatcher: await lotteOnProxyDispatcher(),
     });
 
+    const text = await res.text().catch(() => "");
     let parsed: unknown = null;
     try {
-      parsed = await res.json();
+      parsed = text ? JSON.parse(text) : null;
     } catch {
       parsed = null;
+    }
+    /**
+     * 🔴 WEEK-CLOSE 진단(2026-12-22) — 403 이 롯데ON 본체가 낸 것인지 앞단(Imperva)이 낸 것인지
+     * 가르기 위해 «모양» 만 남긴다: 상태 · content-type · JSON 여부 · 본문 앞 160자(공백 압축).
+     * 🟢 반환값은 바뀌지 않는다. 🔴 요청 헤더·인증키는 남기지 않는다.
+     */
+    if (res.status === 403) {
+      console.warn(
+        "[LOTTEON-403-SHAPE] " +
+          JSON.stringify({
+            path: url.pathname,
+            contentType: res.headers.get("content-type"),
+            json: parsed !== null,
+            hasIncapHeader: res.headers.has("x-iinfo") || res.headers.has("x-cdn"),
+            bodyHead: text.replace(/\s+/g, " ").slice(0, 160),
+          }),
+      );
     }
 
     const envelope = parseEnvelope(parsed);
