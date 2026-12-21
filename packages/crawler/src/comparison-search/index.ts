@@ -570,6 +570,7 @@ async function searchOneDomesticShop(
       status: "error",
       candidates: [],
       error: error instanceof Error ? error.message : "알 수 없는 오류",
+      ...(error instanceof Error && error.name === "ShopAccessBlockedError" ? { errorKind: "BLOCKED" as const } : {}),
     };
   }
 }

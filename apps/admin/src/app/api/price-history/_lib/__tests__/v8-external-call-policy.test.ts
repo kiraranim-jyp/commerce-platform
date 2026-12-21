@@ -301,6 +301,9 @@ describe("V9 D. 예외는 **실행 단위** 로만 준다", () => {
       "apps/admin/src/app/api/price-history/_lib/__tests__/mi-gemini-005-negative.test.ts",
       /** 🟢 E-2 — Apify 비동기 실행·abort·부분 회수 «모양» 을 fetch 스텁으로 잰다(네트워크 0). */
       "apps/admin/src/app/api/price-history/_lib/__tests__/p1-e2-search-budget.test.ts",
+      /** 🟢 롯데ON 리다이렉트 진단·쿠키 유지 «모양» 을 undici fetch 스텁으로 잰다(네트워크 0 · 2026-12-22). */
+      "apps/admin/src/app/api/lotteon/__tests__/redirect-diagnostics.test.ts",
+      "apps/admin/src/app/api/lotteon/__tests__/cookie-redirect.test.ts",
       /** 정책 owner 자신. */
       "packages/shared/src/external-call-policy.ts",
     ];

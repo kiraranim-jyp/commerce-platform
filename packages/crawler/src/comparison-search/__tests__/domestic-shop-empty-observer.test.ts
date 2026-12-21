@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "fs";
 import { join } from "path";
-import { observeEmptySearchPage } from "../empty-search-observer";
+import { isBlockedSearchPage, observeEmptySearchPage, ShopAccessBlockedError } from "../empty-search-observer";
 
 /**
  * WEEK-CLOSE P0 — 국내 샵 「결과 0건」 관측(로그 전용 · 동작 변경 0).
@@ -30,9 +30,11 @@ describe("observeEmptySearchPage", () => {
     expect(j.markers).toEqual(["NO_RESULT_TEXT", "SEARCH_RESULT_BLOCK"]);
     expect(j.redirected).toBe(false);
   });
-  it("차단/확인 페이지는 다른 표식으로 갈린다 · 리다이렉트 호스트를 남긴다", () => {
+  it("차단/확인 페이지는 다른 표식으로 갈린다 · 리다이렉트 호스트를 남긴다 · 차단으로 던진다", () => {
     spy();
-    observeEmptySearchPage({ domain: "x.kr", requestUrl: "https://x.kr/s", response: { status: 200, url: "https://block.example/cdn" }, html: "<title>Just a moment</title><div class='cf-ray'>captcha</div>", candidateCount: 0 });
+    expect(() =>
+      observeEmptySearchPage({ domain: "x.kr", requestUrl: "https://x.kr/s", response: { status: 200, url: "https://block.example/cdn" }, html: "<title>Just a moment</title><div class='cf-ray'>captcha</div>", candidateCount: 0 }),
+    ).toThrow(ShopAccessBlockedError);
     const j = parse();
     expect(j.markers).toEqual(["CAPTCHA", "CLOUDFLARE"]);
     expect(j.redirected).toBe(true);
@@ -58,12 +60,34 @@ describe("배선 — 여섯 어댑터가 반환 직전에 부른다", () => {
   }
 });
 
-describe("동작 불변 — 차단 페이지여도 어댑터는 빈 배열을 돌려준다(기록 정책 불변)", () => {
-  it("littleluna", async () => {
+describe("🔵 2026-12-22 — 차단 페이지는 «후보 없음» 이 아니라 접근 차단으로 실패한다", () => {
+  it("littleluna — Access Denied 페이지면 ShopAccessBlockedError", async () => {
     spy();
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<title>Access Denied</title>", { status: 200 }));
     const { searchLittleluna } = await import("../littleluna");
-    await expect(searchLittleluna("GRI-W26-R0300")).resolves.toEqual([]);
+    await expect(searchLittleluna("GRI-W26-R0300")).rejects.toBeInstanceOf(ShopAccessBlockedError);
     expect(logs.some((l) => l.includes("[DOMESTIC-SHOP-EMPTY]") && l.includes("ACCESS_DENIED"))).toBe(true);
+  });
+  it("littleluna — 정상 무결과 페이지는 그대로 빈 배열", async () => {
+    spy();
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<title>LITTLE LUNA</title><p>검색결과가 없습니다</p>", { status: 200 }));
+    const { searchLittleluna } = await import("../littleluna");
+    await expect(searchLittleluna("GRI-W26-R0300")).resolves.toEqual([]);
+  });
+});
+
+describe("isBlockedSearchPage — Production 실측 모양", () => {
+  const req = "https://www.looxloo.com/product/search.html?keyword=x";
+  it("Cafe24 보안 확인 리다이렉트(CAPTCHA+CLOUDFLARE) → 차단", () => {
+    expect(isBlockedSearchPage({ requestUrl: req, finalHost: "veritas-hub.cafe24.com", markers: ["CAPTCHA", "CLOUDFLARE"] })).toBe(true);
+  });
+  it("같은 호스트 정상 무결과(NO_RESULT_TEXT) → 차단 아님", () => {
+    expect(isBlockedSearchPage({ requestUrl: req, finalHost: "www.looxloo.com", markers: ["NO_RESULT_TEXT"] })).toBe(false);
+  });
+  it("검색결과 블록이 있으면 cloudflare 문자열이 있어도 차단 아님", () => {
+    expect(isBlockedSearchPage({ requestUrl: req, finalHost: "www.looxloo.com", markers: ["NO_RESULT_TEXT", "SEARCH_RESULT_BLOCK", "CLOUDFLARE"] })).toBe(false);
+  });
+  it("표식이 없으면 차단 아님(foretforet 짧은 응답)", () => {
+    expect(isBlockedSearchPage({ requestUrl: req, finalHost: "www.looxloo.com", markers: [] })).toBe(false);
   });
 });
