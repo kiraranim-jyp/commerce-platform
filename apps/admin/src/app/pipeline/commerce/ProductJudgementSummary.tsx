@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { formatKrw } from "@commerce/pricing";
+import { formatKrw, marginPercentAt } from "@commerce/pricing";
 import {
   buildJudgementSummary,
   JUDGEMENT_SUMMARY_HINT,
@@ -73,6 +73,16 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
           </span>
         )}
       </div>
+      {/**
+       * 🔵🔵 MI-CONSISTENCY-02 ② — **이 추천 판매가격 기준** 예상 마진.
+       * 🔴 아래 「핵심 판단 이유」의 마진은 «시장 기준 가격» 의 값이다 — 둘을 같은 숫자로 읽지 않게
+       *    이 줄은 기준 가격을 함께 적는다. 식은 추천 계산의 `marginPercentAt` 그대로다.
+       */}
+      {price != null && typeof props.landedCostKrw === "number" && props.landedCostKrw > 0 && (
+        <p data-testid="judgement-summary-recommended-margin" className="mt-0.5 text-right text-[11px] text-text-secondary">
+          {JUDGEMENT_SUMMARY_PRICE_LABEL} {formatKrw(price)} 기준 예상 마진 {marginPercentAt(price, props.landedCostKrw)}%
+        </p>
+      )}
       {(props.unreflectedArrivalCosts ?? []).length > 0 && (
         <p data-testid="judgement-summary-unreflected-costs" className="mt-1 text-[11px] text-text-secondary">
           원가에 반영되지 않은 비용: {(props.unreflectedArrivalCosts ?? []).join(" · ")}

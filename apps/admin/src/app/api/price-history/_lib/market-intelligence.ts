@@ -546,6 +546,21 @@ export async function computeMarketIntelligence(
     domesticAggregationExcludedBySourceEligibility: 0,
     domesticAggregationExcludedBySourceEligibilityReason: {} as Partial<Record<DomesticMarketEligibility, number>>,
   };
+  /**
+   * 🔵 MI-CONSISTENCY-01 ① — **국내 후보 «행» 이 MI 가격 집계에 들어갔는지 / 왜 빠졌는지.**
+   *
+   * 🔴 화면 가격 블록(`buildPriceGuide`)은 후보 행으로 국내 가격대를 다시 그리는데,
+   *    아래 루프의 등록부 자격(`judgeTransientDomainDomesticMarketEligibility`)과 식별 근거
+   *    자격(`qualifiesForDomesticPriceAggregation`)을 **보지 못해** MI 최저가와 다른 숫자를
+   *    확정값처럼 보였다(실측: beaumonde.co.kr ₩61,600 — SAME 인데 등록부 미등록).
+   * 🟢 그래서 **판정은 그대로 두고**, 그 두 게이트의 결과를 URL 단위로 **기록만** 한다.
+   *    화면은 이 기록을 따라 집계 대상과 제외 대상(사유 포함)을 가른다.
+   * 🔴 이 값은 판정·집계·CASE 의 입력이 아니다(쓰기 전용 관측).
+   */
+  const domesticPriceEligibility: {
+    eligibleUrls: string[];
+    excluded: { url: string; domain: string; reason: string }[];
+  } = { eligibleUrls: [], excluded: [] };
   const overseasEvidence: {
     domain: string;
     url: string;
@@ -862,6 +877,11 @@ export async function computeMarketIntelligence(
      */
     const transientEligibility = judgeTransientDomainDomesticMarketEligibility(domesticSourceEligibility, e.domain);
     if (transientEligibility !== "ELIGIBLE") {
+      domesticPriceEligibility.excluded.push({
+        url: e.discoveredUrl.trim(),
+        domain: e.domain,
+        reason: transientEligibility,
+      });
       geminiPricedCount.domesticAggregationExcludedBySourceEligibility += 1;
       geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] =
         (geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] ?? 0) + 1;
@@ -887,6 +907,11 @@ export async function computeMarketIntelligence(
      * 🔴 집계가 줄어드는 것을 감추려고 부적격 후보를 되돌리지 않는다(CPO v5).
      */
     if (!qualifiesForDomesticPriceAggregation(e.domesticAggregationBasis)) {
+      domesticPriceEligibility.excluded.push({
+        url: e.discoveredUrl.trim(),
+        domain: e.domain,
+        reason: `BASIS_${e.domesticAggregationBasis}`,
+      });
       geminiPricedCount.domesticAggregationExcluded += 1;
       geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] =
         (geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] ?? 0) + 1;
@@ -916,6 +941,7 @@ export async function computeMarketIntelligence(
      *    `domesticCompetition`·판매판정·국내 최저가 계산에 들어가지 않는다.
      */
     if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") {
+      domesticPriceEligibility.eligibleUrls.push(e.discoveredUrl.trim());
       domesticTransientRecords.push({
         market: e.market,
         currency: "KRW",
@@ -1636,6 +1662,8 @@ export async function computeMarketIntelligence(
     marketCase: recommendation?.marketCase ?? null,
     /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 «확정 마진» 을 판단 근거로 넘기지 않는다. */
     estimatedMarginPercent: arrivalCostGated ? null : (recommendation?.estimatedMarginPercent ?? null),
+    /** 🔵 MI-CONSISTENCY-02 ② — 그 마진이 계산된 판매가격(문장에 기준으로만 붙는다 · 판정 입력 아님). */
+    marginBasisPriceKrw: arrivalCostGated ? null : (recommendation?.recommendedPrice ?? null),
     signals: marketSignals.signals,
   });
   /**
@@ -2124,6 +2152,8 @@ export async function computeMarketIntelligence(
      *    🔴 판매판정·국내 최저가 계산에 들어가지 않는다(읽는 쪽이 따로 있다).
      */
     candidateDomesticPrice: domesticCandidatePriceSummary,
+    /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보 행별 MI 가격 집계 자격(화면 가격 블록이 따른다 · 판정 입력 아님). */
+    domesticPriceEligibility,
     /**
      * ══════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **별도 축**(CPO 승인 2026-11-09)

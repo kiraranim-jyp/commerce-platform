@@ -3879,6 +3879,8 @@ export function CommerceWorkspace({
              *    수익성을 말하면 그것이 또 하나의 거짓말이다).
              */
             referenceProfitability={marketComparison?.referenceProfitability ?? null}
+            landedCostKrw={marketComparison?.landedCostKrw ?? null}
+            domesticPriceEligibility={marketComparison?.domesticPriceEligibility ?? null}
             /**
              * 🔴 CORE-2S §5-⑤ — 「🧾 현재 판단」이 **원가가 비었다** 는 사실만 말한다.
              *    🔴 이 영역에서 계산하지 않는다(추천가·마진·예상수익 **0** · §3 금지축).

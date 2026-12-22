@@ -332,15 +332,20 @@ describe("C-W. 🔴🔴 **운영 배선** — 하니스가 못 보는 자리를 
     /** ⒜ POST 응답에서 받는다(자동 1회차). */
     expect(body).toContain("setReferenceProfitability(j.referenceProfitability ?? null)");
     /** ⒝ memo 가 그 state 를 싣는다. */
-    expect(body).toContain("      referenceProfitability,\n    };");
     /**
-     * ⒞ deps 에도 있다 — 빠지면 **첫 응답 뒤 갱신되지 않는다**(다섯 번 밟은 자리).
-     * 🔴 그리고 **GET 사본을 다시 읽지 않는다**(소유권 혼합 금지 · CPO 지시 ③).
+     * 🔵 MI-CONSISTENCY-03 ③(CPO 2026-12-22) — POST 를 받았으면 POST 값, 재진입(POST 없음)이면
+     *    GET 에 저장된 값. 🔴 `??` 로 섞지 않는다(POST 가 null 이라 했으면 GET 으로 덮지 않는다).
      */
-    const memoEnd = body.indexOf("      referenceProfitability,\n    };\n  }, [");
+    const RULE =
+      "referenceProfitability !== undefined ? referenceProfitability : (data?.referenceProfitability ?? null),\n    };";
+    expect(body).toContain(RULE);
+    /** ⒞ deps 에도 있다 — 빠지면 **첫 응답 뒤 갱신되지 않는다**(다섯 번 밟은 자리). */
+    const memoEnd = body.indexOf(RULE + "\n  }, [");
+    expect(memoEnd).toBeGreaterThan(0);
     const depsEnd = body.indexOf("]);", memoEnd);
     expect(body.slice(memoEnd, depsEnd)).toContain("    referenceProfitability,\n");
-    expect(body).not.toContain("data?.referenceProfitability ?? null");
+    expect(body.slice(memoEnd, depsEnd)).toContain("    data?.referenceProfitability,\n");
+    expect(body).not.toContain("referenceProfitability ?? data?.referenceProfitability");
   });
 
   it("C-6 🔴 셀러 화면 하니스가 **운영과 같은 모양** 으로 넘긴다(드리프트 금지)", () => {

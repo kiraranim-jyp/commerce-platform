@@ -1287,6 +1287,11 @@ export interface PriceGuide {
    */
   independentSellerCount: number;
   basis: PriceGuideBasis;
+  /**
+   * 🔵 MI-CONSISTENCY-01 ① — 동일상품이고 가격도 확인됐지만 **MI 가격 집계에서 제외된** 판매처.
+   * 🔴 가격대·건수 계산에 들어가지 않는다 — 화면이 사유와 함께 **따로** 보여준다.
+   */
+  excludedFromPrice: { domain: string; url: string; amount: number; currency: string; reason: string }[];
 }
 
 /**
@@ -1390,7 +1395,21 @@ export function buildPriceGuide(j: MarketJudgement, market: "KR" | "OVERSEAS"): 
     sameCount: mine.length,
     onSaleCount: mine.filter((s) => s.sale === "ON_SALE").length,
     pricedCount: priced.length,
-    unpricedCount: mine.filter((s) => s.price == null).length,
+    /** 🔵 MI-CONSISTENCY-01 ① — 집계 제외된 «확인 가격» 은 「가격 미확인」이 아니다 — 따로 센다. */
+    unpricedCount: mine.filter((s) => s.price == null && s.priceExcluded == null).length,
+    excludedFromPrice: mine.flatMap((s) =>
+      s.priceExcluded == null
+        ? []
+        : [
+            {
+              domain: s.row.domain,
+              url: s.row.discoveredUrl,
+              amount: s.priceExcluded.amount,
+              currency: s.priceExcluded.currency,
+              reason: s.priceExcluded.reason,
+            },
+          ],
+    ),
     byCurrency,
     independentSellerCount,
     basis,
@@ -2591,6 +2610,60 @@ export interface MarketSeller {
   sale: SaleState;
   /** 🔴 `VERIFIED_CURRENT` 만. 그 외는 `null` 이고 화면이 「가격 확인 필요」로 적는다. */
   price: { amount: number; currency: string } | null;
+  /**
+   * 🔵 MI-CONSISTENCY-01 ① — **확인된 가격이 있지만 MI 가격 집계에서 빠진** 국내 판매처.
+   * 🔴 이때 `price` 는 `null` 이다(가격 축에 들어가지 않는다) — 그러나 금액은 버리지 않고
+   *    여기 둔다. 화면이 「집계 제외 · 사유」로 **숨기지 않고** 보여준다.
+   */
+  priceExcluded?: { amount: number; currency: string; reason: string } | null;
+}
+
+/**
+ * 🔵🔵 MI-CONSISTENCY-01 ① — **서버 MI 의 국내 가격 집계 자격을 후보 행에 붙인다.**
+ *
+ * 🔴 화면 가격 블록과 MI 국내 최저가가 **같은 집합** 을 쓰게 하는 유일한 통로다.
+ *    판정(tier·verdict)은 건드리지 않는다 — `domesticPriceExclusion` 칸 하나만 더한다.
+ * 🔴 `eligibility` 가 없으면(구 응답) **입력 그대로** 돌려준다(기존 동작 불변).
+ * 🔴 국내(`market === "KR"`) 행 가운데 MI 가 집계에 넣었다고 기록한 URL 만 자격이 있다.
+ *    MI 가 제외 사유를 적은 URL 은 그 사유를, 아예 평가하지 않은 URL 은 `NOT_EVALUATED` 를 받는다
+ *    (MI 가 넣지 않은 가격을 화면이 국내 시장가로 세지 않는다).
+ */
+export interface DomesticPriceEligibility {
+  eligibleUrls: readonly string[];
+  excluded: readonly { url: string; domain: string; reason: string }[];
+}
+export function applyDomesticPriceEligibility<T extends GeminiTransientRow>(
+  rows: readonly T[] | null | undefined,
+  eligibility: DomesticPriceEligibility | null | undefined,
+): T[] | null {
+  if (rows == null) return null;
+  if (!eligibility) return [...rows];
+  const eligible = new Set(eligibility.eligibleUrls.map((u) => u.trim()));
+  const reasonByUrl = new Map(eligibility.excluded.map((x) => [x.url.trim(), x.reason] as const));
+  return rows.map((r) => {
+    if (r.market !== "KR") return r;
+    const key = r.discoveredUrl?.trim() ?? "";
+    if (eligible.has(key)) return { ...r, domesticPriceExclusion: null };
+    return { ...r, domesticPriceExclusion: reasonByUrl.get(key) ?? "NOT_EVALUATED" };
+  });
+}
+
+/** 🔵 MI-CONSISTENCY-01 ① — 제외 사유를 셀러 문장으로. 🔴 내부 코드를 그대로 노출하지 않는다. */
+export function domesticPriceExclusionText(reason: string): string {
+  switch (reason) {
+    case "NOT_REGISTERED":
+      return "국내 판매처 등록부에 없는 판매처라 국내 최저가 계산에서 제외했습니다";
+    case "GLOBAL":
+      return "해외 판매처로 등록된 곳이라 국내 최저가 계산에서 제외했습니다";
+    case "DISABLED":
+      return "비활성화된 판매처라 국내 최저가 계산에서 제외했습니다";
+    case "REGISTRY_UNAVAILABLE":
+      return "판매처 등록부를 확인하지 못해 국내 최저가 계산에서 제외했습니다";
+    case "NOT_EVALUATED":
+      return "국내 최저가 계산에 포함되지 않은 후보입니다";
+    default:
+      return "식별 근거가 부족해 국내 최저가 계산에서 제외했습니다";
+  }
 }
 
 /** 통화별 시장가격. 🔴 **환산하지 않는다** — 합계 칸이 없다(`overseas-reference` 계약과 같은 축). */
@@ -2688,13 +2761,17 @@ export function buildMarketJudgement(
     seen.add(row.discoveredUrl);
     if (!accept(row)) continue;
     const market = row.market === "KR" || row.market === "OVERSEAS" ? row.market : "UNKNOWN";
+    const confirmed = isPriceConfirmed(row)
+      ? { amount: row.priceAmount as number, currency: row.priceCurrency as string }
+      : null;
+    /** 🔵 MI-CONSISTENCY-01 ① — MI 가 국내 가격 집계에서 뺀 행은 가격 축에서도 뺀다(금액은 보존). */
+    const exclusion = market === "KR" ? (row.domesticPriceExclusion ?? null) : null;
     sellers.push({
       row,
       market,
       sale: saleState(row),
-      price: isPriceConfirmed(row)
-        ? { amount: row.priceAmount as number, currency: row.priceCurrency as string }
-        : null,
+      price: exclusion != null ? null : confirmed,
+      priceExcluded: exclusion != null && confirmed != null ? { ...confirmed, reason: exclusion } : null,
     });
   }
   sellers.sort((a, b) => SALE_ORDER[a.sale] - SALE_ORDER[b.sale]);
