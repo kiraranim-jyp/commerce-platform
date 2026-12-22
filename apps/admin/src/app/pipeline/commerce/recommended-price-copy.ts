@@ -160,12 +160,15 @@ export const SELL_VERDICT_HEADING = "판매 판단";
 export function marketPriceBasisLine(input: {
   marketPriceKrw?: number | null;
   marketPriceMarginPercent?: number | null;
+  /** 🔵 MI-MARGIN-01 — 위 마진이 수수료 차감 후 값인가(이름을 사실대로 붙인다). */
+  marketPriceMarginFeeDeducted?: boolean;
   recommendedPriceKrw?: number | null;
 }): string | null {
   const { marketPriceKrw, marketPriceMarginPercent, recommendedPriceKrw } = input;
   if (marketPriceKrw == null || marketPriceMarginPercent == null) return null;
   /** 🟢 퍼센트 표기는 이 저장소의 기존 규약 그대로다(`mi-headline` · `price-hierarchy`). */
-  const head = `국내 시장가격에 맞추면 예상 마진 ${marketPriceMarginPercent.toFixed(1)}% 입니다`;
+  const marginName = input.marketPriceMarginFeeDeducted ? "수수료 차감 후 예상 마진" : "예상 마진";
+  const head = `국내 시장가격에 맞추면 ${marginName} ${marketPriceMarginPercent.toFixed(1)}% 입니다`;
   if (recommendedPriceKrw == null) return `${head}.`;
   if (marketPriceKrw < recommendedPriceKrw) {
     return `${head} — ${RECOMMENDED_PRICE_LABEL}(목표 마진 반영)보다 낮습니다.`;

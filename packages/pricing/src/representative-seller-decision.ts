@@ -5,8 +5,14 @@ import type { SellabilityResult } from "./sellability";
  * 🔵 MI-CONSISTENCY-02 ② — 마진이 «어느 판매가격» 에서 계산됐는지 같이 적는다.
  * 🔴 셀러 화면의 등록 가격(권장 판매가격)과 다른 가격이므로 기준 없이 두면 그 옆 금액의 마진으로 읽힌다.
  */
-function marginReason(r: { recommendedPrice: number | null; estimatedMarginPercent: number | null }): string {
-  const base = `예상 마진 ${r.estimatedMarginPercent}%`;
+function marginReason(r: {
+  recommendedPrice: number | null;
+  estimatedMarginPercent: number | null;
+  netMarginPercent?: number | null;
+}): string {
+  /** 🔵 MI-MARGIN-01 — 수수료 차감 후 값이 있으면 그것이 기본 예상 마진이다. */
+  const base =
+    r.netMarginPercent != null ? `수수료 차감 후 예상 마진 ${r.netMarginPercent}%` : `예상 마진 ${r.estimatedMarginPercent}%`;
   return r.recommendedPrice != null && r.recommendedPrice > 0
     ? `${base} (국내 최저가에 맞춘 판매가 기준)`
     : base;
@@ -83,7 +89,7 @@ export interface RepresentativeVerdictInput {
   marketCase?: "A" | "B" | "C" | "D" | null;
   /** 판정 이유 문장에 실제 숫자를 넣기 위한 값들 — 새 계산 없이 이미 계산된
    * recommendation 결과와 원본 원가/시장가를 그대로 재사용한다. */
-  recommendation?: { recommendedPrice: number | null; estimatedMarginPercent: number | null } | null;
+  recommendation?: { recommendedPrice: number | null; estimatedMarginPercent: number | null; netMarginPercent?: number | null } | null;
   domesticLowestPriceKrw?: number | null;
   landedCostKrw?: number | null;
 }
@@ -215,7 +221,11 @@ function applyMarketCaseGuard(verdict: RepresentativeVerdict, input: Representat
    */
   const marketPriceText = input.domesticLowestPriceKrw != null ? `₩${input.domesticLowestPriceKrw.toLocaleString()}` : "국내 시장가";
   const marginText =
-    input.recommendation?.estimatedMarginPercent != null ? ` — 예상 마진 약 ${input.recommendation.estimatedMarginPercent}%` : "";
+    input.recommendation?.netMarginPercent != null
+      ? ` — 수수료 차감 후 예상 마진 약 ${input.recommendation.netMarginPercent}%`
+      : input.recommendation?.estimatedMarginPercent != null
+        ? ` — 예상 마진 약 ${input.recommendation.estimatedMarginPercent}%`
+        : "";
   const gapReason = `${MARGIN_SHORTFALL_REASON_PREFIX} ${marketPriceText}${marginText}`;
   return {
     ...VERDICT_COPY.HOLD,

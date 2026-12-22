@@ -1923,7 +1923,16 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
         code: input.dna.brandModelCode,
         brandTerms,
         maxSites: MAX_LISTING_HOP_SITES,
-      }).catch(() => null);
+      }).catch((e: unknown) => {
+        /** 🔵 AI-SEARCH-STABILITY-01 — 조용히 삼키면 「국내 후보 0건」의 원인을 가를 수 없다(로그만 · 동작 불변). */
+        console.warn(
+          `[CORE-2R4-listing-error] ${JSON.stringify({
+            snapshot: input.snapshotId,
+            error: e instanceof Error ? `${e.name}: ${e.message}`.slice(0, 200) : String(e).slice(0, 200),
+          })}`,
+        );
+        return null;
+      });
       domesticListingMetrics = listingPool?.metrics ?? null;
       if (domesticListingMetrics) {
         /** 🔴 계측을 로그로 내보낸다 — Production 응답은 CTO 가 읽을 수 없다

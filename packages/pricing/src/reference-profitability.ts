@@ -1,4 +1,4 @@
-import { marginPercentAt } from "./price-recommendation";
+import { marginPercentAt, netMarginPercentAt } from "./price-recommendation";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -41,6 +41,11 @@ export interface ReferenceProfitabilityInput {
   landedCostKrw: number | null;
   /** 목표 마진(%). `priceBreakdown.marginPercent` 그대로. */
   targetMarginPercent: number | null;
+  /**
+   * 🔵 MI-MARGIN-01 — 예상 수수료율(%). 주면 `marginPercent` 가 **수수료 차감 후** 값이 된다.
+   * 🔴 생략하면 기존과 완전히 같다(수수료 차감 전).
+   */
+  expectedFeePercent?: number | null;
   /** 🟢 근거가 된 **판매처 수**(집계기가 이미 센 값). */
   sellerCount: number;
   /** 🔴 「가격 미확인」으로 금액에서 빠진 수(집계기의 `unverifiedCount`). */
@@ -55,8 +60,13 @@ export interface ReferenceProfitabilityResult {
    *    이 축은 **언제나** 「참고가격 기준 · 동일상품 미검증」이다.
    */
   basis: "REFERENCE_PRICE";
-  /** 참고가격으로 팔 때의 예상 마진율(%). 🔴 입력이 모자라면 `null`. */
+  /** 참고가격으로 팔 때의 예상 마진율(%). 🔴 입력이 모자라면 `null`.
+   *  🔵 MI-MARGIN-01 — `expectedFeePercent` 가 있으면 수수료 차감 후 값이다(`feeDeducted`). */
   marginPercent: number | null;
+  /** 🔵 MI-MARGIN-01 — `marginPercent` 가 수수료를 뺀 값인가. */
+  feeDeducted?: boolean;
+  /** 🔵 MI-MARGIN-01 — 수수료 차감 «전» 참고값. 🔴 기본 표시값이 아니다. */
+  grossMarginPercent?: number | null;
   /** 🟢 목표마진 충족 여부. 🔴 **권고가 아니다** — 사실 비교 하나다. */
   meetsTargetMargin: boolean | null;
   /**
@@ -85,10 +95,17 @@ export function computeReferenceProfitability(
   const computable =
     referencePriceKrw != null && referencePriceKrw > 0 && landedCostKrw != null && landedCostKrw >= 0;
   /** 🔴 **기존 공식 그대로** — 사본 0(`marginPercentAt` 가 유일한 owner). */
-  const marginPercent = computable ? marginPercentAt(referencePriceKrw, landedCostKrw) : null;
+  const grossMarginPercent = computable ? marginPercentAt(referencePriceKrw, landedCostKrw) : null;
+  const feeDeducted = input.expectedFeePercent != null;
+  const marginPercent =
+    computable && feeDeducted
+      ? netMarginPercentAt(referencePriceKrw, landedCostKrw, input.expectedFeePercent as number)
+      : grossMarginPercent;
   return {
     basis: "REFERENCE_PRICE",
     marginPercent,
+    feeDeducted,
+    grossMarginPercent,
     meetsTargetMargin:
       marginPercent == null || targetMarginPercent == null ? null : marginPercent >= targetMarginPercent,
     targetMarginPercent,

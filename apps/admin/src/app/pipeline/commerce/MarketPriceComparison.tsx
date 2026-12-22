@@ -291,8 +291,9 @@ import {
  */
 import {
   formatKrw,
-  /** 🔵 MI-CONSISTENCY-02 ② — 권장가 기준 마진(추천 계산과 «같은» 식 · 사본 0). */
-  marginPercentAt,
+  /** 🔵 MI-CONSISTENCY-02 ② · MI-MARGIN-01 — 권장가 기준 마진(추천 계산과 «같은» 식 · 사본 0 · 수수료 차감 후). */
+  NET_MARGIN_LABEL,
+  sellerMarginAt,
   /** 🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **타입만**(계산은 서버 owner 하나). */
   type ReferenceProfitabilityResult,
 } from "@commerce/pricing";
@@ -475,6 +476,8 @@ export interface MarketPriceComparisonProps {
   marketPriceKrw?: number | null;
   /** 🔴 B 를 따랐을 때의 예상 마진율. 🟢 **서버가 이미 낸 값** 이다(여기서 계산 0). */
   marketPriceMarginPercent?: number | null;
+  /** 🔵 MI-MARGIN-01 — 위 마진이 수수료 차감 후 값인가. */
+  marketPriceMarginFeeDeducted?: boolean;
   /**
    * 🟢 「ⓘ 가격 계산 기준 보기」 — **화면 이동 하나뿐** 이다(계산·조회 0).
    * 🔴 `PriceEditor` 의 「가격 계산 기준 보기 →」와 **같은 핸들러** 를 받는다
@@ -499,6 +502,8 @@ export interface MarketPriceComparisonProps {
   referenceProfitability?: ReferenceProfitabilityResult | null;
   /** 🔵 MI-CONSISTENCY-02 ② — 서버 도착원가. 권장 판매가격 «기준» 마진에만 쓴다(없으면 줄이 서지 않는다). */
   landedCostKrw?: number | null;
+  /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율(`cost.feePercent`). 있으면 마진은 수수료 차감 후 값이다. */
+  expectedFeePercent?: number | null;
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격. 이 값으로 국내 가격대를 MI 와 같은 집합으로 맞춘다. */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
   /**
@@ -591,10 +596,12 @@ export function MarketPriceComparison({
   recommendedPriceKrw: recommendedPriceKrwInput,
   marketPriceKrw,
   marketPriceMarginPercent,
+  marketPriceMarginFeeDeducted = false,
   onOpenPriceCalculation,
   /** 🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — 🔴 **세 번째 축**(A/B 와 분모가 다르다). */
   referenceProfitability,
   landedCostKrw = null,
+  expectedFeePercent = null,
   domesticPriceEligibility = null,
   sellVerdictCopy,
   /** 🔵 MI-INVESTIGATION-STATE-UX-2 ④ — 기본 `"READY"`(기존 호출부 동작 불변). */
@@ -731,6 +738,7 @@ export function MarketPriceComparison({
   const marketBasis = marketPriceBasisLine({
     marketPriceKrw,
     marketPriceMarginPercent,
+    marketPriceMarginFeeDeducted,
     recommendedPriceKrw,
   });
   /**
@@ -1460,8 +1468,11 @@ export function MarketPriceComparison({
                   data-testid="market-recommended-price-margin"
                   className="mt-0.5 text-[11px] text-text-secondary"
                 >
-                  {RECOMMENDED_PRICE_LABEL} {formatKrw(recommendedPriceKrw)} 기준 예상 마진{" "}
-                  {marginPercentAt(recommendedPriceKrw, landedCostKrw)}%
+                  {(() => {
+                    /** 🔵 MI-MARGIN-01 — 기본 예상 마진은 수수료 차감 후 값이다(수수료율을 알 때). */
+                    const m = sellerMarginAt(recommendedPriceKrw, landedCostKrw, expectedFeePercent);
+                    return `${RECOMMENDED_PRICE_LABEL} ${formatKrw(recommendedPriceKrw)} 기준 ${m.feeDeducted ? NET_MARGIN_LABEL : "예상 마진"} ${m.percent}%`;
+                  })()}
                 </p>
               )}
               {/**
@@ -1637,7 +1648,8 @@ export function MarketPriceComparison({
             className="mt-1 text-[13px] font-semibold text-text-primary"
           >
             {/** 🔴 소수점을 만들지 않는다 — 참고 축에서 0.1% 는 **없는 정밀도** 다. */}
-            예상 마진 {Math.round(referenceProfitability.marginPercent)}%
+            {referenceProfitability.feeDeducted ? NET_MARGIN_LABEL : "예상 마진"}{" "}
+            {Math.round(referenceProfitability.marginPercent)}%
           </p>
           {/** 🟢 분모를 같이 적는다 — 근거 수·제외 수 없이 비율만 주면 셀러가 과신한다. */}
           <p

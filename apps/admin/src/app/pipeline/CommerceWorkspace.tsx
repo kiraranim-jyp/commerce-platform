@@ -3880,6 +3880,7 @@ export function CommerceWorkspace({
              */
             referenceProfitability={marketComparison?.referenceProfitability ?? null}
             landedCostKrw={marketComparison?.landedCostKrw ?? null}
+            expectedFeePercent={marketComparison?.expectedFeePercent ?? null}
             domesticPriceEligibility={marketComparison?.domesticPriceEligibility ?? null}
             /**
              * 🔴 CORE-2S §5-⑤ — 「🧾 현재 판단」이 **원가가 비었다** 는 사실만 말한다.
@@ -3904,6 +3905,7 @@ export function CommerceWorkspace({
              */
             marketPriceKrw={marketComparison?.marketPriceKrw ?? null}
             marketPriceMarginPercent={marketComparison?.marketPriceMarginPercent ?? null}
+            marketPriceMarginFeeDeducted={marketComparison?.marketPriceMarginFeeDeducted ?? false}
             /**
              * 🟢 **`PriceEditor` 와 같은 핸들러** 다(사본 0) — 두 진입점이 같은
              *    상세 계산 노드 하나로 모인다.

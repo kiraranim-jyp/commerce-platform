@@ -1,5 +1,5 @@
 import type { JSX } from "react";
-import { formatKrw, marginPercentAt } from "@commerce/pricing";
+import { formatKrw, NET_MARGIN_LABEL, sellerMarginAt } from "@commerce/pricing";
 import {
   buildJudgementSummary,
   JUDGEMENT_SUMMARY_HINT,
@@ -80,7 +80,11 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
        */}
       {price != null && typeof props.landedCostKrw === "number" && props.landedCostKrw > 0 && (
         <p data-testid="judgement-summary-recommended-margin" className="mt-0.5 text-right text-[11px] text-text-secondary">
-          {JUDGEMENT_SUMMARY_PRICE_LABEL} {formatKrw(price)} 기준 예상 마진 {marginPercentAt(price, props.landedCostKrw)}%
+          {(() => {
+            /** 🔵 MI-MARGIN-01 — 기본 예상 마진은 수수료 차감 후 값이다(수수료율을 알 때). */
+            const m = sellerMarginAt(price, props.landedCostKrw, props.expectedFeePercent);
+            return `${JUDGEMENT_SUMMARY_PRICE_LABEL} ${formatKrw(price)} 기준 ${m.feeDeducted ? NET_MARGIN_LABEL : "예상 마진"} ${m.percent}%`;
+          })()}
         </p>
       )}
       {(props.unreflectedArrivalCosts ?? []).length > 0 && (

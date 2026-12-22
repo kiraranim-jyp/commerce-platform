@@ -117,6 +117,29 @@ export function marginPercentAt(priceKrw: number, costKrw: number): number {
   return Number((((priceKrw - costKrw) / priceKrw) * 100).toFixed(1));
 }
 
+/**
+ * 🔵 MI-MARGIN-01(CPO 2026-12-23) — **수수료 차감 후** 마진율. 셀러 화면의 「기본 예상 마진」 owner.
+ *    (판매가 − 착지원가 − 예상수수료) / 판매가. 수수료는 `platformFeeKrwAt` 그대로(사본 0).
+ * 🔴 `computePriceRecommendation` 의 `netMarginPercent` 와 **같은 식** 이다 — 그 함수도 이것을 부른다.
+ */
+export function netMarginPercentAt(priceKrw: number, costKrw: number, feePercent: number): number {
+  return Number((((priceKrw - costKrw - platformFeeKrwAt(priceKrw, feePercent)) / priceKrw) * 100).toFixed(1));
+}
+
+/**
+ * 🔵 MI-MARGIN-01 — 셀러 화면이 쓰는 「예상 마진」 하나. 수수료율을 알면 수수료 차감 후,
+ *    모르면 기존(차감 전) 값이다 — 어느 쪽인지 `feeDeducted` 로 같이 돌려준다(이름을 거짓으로 붙이지 않게).
+ */
+export function sellerMarginAt(
+  priceKrw: number,
+  costKrw: number,
+  feePercent: number | null | undefined,
+): { percent: number; feeDeducted: boolean } {
+  return feePercent != null
+    ? { percent: netMarginPercentAt(priceKrw, costKrw, feePercent), feeDeducted: true }
+    : { percent: marginPercentAt(priceKrw, costKrw), feeDeducted: false };
+}
+
 export function computePriceRecommendation(
   input: PriceRecommendationInput,
 ): PriceRecommendationResult {
@@ -161,8 +184,7 @@ export function computePriceRecommendation(
   /** MI-P0-COST-02 — 수수료까지 뺀 실제 손익. 「손실」은 이 값으로 판단한다. */
   const netProfitAt = (priceKrw: number) =>
     priceKrw - landedCost - platformFeeKrwAt(priceKrw, feePercent);
-  const netMarginAt = (priceKrw: number) =>
-    Number(((netProfitAt(priceKrw) / priceKrw) * 100).toFixed(1));
+  const netMarginAt = (priceKrw: number) => netMarginPercentAt(priceKrw, landedCost, feePercent);
 
   // CASE C — 시장가로 팔면 손실이다. 억지 추천가를 만들지 않는다(recommendedPrice: null).
   //

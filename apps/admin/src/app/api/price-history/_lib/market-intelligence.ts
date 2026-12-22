@@ -1531,7 +1531,12 @@ export async function computeMarketIntelligence(
     // 않고 그 결과를 그대로 전달한다(추천가 계산과 판매 판단 단일화).
     marketCase: recommendation?.marketCase ?? null,
     recommendation: recommendation
-      ? { recommendedPrice: recommendation.recommendedPrice, estimatedMarginPercent: recommendation.estimatedMarginPercent }
+      ? {
+          recommendedPrice: recommendation.recommendedPrice,
+          estimatedMarginPercent: recommendation.estimatedMarginPercent,
+          /** 🔵 MI-MARGIN-01 — 문장의 기본 예상 마진은 수수료 차감 후 값이다(판정 입력 아님). */
+          netMarginPercent: recommendation.netMarginPercent,
+        }
       : null,
     domesticLowestPriceKrw: domesticSummary.lowestPriceKrw,
     landedCostKrw: cost?.landedCostKrw ?? null,
@@ -1604,6 +1609,8 @@ export async function computeMarketIntelligence(
     recommendedPriceKrw: recommendation?.recommendedPrice ?? null,
     targetPriceKrw: recommendation?.targetPrice ?? null,
     estimatedMarginPercent: recommendation?.estimatedMarginPercent ?? null,
+    /** 🔵 MI-MARGIN-01 — 문장에 쓰이는 기본 예상 마진(수수료 차감 후). CASE 판정과 무관하다. */
+    netMarginPercent: recommendation?.netMarginPercent ?? null,
     // breakdownInput은 위 `if (cost)` 블록 스코프라 여기서 쓸 수 없다.
     // computePriceRecommendation에 넘긴 것과 정확히 같은 소스 표현을 쓴다
     // (새 값이 아니라 동일 값 — 두 곳의 목표 마진율이 어긋나면 안 된다).
@@ -1664,6 +1671,8 @@ export async function computeMarketIntelligence(
     estimatedMarginPercent: arrivalCostGated ? null : (recommendation?.estimatedMarginPercent ?? null),
     /** 🔵 MI-CONSISTENCY-02 ② — 그 마진이 계산된 판매가격(문장에 기준으로만 붙는다 · 판정 입력 아님). */
     marginBasisPriceKrw: arrivalCostGated ? null : (recommendation?.recommendedPrice ?? null),
+    /** 🔵 MI-MARGIN-01 — 문장의 기본 예상 마진(수수료 차감 후). 같은 게이트를 따른다. */
+    netMarginPercent: arrivalCostGated ? null : (recommendation?.netMarginPercent ?? null),
     signals: marketSignals.signals,
   });
   /**
@@ -2196,6 +2205,8 @@ export async function computeMarketIntelligence(
        */
       landedCostKrw: arrivalCostGated ? null : cost && !cost.isRateEstimate ? cost.landedCostKrw : null,
       targetMarginPercent: breakdownInput.marginPercent,
+      /** 🔵 MI-MARGIN-01 — 참고 마진도 수수료 차감 후로 본다(추천 계산과 같은 예상 수수료). */
+      expectedFeePercent: breakdownInput.feePercent,
       sellerCount: marginBasisSummary.byCurrency.KRW?.count ?? 0,
       excludedUnverified: marginBasisSummary.unverifiedCount,
       excludedObservedDifference: marginBasisSummary.observedDifferenceCount,
