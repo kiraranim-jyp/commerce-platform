@@ -304,6 +304,10 @@ describe("③ 재진입 — 저장된 수익성 결과를 쓴다", () => {
       "referenceProfitability !== undefined ? referenceProfitability : (data?.referenceProfitability ?? null)",
     );
   });
+  it("3-0 🔴 분석(POST) 응답도 국내 가격 집계 자격을 싣는다 — 빠지면 분석 직후 화면이 MI 와 갈린다", () => {
+    const ROUTE = readFileSync(join(__dirname, "../../../api/price-history/check/route.ts"), "utf8");
+    expect(ROUTE).toContain("domesticPriceEligibility: intelligence?.domesticPriceEligibility ?? null,");
+  });
   it("3-2 국내 가격 집계 자격도 같은 규칙으로 영역에 넘긴다", () => {
     expect(PANEL.replace(/\s+/g, " ")).toContain(
       "postDomesticPriceEligibility !== undefined ? postDomesticPriceEligibility : (data?.domesticPriceEligibility ?? null)",

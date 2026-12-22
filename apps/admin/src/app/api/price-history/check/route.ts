@@ -1170,6 +1170,11 @@ export async function POST(request: Request) {
      */
     referenceProfitability: intelligence?.referenceProfitability ?? null,
     /**
+     * 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격. 🔴 이 응답은 MI 칸을 «골라» 싣는다 —
+     *    빠뜨리면 분석 직후 화면이 MI 와 다른 국내 가격대를 그린다(배포 후 Production 실측으로 발견).
+     */
+    domesticPriceEligibility: intelligence?.domesticPriceEligibility ?? null,
+    /**
      * ══════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 MI-SELLER-MARKET-COMPARISON-A §4 — **국내 ↔ 해외 최저 ↔ 차액**
      * ══════════════════════════════════════════════════════════════════════
