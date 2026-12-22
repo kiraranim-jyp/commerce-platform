@@ -341,7 +341,11 @@ describe("D. 배선 다섯 자리 + 앵커 복구", () => {
     expect(PANEL, "🔴 패널이 B 를 올려보내지 않는다").toContain(
       "marketPriceKrw: data?.recommendation?.recommendedPrice ?? null",
     );
-    expect(PANEL).toContain("marketPriceMarginPercent: data?.recommendation?.estimatedMarginPercent ?? null");
+    /** 🔵 MI-MARGIN-01(CPO 2026-12-23) — 기본 예상 마진은 수수료 차감 후 값이다(없으면 기존 값 · 배선은 그대로). */
+    expect(PANEL).toContain(
+      "data?.recommendation?.netMarginPercent ?? data?.recommendation?.estimatedMarginPercent ?? null",
+    );
+    expect(PANEL, "🔴 수수료 차감 후 값이 deps 에 없으면 갱신되지 않는다").toContain("data?.recommendation?.netMarginPercent,");
     expect(PANEL, "🔴 deps 에 없으면 B 가 영원히 null 이다").toContain("data?.recommendation?.recommendedPrice,");
     expect(PANEL).toContain("data?.recommendation?.estimatedMarginPercent,");
   });

@@ -174,18 +174,36 @@ export async function getSnapshotRaw(id: string, workspaceId: string): Promise<P
 export async function getSnapshot(id: string, workspaceId: string): Promise<ProductSnapshot | null> {
   const supabase = getSupabaseAdmin();
   if (!supabase) return null;
-  const { data, error } = await supabase
+  /**
+   * 🔴 SNAPSHOT-READ-01(CPO 2026-12-23) — **존재 판단은 읽기(SELECT) 하나로 한다.**
+   *    예전에는 `last_opened_at` UPDATE 가 곧 조회였다 ⟹ 그 «쓰기» 가 일시적으로 실패하면
+   *    (DB 잠금 대기·시간 초과 8초 · 네트워크) **있는 스냅샷이 「찾을 수 없습니다」(404)** 가 됐다
+   *    (Production: 두 상품 동시 분석 중 1건 · 재시도하면 정상).
+   * 🟢 읽기 오류는 1회 다시 읽는다 · 「열람 시각」 갱신은 실패해도 조회를 막지 않는다.
+   * 🔴 소유권 조건(`id` AND `workspace_id`)은 두 쿼리 모두 그대로다.
+   */
+  const read = () =>
+    supabase.from("product_snapshots").select("*").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
+  let { data, error } = await read();
+  if (error) {
+    console.warn("[snapshot] 단건 조회 오류 — 1회 다시 읽는다:", error.message, error.code ?? "");
+    ({ data, error } = await read());
+  }
+  if (error || !data) {
+    console.warn("[snapshot] 단건 조회 실패:", error ? `${error.message} ${error.code ?? ""}` : "행 없음");
+    return null;
+  }
+  const { data: touched, error: touchError } = await supabase
     .from("product_snapshots")
     .update({ last_opened_at: new Date().toISOString() })
     .eq("id", id)
     .eq("workspace_id", workspaceId)
     .select()
-    .single();
-  if (error || !data) {
-    console.warn("[snapshot] 단건 조회 실패:", error?.message);
-    return null;
+    .maybeSingle();
+  if (touchError) {
+    console.warn("[snapshot] 열람 시각 갱신 실패 — 조회는 계속한다:", touchError.message, touchError.code ?? "");
   }
-  return toSnapshot(data as SnapshotRow);
+  return toSnapshot((touched ?? data) as SnapshotRow);
 }
 
 export interface SaveSnapshotInput {

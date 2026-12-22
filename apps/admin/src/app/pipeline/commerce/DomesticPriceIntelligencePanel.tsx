@@ -639,6 +639,8 @@ interface Recommendation {
   marketCase: MarketCase;
   recommendedPrice: number | null;
   estimatedMarginPercent: number | null;
+  /** 🔵 MI-MARGIN-01 — computePriceRecommendation() 이 이미 내던 수수료 차감 후 마진(%). 타입 노출만. */
+  netMarginPercent?: number | null;
   /** P-13A CPO 2차 검증 대응 — 이 값이 국내 동일상품 최저가에서 왔는지,
    * 브랜드 시장 중앙값(참고용)에서 왔는지 화면에서 구분해야 한다. */
   competitiveBasis?: "DOMESTIC_LOWEST" | "BRAND_MEDIAN" | null;
@@ -793,6 +795,8 @@ export interface PriceHistoryResponse {
      * breakdown.ts). 새 추천가격 공식을 만들지 않는다 — 있던 값을 MARKET_
      * OPPORTUNITY 카드에 추가로 노출하는 것뿐이다. */
     suggestedPriceKrw: number;
+    /** 🔵 MI-MARGIN-01 — computePriceBreakdown() 이 이미 돌려주던 예상 수수료율(%). 타입 노출만. */
+    feePercent?: number;
   } | null;
   /** P-12B(대표님/CPO 지시, 2026-08-31) — cost가 실제로 어떤 기준으로
    * 계산됐는지: LATEST_SALE(최신 확인된 할인가)/LATEST_PRICE(최신 확인가,
@@ -2084,6 +2088,8 @@ export interface MarketComparisonInput {
   costPriceKrw: number | null;
   /** 🔵 MI-CONSISTENCY-02 ② — 서버 도착원가(`cost.landedCostKrw`). 권장가 기준 마진에만 쓴다. */
   landedCostKrw?: number | null;
+  /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율(`cost.feePercent`). 권장가 기준 마진을 수수료 차감 후로 낸다. */
+  expectedFeePercent?: number | null;
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(서버 `domesticPriceEligibility` 그대로). */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
@@ -2104,6 +2110,8 @@ export interface MarketComparisonInput {
    */
   marketPriceKrw: number | null;
   marketPriceMarginPercent: number | null;
+  /** 🔵 MI-MARGIN-01 — 위 마진이 수수료 차감 후 값인가(이름을 사실대로 붙이기 위한 것). */
+  marketPriceMarginFeeDeducted?: boolean;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MI-INVESTIGATION-STATE-UX-2 ④ — **조사 «상태» 를 같이 올려보낸다**
@@ -2242,6 +2250,8 @@ export function buildJudgementSummaryInput(input: {
     /** 🔴 WEEK-CLOSE 2차 — 「이름: 이유」 그대로(새 판정 0). */
     unreflectedArrivalCosts: (data.arrivalCostGate?.unreflected ?? []).map((i) => `${i.label}(${i.reason})`),
     landedCostKrw: cost?.landedCostKrw ?? null,
+    /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율 그대로(새 계산 0). */
+    expectedFeePercent: cost?.feePercent ?? null,
     /**
      * ══════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 MI-SELLER-RESULT-UX-REFINE-1 C — **「가격 계산 기준」을 «사실» 로 공급한다**
@@ -2815,7 +2825,10 @@ export function DomesticPriceIntelligencePanel({
        *       합치는 것이고 CPO 가 금지한 승격이다.
        */
       marketPriceKrw: data?.recommendation?.recommendedPrice ?? null,
-      marketPriceMarginPercent: data?.recommendation?.estimatedMarginPercent ?? null,
+      /** 🔵 MI-MARGIN-01 — 기본 예상 마진은 수수료 차감 후 값이다(없으면 기존 값 · 표시만). */
+      marketPriceMarginPercent:
+        data?.recommendation?.netMarginPercent ?? data?.recommendation?.estimatedMarginPercent ?? null,
+      marketPriceMarginFeeDeducted: data?.recommendation?.netMarginPercent != null,
       /**
        * 🔵🔵🔵 CORE-E2E-CLOSE-05 — **기존 `recheckNow` 를 그대로 올려보낸다.**
        *
@@ -2871,6 +2884,8 @@ export function DomesticPriceIntelligencePanel({
        * 🔴 화면이 원가를 다시 만들지 않는다 — 없으면 `null` 이고 마진 줄이 서지 않는다.
        */
       landedCostKrw: data?.cost?.landedCostKrw ?? null,
+      /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율 그대로. */
+      expectedFeePercent: data?.cost?.feePercent ?? null,
       /**
        * 🔵 MI-CONSISTENCY-03 ③ — **재진입(GET)도 저장된 수익성 결과를 쓴다.**
        * 🔴 전에는 「GET 은 이 칸이 항상 null」이라는 전제로 POST state 만 실었다. 그러나
@@ -2941,6 +2956,8 @@ export function DomesticPriceIntelligencePanel({
     postDomesticPriceEligibility,
     data?.domesticPriceEligibility,
     data?.cost?.landedCostKrw,
+    data?.cost?.feePercent,
+    data?.recommendation?.netMarginPercent,
     data?.referenceProfitability,
     data === null,
   ]);

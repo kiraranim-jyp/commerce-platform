@@ -161,8 +161,13 @@ export interface SellingGuidanceFacts {
   recommendedPriceKrw: number | null;
   /** 목표 마진율 기준 판매가(참고치). */
   targetPriceKrw: number | null;
-  /** recommendedPrice 기준 실제 마진율(%). */
+  /** recommendedPrice 기준 실제 마진율(%) — 🔴 수수료 차감 «전»(Gross). */
   estimatedMarginPercent: number | null;
+  /**
+   * 🔵 MI-MARGIN-01(CPO 2026-12-23) — recommendedPrice 기준 **수수료 차감 후** 마진율(%).
+   * 🟢 있으면 문장의 「예상 마진」은 이 값이다(기본 예상 마진). 없으면 기존 문장 그대로.
+   */
+  netMarginPercent?: number | null;
   /** 목표 마진율(%). */
   targetMarginPercent: number | null;
   /** 착지원가(구매가 + 배송/수수료 포함). */
@@ -262,10 +267,26 @@ function won(value: number): string {
  * 🔴 기준 가격이 없으면 기존 문장 그대로다(다른 소비처 영향 0).
  * 🔴 금액은 적지 않는다 — B 금액 비노출 동결(E-7) 유지. 기준을 «말» 로만 밝힌다.
  */
-function marginPart(margin: number, basisPriceKrw: number | null | undefined): string {
+function marginPart(margin: number, basisPriceKrw: number | null | undefined, net = false): string {
+  const label = net ? NET_MARGIN_LABEL : "예상 마진";
   return basisPriceKrw != null && basisPriceKrw > 0
-    ? `${MARGIN_BASIS_MARKET_LABEL} 기준 예상 마진 ${pct(margin)}`
-    : `예상 마진 ${pct(margin)}`;
+    ? `${MARGIN_BASIS_MARKET_LABEL} 기준 ${label} ${pct(margin)}`
+    : `${label} ${pct(margin)}`;
+}
+
+/** 🔵 MI-MARGIN-01 — 셀러에게 보이는 「기본 예상 마진」의 이름. 수수료를 뺀 값이다. */
+export const NET_MARGIN_LABEL = "수수료 차감 후 예상 마진";
+
+/** 🔵 MI-MARGIN-01 — 문장에 쓸 마진 하나. 수수료 차감 후 값이 있으면 그것, 없으면 기존(Gross). */
+function shownMargin(f: SellingGuidanceFacts): { value: number; net: boolean } | null {
+  if (f.netMarginPercent != null) return { value: f.netMarginPercent, net: true };
+  if (f.estimatedMarginPercent != null) return { value: f.estimatedMarginPercent, net: false };
+  return null;
+}
+
+function marginLine(f: SellingGuidanceFacts, basisPriceKrw: number | null | undefined): string | null {
+  const m = shownMargin(f);
+  return m ? marginPart(m.value, basisPriceKrw, m.net) : null;
 }
 
 /** 소수 1자리까지만 — "8.0%p" 같은 군더더기를 피한다. */
@@ -353,10 +374,10 @@ function numericGuidance(
     /** 🔵 E-7 — 등록 가격 owner 가 따로 있으면 B 금액을 «등록 가격처럼» 적지 않는다. */
     if (f.recommendedPriceKrw != null && !opts.registerPriceOwnedElsewhere) numbers.push(`추천 판매가 ${won(f.recommendedPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
-    if (f.estimatedMarginPercent != null)
-      numbers.push(
-        marginPart(f.estimatedMarginPercent, opts.registerPriceOwnedElsewhere ? f.recommendedPriceKrw : null),
-      );
+    {
+      const line = marginLine(f, opts.registerPriceOwnedElsewhere ? f.recommendedPriceKrw : null);
+      if (line != null) numbers.push(line);
+    }
     if (numbers.length === 0) return [];
     lines.push(numbers.join(" · "));
     lines.push("목표 마진을 확보하면서 국내 시장가보다 낮게 팔 수 있는 구간입니다.");
@@ -373,18 +394,18 @@ function numericGuidance(
   if (marketCase === "B") {
     const supplyLimitedForGuidance = supply === "SCARCE" || supply === "LIMITED";
     const numbers: string[] = [];
-    if (f.estimatedMarginPercent != null)
-      numbers.push(
-        marginPart(f.estimatedMarginPercent, opts.registerPriceOwnedElsewhere ? f.recommendedPriceKrw : null),
-      );
+    {
+      const line = marginLine(f, opts.registerPriceOwnedElsewhere ? f.recommendedPriceKrw : null);
+      if (line != null) numbers.push(line);
+    }
     if (f.targetMarginPercent != null) numbers.push(`목표 마진 ${pct(f.targetMarginPercent)}`);
     if (f.targetPriceKrw != null) numbers.push(`목표마진 판매가 ${won(f.targetPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
     if (numbers.length === 0) return [];
     lines.push(numbers.join(" · "));
 
-    if (f.estimatedMarginPercent != null && f.targetMarginPercent != null) {
-      const gap = f.targetMarginPercent - f.estimatedMarginPercent;
+    if (shownMargin(f) != null && f.targetMarginPercent != null) {
+      const gap = f.targetMarginPercent - (shownMargin(f) as { value: number }).value;
       if (gap > 0) lines.push(`현재 시장가로 팔면 목표 마진보다 ${pct(gap)}p 부족합니다(손실은 아닙니다).`);
     }
     // MI-VALIDATION-1 — 아래 공급 문구가 같은 격차 금액을 다시 말하므로,
@@ -562,7 +583,7 @@ export function buildSellingSummary(
       // 대신 "그 가격이 시장 대비 어디쯤인지"를 보여주는 값을 올린다.
       numbers: pickTwo([
         lowestPricePart(f),
-        f.estimatedMarginPercent != null ? marginPart(f.estimatedMarginPercent, opts.marginBasisPriceKrw) : null,
+        marginLine(f, opts.marginBasisPriceKrw),
         f.recommendedPriceKrw == null ? null : `추천가 ${won(f.recommendedPriceKrw)}`,
       ]),
       action:
@@ -608,7 +629,7 @@ export function buildSellingSummary(
       headline: "시장 가격 경쟁력이 부족합니다",
       numbers: pickTwo([
         lowestPricePart(f),
-        f.estimatedMarginPercent != null ? marginPart(f.estimatedMarginPercent, opts.marginBasisPriceKrw) : null,
+        marginLine(f, opts.marginBasisPriceKrw),
       ]),
       action:
         gapToTarget != null && gapToTarget > 0

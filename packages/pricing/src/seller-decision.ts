@@ -18,7 +18,7 @@
  * 시장 신호가 아무리 좋아도 가격이 나쁘면 판매 추천이 될 수 없다.
  */
 import type { MarketSignal, MarketSignalLevel } from "./market-signals";
-import { MARGIN_BASIS_MARKET_LABEL } from "./market-signals";
+import { MARGIN_BASIS_MARKET_LABEL, NET_MARGIN_LABEL } from "./market-signals";
 import type { MarketCaseCode } from "./price-recommendation";
 import type { SellerFacingVerdictCode } from "./representative-seller-decision";
 
@@ -113,6 +113,8 @@ export interface BuildDecisionFactorsInput {
    *    없으면 기존 문장 그대로다(다른 소비처 영향 0).
    */
   marginBasisPriceKrw?: number | null;
+  /** 🔵 MI-MARGIN-01 — recommendation.netMarginPercent(수수료 차감 후). 있으면 문장은 이 값을 쓴다 · 판정 입력 아님. */
+  netMarginPercent?: number | null;
   signals: MarketSignal[];
 }
 
@@ -122,10 +124,13 @@ function priceProfitabilityFactor(
   marketCase: MarketCaseCode | null,
   marginPercent: number | null,
   basisPriceKrw: number | null = null,
+  net = false,
 ): { level: MarketSignalLevel; detail: string } {
   /** 🔵 MI-CONSISTENCY-02 ② — 기준 가격이 있으면 「어느 가격에서의 마진인가」를 같이 적는다. */
+  /** 🔵 MI-MARGIN-01 — 수수료 차감 후 값이면 이름을 그대로 밝힌다. */
+  const label = net ? NET_MARGIN_LABEL : "예상";
   const est = (p: number) =>
-    basisPriceKrw != null && basisPriceKrw > 0 ? `${MARGIN_BASIS_MARKET_LABEL} 기준 예상 ${p}%` : `예상 ${p}%`;
+    basisPriceKrw != null && basisPriceKrw > 0 ? `${MARGIN_BASIS_MARKET_LABEL} 기준 ${label} ${p}%` : `${label} ${p}%`;
   if (marketCase === "A") {
     return {
       level: "high",
@@ -164,7 +169,13 @@ const FACTOR_LABEL: Record<DecisionFactorKey, string> = {
 
 export function buildDecisionFactors(input: BuildDecisionFactorsInput): DecisionFactor[] {
   const signalOf = (key: MarketSignal["key"]) => input.signals.find((s) => s.key === key);
-  const price = priceProfitabilityFactor(input.marketCase, input.estimatedMarginPercent, input.marginBasisPriceKrw ?? null);
+  const net = input.netMarginPercent != null;
+  const price = priceProfitabilityFactor(
+    input.marketCase,
+    net ? (input.netMarginPercent as number) : input.estimatedMarginPercent,
+    input.marginBasisPriceKrw ?? null,
+    net,
+  );
   const domestic = domesticPriceFactor(input.marketCase);
   const interest = signalOf("searchInterest");
   const competition = signalOf("domesticPresence");
