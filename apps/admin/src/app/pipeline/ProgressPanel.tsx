@@ -66,15 +66,18 @@ export function ProgressPanel({
         )}
       </div>
 
-      <button
-        type="button"
-        onClick={() => setLogExpanded((v) => !v)}
-        className="text-xs font-medium text-text-secondary hover:text-text-primary"
-      >
-        {logExpanded ? "개발 로그 접기 ▲" : "▼ 개발 로그"}
-      </button>
+      {/* 🔵 출시 정리(2026-12-23) — 개발 로그는 개발자 모드에서만 보인다(셀러 화면 노출 0). */}
+      {developerMode && (
+        <button
+          type="button"
+          onClick={() => setLogExpanded((v) => !v)}
+          className="text-xs font-medium text-text-secondary hover:text-text-primary"
+        >
+          {logExpanded ? "개발 로그 접기 ▲" : "▼ 개발 로그"}
+        </button>
+      )}
 
-      {logExpanded && (
+      {developerMode && logExpanded && (
         <div className="h-48 overflow-y-auto rounded-md border border-text-primary bg-text-primary p-2 font-mono text-xs text-white/80">
           {log.length === 0 && <p className="text-white/50">로그 대기 중...</p>}
           {log.map((entry, index) => (

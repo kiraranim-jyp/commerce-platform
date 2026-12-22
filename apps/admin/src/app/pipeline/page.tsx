@@ -1357,7 +1357,8 @@ export default function PipelinePage() {
           <div className="mx-auto mt-6 max-w-[1000px] border-t border-border pt-6">
             <p className="text-xs font-medium text-text-tertiary">지원 플랫폼</p>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              {["스마트스토어", "쿠팡", "11번가"].map((platform) => (
+              {/* 🔵 출시 정리(2026-12-23) — 실제로 연결된 세 채널만 보여준다(11번가는 미지원). */}
+              {["스마트스토어", "쿠팡", "롯데ON"].map((platform) => (
                 <span
                   key={platform}
                   className="rounded-full bg-surface px-3 py-1 text-xs font-medium text-text-secondary shadow-subtle"
