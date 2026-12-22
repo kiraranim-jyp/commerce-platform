@@ -29,7 +29,7 @@ const ROW = {
   product_id: null,
 };
 
-type Fault = { selectErrors: number; updateError: boolean };
+type Fault = { selectErrors: number; updateError: boolean; emptyReads?: number };
 let fault: Fault;
 let calls: { mode: string; eqs: Array<[string, unknown]> }[];
 
@@ -44,6 +44,11 @@ function stub() {
           return fault.updateError
             ? { data: null, error: { message: "canceling statement due to lock timeout", code: "55P03" } }
             : { data: matched() ? { ...ROW, last_opened_at: "2026-12-23T00:00:00.000Z" } : null, error: null };
+        }
+        if ((fault.emptyReads ?? 0) > 0) {
+          /** postgrest-js 가 「본문 없는 404」를 바꾼 모양 — 오류 없이 0행 */
+          fault.emptyReads = (fault.emptyReads ?? 0) - 1;
+          return { data: null, error: null, status: 204 };
         }
         if (fault.selectErrors > 0) {
           fault.selectErrors -= 1;
@@ -105,6 +110,19 @@ describe("SNAPSHOT-READ-01 — 열람 시각 쓰기 실패가 404 가 되지 않
     fault.selectErrors = 2;
     const { getSnapshot } = await import("../snapshot");
     expect(await getSnapshot(ID, WS)).toBeNull();
+  });
+
+  it("R-6 🔴 재현(Production 16건 동시 조회) — 오류 없는 「0행」이 한 번 와도 다시 읽어 돌려준다", async () => {
+    fault.emptyReads = 1;
+    const { getSnapshot } = await import("../snapshot");
+    expect((await getSnapshot(ID, WS))?.id).toBe(ID);
+  });
+
+  it("R-7 🔴 음성 — 「0행」이 계속되면 null(진짜 없는 스냅샷)", async () => {
+    fault.emptyReads = 2;
+    const { getSnapshot } = await import("../snapshot");
+    expect(await getSnapshot(ID, WS)).toBeNull();
+    expect(calls.some((c) => c.mode === "update")).toBe(false);
   });
 
   it("R-5 🔴 음성 — 다른 워크스페이스는 여전히 «없음» · 열람 시각도 쓰지 않는다", async () => {

@@ -184,13 +184,20 @@ export async function getSnapshot(id: string, workspaceId: string): Promise<Prod
    */
   const read = () =>
     supabase.from("product_snapshots").select("*").eq("id", id).eq("workspace_id", workspaceId).maybeSingle();
-  let { data, error } = await read();
-  if (error) {
-    console.warn("[snapshot] 단건 조회 오류 — 1회 다시 읽는다:", error.message, error.code ?? "");
-    ({ data, error } = await read());
+  let { data, error, status } = await read();
+  /**
+   * 🔴 SNAPSHOT-READ-01b — 「0행」도 한 번 더 읽는다. postgrest-js 는 **본문 없는 404** 를
+   *    오류가 아니라 「0행 · 정상」으로 바꾼다(PostgrestBuilder: `res.status === 404 && body === ''`).
+   *    Production 실측 — 16건 동시 조회 중 1건이 «있는» 스냅샷에 「행 없음」(단독 재조회는 200).
+   *    없는 스냅샷이면 두 번째도 0행이다(추가 비용 SELECT 1회 · 쓰기 0).
+   */
+  if (error || !data) {
+    console.warn("[snapshot] 단건 조회 1차 실패 — 다시 읽는다:", error ? `${error.message} ${error.code ?? ""}` : "행 없음", `status=${status}`);
+    await new Promise((r) => setTimeout(r, 300));
+    ({ data, error, status } = await read());
   }
   if (error || !data) {
-    console.warn("[snapshot] 단건 조회 실패:", error ? `${error.message} ${error.code ?? ""}` : "행 없음");
+    console.warn("[snapshot] 단건 조회 실패:", error ? `${error.message} ${error.code ?? ""}` : "행 없음", `status=${status}`);
     return null;
   }
   const { data: touched, error: touchError } = await supabase
