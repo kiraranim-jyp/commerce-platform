@@ -49,6 +49,11 @@ import { classifySellerProbability, resolveSellerDisplay } from "./seller-probab
  */
 export interface GeminiTransientRow {
   domain: string;
+  /**
+   * 🔵 MI-CONSISTENCY-01 ① — **이 국내 후보가 MI 가격 집계에서 빠진 이유**(서버 `domesticPriceEligibility`).
+   * 🔴 판정(SAME 등)을 바꾸지 않는다 — 가격 «축» 에서만 뺀다. `undefined`/`null` = 제외 아님.
+   */
+  domesticPriceExclusion?: string | null;
   /** 🔴 WU-028 — 판매처만으로는 「무엇이 그 가격인가」를 말할 수 없다. */
   title?: string | null;
   /**

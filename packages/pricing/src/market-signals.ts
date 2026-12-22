@@ -247,8 +247,25 @@ export function deriveSupplyStatus(input: {
   return "SUFFICIENT";
 }
 
+/**
+ * 🔵 MI-CONSISTENCY-02 ② — `recommendation.estimatedMarginPercent` 가 계산된 가격의 이름.
+ *    그 가격은 국내 최저가에서 정해진다(CASE A = 최저가의 99% · CASE B = 최저가).
+ */
+export const MARGIN_BASIS_MARKET_LABEL = "국내 최저가에 맞춘 판매가";
+
 function won(value: number): string {
   return `₩${Math.round(value).toLocaleString("ko-KR")}`;
+}
+
+/**
+ * 🔵 MI-CONSISTENCY-02 ② — 마진 문장에 «어느 가격에서의» 마진인지 붙인다.
+ * 🔴 기준 가격이 없으면 기존 문장 그대로다(다른 소비처 영향 0).
+ * 🔴 금액은 적지 않는다 — B 금액 비노출 동결(E-7) 유지. 기준을 «말» 로만 밝힌다.
+ */
+function marginPart(margin: number, basisPriceKrw: number | null | undefined): string {
+  return basisPriceKrw != null && basisPriceKrw > 0
+    ? `${MARGIN_BASIS_MARKET_LABEL} 기준 예상 마진 ${pct(margin)}`
+    : `예상 마진 ${pct(margin)}`;
 }
 
 /** 소수 1자리까지만 — "8.0%p" 같은 군더더기를 피한다. */
@@ -336,7 +353,10 @@ function numericGuidance(
     /** 🔵 E-7 — 등록 가격 owner 가 따로 있으면 B 금액을 «등록 가격처럼» 적지 않는다. */
     if (f.recommendedPriceKrw != null && !opts.registerPriceOwnedElsewhere) numbers.push(`추천 판매가 ${won(f.recommendedPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
-    if (f.estimatedMarginPercent != null) numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}`);
+    if (f.estimatedMarginPercent != null)
+      numbers.push(
+        marginPart(f.estimatedMarginPercent, opts.registerPriceOwnedElsewhere ? f.recommendedPriceKrw : null),
+      );
     if (numbers.length === 0) return [];
     lines.push(numbers.join(" · "));
     lines.push("목표 마진을 확보하면서 국내 시장가보다 낮게 팔 수 있는 구간입니다.");
@@ -353,7 +373,10 @@ function numericGuidance(
   if (marketCase === "B") {
     const supplyLimitedForGuidance = supply === "SCARCE" || supply === "LIMITED";
     const numbers: string[] = [];
-    if (f.estimatedMarginPercent != null) numbers.push(`예상 마진 ${pct(f.estimatedMarginPercent)}`);
+    if (f.estimatedMarginPercent != null)
+      numbers.push(
+        marginPart(f.estimatedMarginPercent, opts.registerPriceOwnedElsewhere ? f.recommendedPriceKrw : null),
+      );
     if (f.targetMarginPercent != null) numbers.push(`목표 마진 ${pct(f.targetMarginPercent)}`);
     if (f.targetPriceKrw != null) numbers.push(`목표마진 판매가 ${won(f.targetPriceKrw)}`);
     if (f.domesticLowestPriceKrw != null) numbers.push(`${LOWEST_PRICE_LABEL} ${won(f.domesticLowestPriceKrw)}`);
@@ -486,6 +509,8 @@ function pickTwo(parts: (string | null)[]): string | null {
  */
 export interface SellingSummaryOptions {
   registerPriceOwnedElsewhere?: boolean;
+  /** 🔵 MI-CONSISTENCY-02 ② — 마진이 계산된 판매가격(문장에 기준으로 붙는다 · 내부 전달용). */
+  marginBasisPriceKrw?: number | null;
 }
 const REGISTER_PRICE_POINTER = "등록 가격은 「권장 판매가격」을 기준으로 정하세요.";
 
@@ -495,7 +520,11 @@ export function buildSellingSummary(
   opts: SellingSummaryOptions = {},
 ): SellingSummary {
   if (opts.registerPriceOwnedElsewhere && (marketCase === "A" || marketCase === "B")) {
-    const plain = buildSellingSummary(marketCase, { ...f, recommendedPriceKrw: null, targetPriceKrw: marketCase === "A" ? null : f.targetPriceKrw });
+    const plain = buildSellingSummary(
+      marketCase,
+      { ...f, recommendedPriceKrw: null, targetPriceKrw: marketCase === "A" ? null : f.targetPriceKrw },
+      { marginBasisPriceKrw: f.recommendedPriceKrw },
+    );
     if (marketCase === "A") {
       return {
         ...plain,
@@ -505,7 +534,11 @@ export function buildSellingSummary(
     }
     /** 🔴 B — 공급 제한 분기만 등록 가격을 «제시» 했다. 그 숫자를 빼고 같은 판단을 말한다. */
     if (plain.actionPriceKrw != null) {
-      const noTarget = buildSellingSummary("B", { ...f, recommendedPriceKrw: null, targetPriceKrw: null });
+      const noTarget = buildSellingSummary(
+        "B",
+        { ...f, recommendedPriceKrw: null, targetPriceKrw: null },
+        { marginBasisPriceKrw: f.recommendedPriceKrw },
+      );
       return {
         ...noTarget,
         action: `→ 국내 판매처가 적어 확인된 최저가보다 높게 시작해볼 여지가 있습니다. ${REGISTER_PRICE_POINTER}`,
@@ -529,7 +562,7 @@ export function buildSellingSummary(
       // 대신 "그 가격이 시장 대비 어디쯤인지"를 보여주는 값을 올린다.
       numbers: pickTwo([
         lowestPricePart(f),
-        f.estimatedMarginPercent != null ? `예상 마진 ${pct(f.estimatedMarginPercent)}` : null,
+        f.estimatedMarginPercent != null ? marginPart(f.estimatedMarginPercent, opts.marginBasisPriceKrw) : null,
         f.recommendedPriceKrw == null ? null : `추천가 ${won(f.recommendedPriceKrw)}`,
       ]),
       action:
@@ -575,7 +608,7 @@ export function buildSellingSummary(
       headline: "시장 가격 경쟁력이 부족합니다",
       numbers: pickTwo([
         lowestPricePart(f),
-        f.estimatedMarginPercent != null ? `예상 마진 ${pct(f.estimatedMarginPercent)}` : null,
+        f.estimatedMarginPercent != null ? marginPart(f.estimatedMarginPercent, opts.marginBasisPriceKrw) : null,
       ]),
       action:
         gapToTarget != null && gapToTarget > 0

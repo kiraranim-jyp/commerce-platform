@@ -79,6 +79,9 @@ import {
   sameConfirmedCountText,
   buildObservationQuality,
   observationQualityNotes,
+  domesticPriceExclusionText,
+  applyDomesticPriceEligibility,
+  type DomesticPriceEligibility,
   marketPriceHeadline,
   marketPriceHeadlineLabel,
   SALE_STATE_TEXT,
@@ -288,6 +291,8 @@ import {
  */
 import {
   formatKrw,
+  /** 🔵 MI-CONSISTENCY-02 ② — 권장가 기준 마진(추천 계산과 «같은» 식 · 사본 0). */
+  marginPercentAt,
   /** 🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **타입만**(계산은 서버 owner 하나). */
   type ReferenceProfitabilityResult,
 } from "@commerce/pricing";
@@ -492,6 +497,10 @@ export interface MarketPriceComparisonProps {
    * 🔴 `null` 이면 **영역을 그리지 않는다**(없는 수익성을 지어내지 않는다).
    */
   referenceProfitability?: ReferenceProfitabilityResult | null;
+  /** 🔵 MI-CONSISTENCY-02 ② — 서버 도착원가. 권장 판매가격 «기준» 마진에만 쓴다(없으면 줄이 서지 않는다). */
+  landedCostKrw?: number | null;
+  /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격. 이 값으로 국내 가격대를 MI 와 같은 집합으로 맞춘다. */
+  domesticPriceEligibility?: DomesticPriceEligibility | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-UX-SELLER-01 ① — **판매판단. 🔴 이 영역이 «판정하지 않는다».**
@@ -561,7 +570,7 @@ export interface MarketPriceComparisonProps {
 }
 
 export function MarketPriceComparison({
-  rows,
+  rows: rowsInput,
   sellerConfirmationRows = null,
   snapshotId,
   /** 🔵 REV-02 — 원상품 식별 세 칸(표시 전용 · 없으면 「확인 불가」). */
@@ -585,6 +594,8 @@ export function MarketPriceComparison({
   onOpenPriceCalculation,
   /** 🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — 🔴 **세 번째 축**(A/B 와 분모가 다르다). */
   referenceProfitability,
+  landedCostKrw = null,
+  domesticPriceEligibility = null,
   sellVerdictCopy,
   /** 🔵 MI-INVESTIGATION-STATE-UX-2 ④ — 기본 `"READY"`(기존 호출부 동작 불변). */
   investigation = "READY",
@@ -594,6 +605,11 @@ export function MarketPriceComparison({
   onConfirmPriceKrw,
   onOpenPriceEditor,
 }: MarketPriceComparisonProps): JSX.Element | null {
+  /**
+   * 🔵🔵 MI-CONSISTENCY-01 ① — 국내 후보에 MI 가격 집계 자격을 붙인다(판정 불변 · 자격 없으면 입력 그대로).
+   * 🔴 이 한 줄이 화면 국내 가격대와 MI 국내 최저가를 «같은 집합» 으로 묶는다.
+   */
+  const rows = applyDomesticPriceEligibility(rowsInput, domesticPriceEligibility);
   /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 «확정» 권장가로 내세우지 않는다(값을 바꾸지 않고 비운다). */
   const arrivalCostBlocked = unresolvedArrivalCosts.length > 0;
   const recommendedPriceKrw = arrivalCostBlocked ? null : recommendedPriceKrwInput;
@@ -1435,6 +1451,20 @@ export function MarketPriceComparison({
                 </span>
               </div>
               {/**
+               * 🔵🔵 MI-CONSISTENCY-02 ② — **이 가격(권장 판매가격) 기준** 예상 마진.
+               * 🔴 다른 가격(시장 기준 가격)의 마진을 이 숫자 옆에 두지 않는다.
+               * 🟢 식은 추천 계산의 `marginPercentAt` 그대로이고 도착원가는 서버 값 그대로다.
+               */}
+              {typeof landedCostKrw === "number" && landedCostKrw > 0 && recommendedPriceKrw > 0 && (
+                <p
+                  data-testid="market-recommended-price-margin"
+                  className="mt-0.5 text-[11px] text-text-secondary"
+                >
+                  {RECOMMENDED_PRICE_LABEL} {formatKrw(recommendedPriceKrw)} 기준 예상 마진{" "}
+                  {marginPercentAt(recommendedPriceKrw, landedCostKrw)}%
+                </p>
+              )}
+              {/**
                * ══════════════════════════════════════════════════════════════
                * 🔵🔵🔵 UXC-추천가 — **근거가 없으면 «확정 가격» 으로 읽히게 두지 않는다**
                * ══════════════════════════════════════════════════════════════
@@ -2265,6 +2295,24 @@ function MarketBlock({
        * 🟢 시장마다 **한 번** 선다(`DETAIL` 블록이 KR·OVERSEAS 둘) ⟹ `market-final-price`
        *    와 `market-edit-final-price` 의 **개수 2 가 그대로** 다(계약 R2).
        */}
+      {/**
+       * 🔵🔵 MI-CONSISTENCY-01 ① — **동일상품이지만 MI 국내 최저가 계산에서 제외된 판매처.**
+       * 🔴 숨기지 않는다 — 금액과 제외 사유를 함께 적는다(CPO: 「그 차이를 숨기지 않는다」).
+       * 🔴 위 가격대·건수에는 들어가지 않는다 — MI 국내 최저가와 같은 집합만 가격대가 된다.
+       */}
+      {isSummary && g.excludedFromPrice.length > 0 && (
+        <ul
+          data-testid={`price-excluded-${suffix}`}
+          className="mt-1 space-y-0.5 text-[11px] text-text-tertiary"
+        >
+          {g.excludedFromPrice.map((x) => (
+            <li key={x.url}>
+              · 동일상품 {x.domain} {x.currency === "KRW" ? formatKrw(x.amount) : `${x.currency} ${x.amount}`} —{" "}
+              {domesticPriceExclusionText(x.reason)}
+            </li>
+          ))}
+        </ul>
+      )}
       {!isSummary && (
         <>
       {selection.priced.length === 0 ? (

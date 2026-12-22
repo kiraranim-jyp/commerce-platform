@@ -259,7 +259,13 @@ describe("W2. 🔴 화면 — CEO 스크린샷을 «그대로» 재현한다", (
     expect(text).toContain("수익성");
   });
 
-  it("W2-3 🔴🔴 **[A 로 뒤집혔다] GET 에 값을 넣어도 그리지 않는다** — 소유권 분리", async () => {
+  /**
+   * 🔵🔵 MI-CONSISTENCY-03 ③(CPO 2026-12-22) — **다시 뒤집혔다: 재진입(POST 없음)이면 GET 값을 그린다.**
+   * 🔴 아래 주석의 「GET 은 항상 null」 전제가 틀렸다 — GET 이 저장 후보로 같은 집계를 돌려 값이
+   *    실제로 온다(Production 실측 marginPercent 40.9). 무시하면 재진입 화면에 「수익성 판단 불가」와
+   *    「목표마진 달성 가능」이 함께 섰다. 🟢 소유권은 여전히 하나다 — POST 를 받았으면 POST(W4-3).
+   */
+  it("W2-3 🟢 **재진입(POST 없음) — GET 에 저장된 수익성이 있으면 그린다**", async () => {
     /**
      * 🔵🔵 **조사 시점에는 이 단언이 `not.toBeNull()` 이었다.** 그때 화면은 GET 사본을
      *    읽었고, 그래서 「값만 오면 그린다(배선 정상)」를 증명하는 데 쓰였다.
@@ -283,8 +289,8 @@ describe("W2. 🔴 화면 — CEO 스크린샷을 «그대로» 재현한다", (
     });
     expect(
       container.querySelector('[data-testid="reference-profitability"]'),
-      "🔴 GET 사본으로 그리기 시작하면 소유권이 둘이 된다 — W5-1 이 POST 경로를 증명한다",
-    ).toBeNull();
+      "🔴 재진입에서 저장된 수익성이 안 보이면 「판단 불가」 문구가 위 결론과 모순된다",
+    ).not.toBeNull();
   });
 });
 
@@ -319,10 +325,11 @@ describe("W4. 🔴🔴 **내 1차 결론을 정정한다** — POST 에서는 «
      * 🔴🔴 **CPO 지시 ③ — 소유권을 섞지 않는다.** 그 값을 `data`(GET)에서 읽으면
      *    재진입에서 **POST 값이 GET 의 null 로 조용히 덮일** 수 있다.
      */
-    expect(
-      PANEL,
-      "🔴 GET 사본을 다시 읽기 시작하면 소유권이 둘이 된다",
-    ).not.toContain("data?.referenceProfitability ?? null");
+    /** 🔵 MI-CONSISTENCY-03 — POST 를 받았으면 POST 값(그 null 포함), 아니면 GET 값. `??` 로 섞지 않는다. */
+    expect(PANEL.replace(/\s+/g, " ")).toContain(
+      "referenceProfitability !== undefined ? referenceProfitability : (data?.referenceProfitability ?? null)",
+    );
+    expect(PANEL).not.toContain("referenceProfitability ?? data?.referenceProfitability");
   });
 
   it("W4-4 🔴 **「🔄 다시 분석」 경로에도 같은 줄이 있다**(빠뜨리면 옛 값이 남는다)", () => {
@@ -353,7 +360,10 @@ describe("W4. 🔴🔴 **내 1차 결론을 정정한다** — POST 에서는 «
      *    **전수 실행에서만** 갈린다(실제로 났다). 🟢 그래서 `\r` 을 걷고 본다.
      */
     const NORM = PANEL.split(String.fromCharCode(13)).join("");
-    const memoEnd = NORM.indexOf("      referenceProfitability,\n    };\n  }, [");
+    /** 🔵 MI-CONSISTENCY-03 — memo 의 마지막 칸이 「POST 우선 · 재진입은 GET」 식이 됐다. */
+    const memoEnd = NORM.indexOf(
+      "referenceProfitability !== undefined ? referenceProfitability : (data?.referenceProfitability ?? null),\n    };\n  }, [",
+    );
     expect(memoEnd, "🔴 memo 가 그 값을 싣지 않으면 영역이 설 수 없다").toBeGreaterThan(0);
     const depsStart = NORM.indexOf("  }, [", memoEnd);
     const depsEnd = NORM.indexOf("]);", depsStart);

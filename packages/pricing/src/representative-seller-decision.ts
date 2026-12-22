@@ -2,6 +2,17 @@ import { sellerDecisionStateFromUnifiedDecision, type UnifiedPriceDecision } fro
 import type { SellabilityResult } from "./sellability";
 
 /**
+ * 🔵 MI-CONSISTENCY-02 ② — 마진이 «어느 판매가격» 에서 계산됐는지 같이 적는다.
+ * 🔴 셀러 화면의 등록 가격(권장 판매가격)과 다른 가격이므로 기준 없이 두면 그 옆 금액의 마진으로 읽힌다.
+ */
+function marginReason(r: { recommendedPrice: number | null; estimatedMarginPercent: number | null }): string {
+  const base = `예상 마진 ${r.estimatedMarginPercent}%`;
+  return r.recommendedPrice != null && r.recommendedPrice > 0
+    ? `${base} (국내 최저가에 맞춘 판매가 기준)`
+    : base;
+}
+
+/**
  * P-8(대표님 지시, 2026-08-30) — "서로 독립된 판단 엔진이 같은 화면에서 각자
  * 결론을 표시하면서 상반된 메시지가 동시에 노출되는 문제"를 고친다. 이 파일은
  * 새 가격/매칭 판정을 만들지 않는다 — sellerDecisionStateFromUnifiedDecision과
@@ -270,7 +281,7 @@ function deriveBaseVerdict(input: RepresentativeVerdictInput): RepresentativeVer
     // 있었다(Curious Turnip: 30.6% vs 46.6%). recommendation이 없거나 marketCase가
     // C/D면 computePriceRecommendation()이 이미 estimatedMarginPercent:null을
     // 돌려주므로 여기서 마진 숫자를 별도로 만들어내지 않는다(자동으로 안전).
-    if (input.recommendation?.estimatedMarginPercent != null) reasons.push(`예상 마진 ${input.recommendation.estimatedMarginPercent}%`);
+    if (input.recommendation?.estimatedMarginPercent != null) reasons.push(marginReason(input.recommendation));
     const code: RepresentativeVerdictCode = input.domesticBasis === "EXACT" ? "READY" : "REVIEW_MATCH";
     const description = code === "REVIEW_MATCH" ? reviewMatchDescription(input.domesticBasis) : VERDICT_COPY.READY.description;
     return { ...VERDICT_COPY[code], description, code, reasons };
@@ -281,7 +292,7 @@ function deriveBaseVerdict(input: RepresentativeVerdictInput): RepresentativeVer
     // 숫자를 화면에 노출하지 않음). RED 여부 자체(sellability.level)와 code
     // 분기(HOLD/REVIEW_PRICE) 판정은 기존 그대로 sellability를 쓴다 — 이번
     // 작업은 "표시되는 숫자"만 단일화하는 것이지 판정 로직 자체를 바꾸지 않는다.
-    if (input.recommendation?.estimatedMarginPercent != null) reasons.push(`예상 마진 ${input.recommendation.estimatedMarginPercent}%`);
+    if (input.recommendation?.estimatedMarginPercent != null) reasons.push(marginReason(input.recommendation));
     // sellability.ts가 이미 계산해 돌려준 estimatedMarginPercent의 부호만 본다
     // (새 마진 계산 없음) — 음수(원가가 판매가보다 높음)는 가격을 아무리
     // 조정해도 구조적으로 회복 불가능하므로 보류, 0 이상~기준(10%) 미만은

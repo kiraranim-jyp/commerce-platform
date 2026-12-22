@@ -55,6 +55,8 @@ export interface JudgementSummaryInput {
    *    권장가·마진은 그대로 보이고, 이 목록이 그 숫자가 «어디까지의» 원가인지 말한다.
    */
   unreflectedArrivalCosts?: string[];
+  /** 🔵 MI-CONSISTENCY-02 ② — 서버 도착원가(`cost.landedCostKrw`). 추천 판매가격 «기준» 마진에만 쓴다. */
+  landedCostKrw?: number | null;
   /** 국내/해외 시장 요약 — `market-evidence.ts` 가 낸 **그 객체** 다. */
   domestic: MarketEvidenceSummary | null;
   overseas: MarketEvidenceSummary | null;

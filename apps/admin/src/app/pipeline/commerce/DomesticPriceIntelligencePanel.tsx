@@ -75,7 +75,11 @@ import { domesticMatchDisplay, matchEvidenceNote, identityMatchDisplay } from ".
  * 🔴🔴 WU-141-R3 §4 — **가격 판단 owner 는 「📊 시장 판매 판단」 하나다.**
  *    되물음 문구의 「해외 가격이 있는가」도 **그 함수들** 에서 읽는다(사본 0).
  */
-import { buildMarketJudgement, buildPriceGuide } from "./mi-same-candidates";
+import {
+  buildMarketJudgement,
+  buildPriceGuide,
+  type DomesticPriceEligibility,
+} from "./mi-same-candidates";
 // MI 2.0 PHASE 1 — 판매 판단의 근거를 4축으로 분해해 보여준다(새 판정 아님).
 import { computeRadar, type RadarSearchInterest, type RadarMatchTruth } from "@commerce/pricing";
 // MI-POLISH-2(CEO 지시, 2026-09-12) — MiVerdictAxes(판정 아래 축 세 줄)를 더
@@ -889,6 +893,8 @@ export interface PriceHistoryResponse {
    */
   candidateDomesticPrice?: OverseasPriceSummary | null;
   candidateOverseasPrice?: OverseasPriceSummary | null;
+  /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(구버전 응답에는 없다). */
+  domesticPriceEligibility?: DomesticPriceEligibility | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **참고가격 기준 예상 수익성**
@@ -900,12 +906,9 @@ export interface PriceHistoryResponse {
    *    `marketCase D` 에서도 **참고가격 기준** 으로는 비율을 낼 수 있다(CPO ③ 별도 축).
    * 🔴 `marginPercent === null` 은 **측정불가** 다(「0%」가 아니다).
    *
-   * 🔴🔴 **이 화면은 이 칸을 «읽지 않는다»**(RPP-POST-WIRING-1 · CPO 지시 ③).
-   *    GET 은 `geminiEvidence` 를 null 로 부르므로(B3-04 격리) 이 칸은 **항상 null** 이다
-   *    — 실측으로 고정돼 있다(`reference-profitability-production-wiring-1` W1).
-   *    🟢 화면이 쓰는 값은 **POST `/check` 응답**(`domesticReference` 의 짝)이다.
-   *    🔴 타입에 남겨 두는 이유는 **서버 응답에 실제로 존재하기 때문** 이다 —
-   *       지우면 응답 모양을 거짓으로 적게 된다.
+   * 🔵 MI-CONSISTENCY-03 ③ — **재진입(GET)에서 이 칸을 읽는다.** 「GET 은 항상 null」은
+   *    GET 이 저장 후보로 같은 집계를 돌리기 «전» 의 전제였다(실측: 재진입 응답에 값이 있다).
+   *    🟢 live(POST)가 있으면 POST 값, 없으면 이 칸 — `domesticReference` 와 같은 규칙이다.
    */
   referenceProfitability?: ReferenceProfitabilityResult | null;
   /** 🔴 WEEK-CLOSE — 미확정 필수 도착원가(서버 산출 그대로 · 화면은 계산하지 않는다). */
@@ -2079,6 +2082,10 @@ export interface MarketComparisonInput {
    * 🔴 `null` 은 **「아직 없다」** 이고 **실패가 아니다**(그 구분이 §5-⑤ 의 전부다).
    */
   costPriceKrw: number | null;
+  /** 🔵 MI-CONSISTENCY-02 ② — 서버 도착원가(`cost.landedCostKrw`). 권장가 기준 마진에만 쓴다. */
+  landedCostKrw?: number | null;
+  /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(서버 `domesticPriceEligibility` 그대로). */
+  domesticPriceEligibility?: DomesticPriceEligibility | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
   /**
@@ -2234,6 +2241,7 @@ export function buildJudgementSummaryInput(input: {
     unresolvedArrivalCosts: data.arrivalCostGate?.blocked ? data.arrivalCostGate.items.map((i) => i.label) : [],
     /** 🔴 WEEK-CLOSE 2차 — 「이름: 이유」 그대로(새 판정 0). */
     unreflectedArrivalCosts: (data.arrivalCostGate?.unreflected ?? []).map((i) => `${i.label}(${i.reason})`),
+    landedCostKrw: cost?.landedCostKrw ?? null,
     /**
      * ══════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 MI-SELLER-RESULT-UX-REFINE-1 C — **「가격 계산 기준」을 «사실» 로 공급한다**
@@ -2557,6 +2565,9 @@ export function DomesticPriceIntelligencePanel({
   const [overseasReference, setOverseasReference] = useState<OverseasPriceSummary | null>(null);
   /** 🔴 WU-056 — 국내 축도 같은 모양이다. **별 state** 다(권위 집계와 섞지 않는다). */
   const [domesticReference, setDomesticReference] = useState<OverseasPriceSummary | null>(null);
+  /** 🔵 MI-CONSISTENCY-01 ① — POST 응답의 국내 가격 집계 자격(GET 은 `data` 의 같은 칸). */
+  const [postDomesticPriceEligibility, setPostDomesticPriceEligibility] =
+    useState<DomesticPriceEligibility | null | undefined>(undefined);
   /**
    * 🔵 KIDS MI SPRINT 16 — **이번 분석(POST)의 해외 원가 검토** — 재고 확인 근거가 들어 있다.
    *    🔴 GET 은 재고 확인을 하지 않으므로(네트워크 0) 이 값이 있으면 화면은 이것을 우선한다.
@@ -2599,7 +2610,8 @@ export function DomesticPriceIntelligencePanel({
    * 🔴 `prev ??` 를 쓰지 않는다 — WU-030 계약(상품 A→B 에서 A 값이 남는다).
    */
   const [referenceProfitability, setReferenceProfitability] =
-    useState<ReferenceProfitabilityResult | null>(null);
+    /** 🔵 MI-CONSISTENCY-03 ③ — `undefined` = POST 응답을 아직 받지 않았다(재진입). `null` = POST 가 «없다» 고 했다. */
+    useState<ReferenceProfitabilityResult | null | undefined>(undefined);
 
   /**
    * 🔴🔴 WU-082 — **자동 1회차 응답을 참고 축 초기값으로 받는다.**
@@ -2648,6 +2660,9 @@ export function DomesticPriceIntelligencePanel({
     /** 🔵 A §4 — GET(재진입) 경로. 🔴 POST 쪽도 같이 세팅한다(한쪽만 하면 재분석에서 사라진다). */
     setMarketKrwComparison(j.marketKrwComparison ?? null);
     setDomesticReference(j.domesticReference ?? null);
+    setPostDomesticPriceEligibility(
+      (j as { domesticPriceEligibility?: DomesticPriceEligibility | null }).domesticPriceEligibility ?? null,
+    );
     /** 🔵 RPP-POST-WIRING-1 — 🔴 **바로 위 줄과 같은 응답·같은 수명** 이다(A 안의 전부). */
     setReferenceProfitability(j.referenceProfitability ?? null);
     setGeminiEvidence(j.domesticShop?.geminiEvidence ?? null);
@@ -2732,6 +2747,14 @@ export function DomesticPriceIntelligencePanel({
             ...(webSearchEvidence ?? []),
           ]
         : saved,
+      /**
+       * 🔵 MI-CONSISTENCY-01 ① — 행별 **MI 국내 가격 집계 자격**(같은 live 우선 규칙).
+       * 🔴 rows 를 바꾸지 않고 따로 싣는다 — 영역이 이 값으로 국내 가격대를 MI 와 «같은 집합» 으로 맞춘다.
+       */
+      domesticPriceEligibility:
+        postDomesticPriceEligibility !== undefined
+          ? postDomesticPriceEligibility
+          : (data?.domesticPriceEligibility ?? null),
       /**
        * ══════════════════════════════════════════════════════════════════════════
        * 🔴🔴🔴 PRODUCTION-WORKSPACE-VISIBLE-RESULT — **페이지를 열면 두 가격 블록이
@@ -2843,7 +2866,21 @@ export function DomesticPriceIntelligencePanel({
          결론은 이미 화면에 있으므로 **중복 출력하지 않는다**(CPO 명시). */
       sellerActionReasons: data?.sellerAction?.reasons ?? null,
       brandMarketProfile: data?.brandMarketProfile ?? null,
-      referenceProfitability,
+      /**
+       * 🔵 MI-CONSISTENCY-02 ② — 권장 판매가격 기준 마진을 계산할 도착원가(서버 `cost.landedCostKrw` 그대로).
+       * 🔴 화면이 원가를 다시 만들지 않는다 — 없으면 `null` 이고 마진 줄이 서지 않는다.
+       */
+      landedCostKrw: data?.cost?.landedCostKrw ?? null,
+      /**
+       * 🔵 MI-CONSISTENCY-03 ③ — **재진입(GET)도 저장된 수익성 결과를 쓴다.**
+       * 🔴 전에는 「GET 은 이 칸이 항상 null」이라는 전제로 POST state 만 실었다. 그러나
+       *    GET 이 저장 후보로 같은 집계를 돌리면서(MI-SOURCING-MARKET-PRICE-INTEGRATION)
+       *    값이 **실제로 온다**(실측 marginPercent 40.9) ⟹ 무시하면 위 결론과 반대 문구가 섰다.
+       * 🟢 규칙 — POST 응답을 받았으면(state ≠ `undefined`) POST 값, 받지 않았으면(재진입) GET 값.
+       *    🔴 두 값을 `??` 로 섞지 않는다 — POST 가 `null` 이라 했으면 GET 으로 덮지 않는다.
+       */
+      referenceProfitability:
+        referenceProfitability !== undefined ? referenceProfitability : (data?.referenceProfitability ?? null),
     };
   }, [
     autoChecking,
@@ -2900,6 +2937,11 @@ export function DomesticPriceIntelligencePanel({
     /* 🔵 S5-WIRE-3 — 🔴 같은 함정(다섯 번 밟았다). deps 에 없으면 영원히 안 선다. */
     data?.sellerAction?.reasons,
     data?.brandMarketProfile,
+    /** 🔵 MI-CONSISTENCY-01·02·03 — 🔴 deps 에 없으면 GET 응답이 와도 반영되지 않는다(같은 함정). */
+    postDomesticPriceEligibility,
+    data?.domesticPriceEligibility,
+    data?.cost?.landedCostKrw,
+    data?.referenceProfitability,
     data === null,
   ]);
   const onMarketComparisonChangeRef = useRef(onMarketComparisonChange);
@@ -3286,6 +3328,9 @@ export function DomesticPriceIntelligencePanel({
         /** 🔵 A §4 — POST(🔄 다시 분석) 경로. */
         setMarketKrwComparison(json.marketKrwComparison ?? null);
         setDomesticReference(json.domesticReference ?? null);
+        setPostDomesticPriceEligibility(
+          (json as { domesticPriceEligibility?: DomesticPriceEligibility | null }).domesticPriceEligibility ?? null,
+        );
         /**
          * 🔵 RPP-POST-WIRING-1 — 🔴 **「🔄 다시 분석」 경로에도 같은 줄이 필요하다.**
          *    여기를 빼먹으면 셀러가 다시 분석했을 때 **참고가격은 갱신되는데 수익성만

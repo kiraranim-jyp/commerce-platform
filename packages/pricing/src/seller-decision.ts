@@ -18,6 +18,7 @@
  * 시장 신호가 아무리 좋아도 가격이 나쁘면 판매 추천이 될 수 없다.
  */
 import type { MarketSignal, MarketSignalLevel } from "./market-signals";
+import { MARGIN_BASIS_MARKET_LABEL } from "./market-signals";
 import type { MarketCaseCode } from "./price-recommendation";
 import type { SellerFacingVerdictCode } from "./representative-seller-decision";
 
@@ -106,6 +107,12 @@ export interface BuildDecisionFactorsInput {
   /** recommendation.estimatedMarginPercent를 그대로 받는다 — 여기서 마진을
    * 다시 계산하지 않는다(P-29 단일 소스 원칙). */
   estimatedMarginPercent: number | null;
+  /**
+   * 🔵 MI-CONSISTENCY-02 ② — 위 마진이 계산된 «판매가격»(recommendation.recommendedPrice).
+   * 🔴 셀러 화면의 등록 가격(권장 판매가격)과 다른 가격일 수 있으므로 문장에 기준을 함께 적는다.
+   *    없으면 기존 문장 그대로다(다른 소비처 영향 0).
+   */
+  marginBasisPriceKrw?: number | null;
   signals: MarketSignal[];
 }
 
@@ -114,11 +121,15 @@ export interface BuildDecisionFactorsInput {
 function priceProfitabilityFactor(
   marketCase: MarketCaseCode | null,
   marginPercent: number | null,
+  basisPriceKrw: number | null = null,
 ): { level: MarketSignalLevel; detail: string } {
+  /** 🔵 MI-CONSISTENCY-02 ② — 기준 가격이 있으면 「어느 가격에서의 마진인가」를 같이 적는다. */
+  const est = (p: number) =>
+    basisPriceKrw != null && basisPriceKrw > 0 ? `${MARGIN_BASIS_MARKET_LABEL} 기준 예상 ${p}%` : `예상 ${p}%`;
   if (marketCase === "A") {
     return {
       level: "high",
-      detail: marginPercent != null ? `목표 마진 확보 가능 (예상 ${marginPercent}%)` : "목표 마진 확보 가능",
+      detail: marginPercent != null ? `목표 마진 확보 가능 (${est(marginPercent)})` : "목표 마진 확보 가능",
     };
   }
   if (marketCase === "B") {
@@ -126,7 +137,7 @@ function priceProfitabilityFactor(
       level: "medium",
       detail:
         marginPercent != null
-          ? `손실은 아니지만 목표 마진 미달 (예상 ${marginPercent}%)`
+          ? `손실은 아니지만 목표 마진 미달 (${est(marginPercent)})`
           : "손실은 아니지만 목표 마진 미달",
     };
   }
@@ -153,7 +164,7 @@ const FACTOR_LABEL: Record<DecisionFactorKey, string> = {
 
 export function buildDecisionFactors(input: BuildDecisionFactorsInput): DecisionFactor[] {
   const signalOf = (key: MarketSignal["key"]) => input.signals.find((s) => s.key === key);
-  const price = priceProfitabilityFactor(input.marketCase, input.estimatedMarginPercent);
+  const price = priceProfitabilityFactor(input.marketCase, input.estimatedMarginPercent, input.marginBasisPriceKrw ?? null);
   const domestic = domesticPriceFactor(input.marketCase);
   const interest = signalOf("searchInterest");
   const competition = signalOf("domesticPresence");
