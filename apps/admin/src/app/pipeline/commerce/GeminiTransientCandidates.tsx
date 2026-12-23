@@ -16,6 +16,7 @@
  * ```
  * 🟢 **표시만 한다.** 서버가 이미 낸 값을 옮기고, 없는 값은 「미확인」으로 적는다.
  */
+import { restoreStoredCandidateUrl } from "@/lib/restore-stored-url";
 import type { JSX, ReactNode } from "react";
 /**
  * 🔴🔴 WU-028 — 매칭 등급의 **말(label)** 은 이 파일이 owner 다(`MATCHING-UNIFY-1`).
@@ -1027,7 +1028,7 @@ export function ReviewHistorySection({
               <div className="mt-1 flex items-baseline justify-between gap-2">
                 <a
                   data-testid="rh-url"
-                  href={r.candidateUrl}
+                  href={restoreStoredCandidateUrl(r.candidateUrl)}
                   target="_blank"
                   rel="noreferrer noopener"
                   className="truncate text-[11px] text-text-tertiary underline"
