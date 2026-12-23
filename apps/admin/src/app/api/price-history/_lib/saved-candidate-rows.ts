@@ -1,4 +1,5 @@
 import type { CandidateReviewRow, ReviewSource } from "./candidate-review";
+import { restoreStoredCandidateUrl } from "@/lib/restore-stored-url";
 import { isExcludedCandidate, isExcludedOriginBrand } from "@commerce/crawler";
 
 /**
@@ -178,7 +179,8 @@ export function toSavedCandidateRows(rows: readonly CandidateReviewRow[]): Saved
        *    🔴 금액·통화·tier 는 그대로 싣는다(후보는 사라지지 않고 「상세 검증 전」으로 보인다).
        */
       priceStatus: r.priceStatus ?? UNRECORDED_PRICE_STATUS,
-      discoveredUrl: r.candidateUrl,
+      /** 🔵 URL-RESTORE-01 — 재진입 카드 링크(= 셀러가 여는 주소). 저장 키는 소문자이고 고도몰 `goodsNo` 만 되돌린다. */
+      discoveredUrl: restoreStoredCandidateUrl(r.candidateUrl),
       crossSellerVerdict: r.systemVerdict,
       matchTruth: r.matchTruth,
       /**
