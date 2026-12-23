@@ -5,6 +5,7 @@ import {
   stockRecordBasis,
   type StockEvidenceRecord,
 } from "./overseas-stock-probe";
+import { restoreStoredCandidateUrl } from "@/lib/restore-stored-url";
 import { canonicalizeProductUrl } from "@commerce/crawler";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 
@@ -408,7 +409,8 @@ export async function listReviewedSameUrls(input: {
     const key = reviewKey(r.candidateUrl);
     if (seen.has(key)) continue;
     seen.add(key);
-    urls.push(r.candidateUrl);
+    /** 🔵 URL-RESTORE-01 — 저장 키는 소문자다. **열 주소** 만 고도몰 `goodsNo` 를 되돌린다(저장값 불변). */
+    urls.push(restoreStoredCandidateUrl(r.candidateUrl));
     if (urls.length >= input.limit) break;
   }
   return urls;
