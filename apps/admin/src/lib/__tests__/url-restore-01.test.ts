@@ -109,6 +109,15 @@ describe("URL-RESTORE-01 — 진입 경로", () => {
     expect(html).not.toContain(`href="${STORED.mushMonster}"`);
   });
 
+  it("P-4 재진입 저장 후보 카드 — 셀러가 여는 주소가 복원된다 · 키는 같다", async () => {
+    const { toSavedCandidateRows } = await import("../../app/api/price-history/_lib/saved-candidate-rows");
+    const [row] = toSavedCandidateRows([
+      { candidateUrl: STORED.mushMonster, candidateDomain: "beaumonde.co.kr", source: "SELLER_URL", humanVerdict: "SAME" } as never,
+    ]);
+    expect(row.discoveredUrl).toBe("https://www.beaumonde.co.kr/goods/goods_view.php?goodsNo=1000014013");
+    expect(reviewKey(row.discoveredUrl)).toBe(STORED.mushMonster);
+  });
+
   it("P-3 🔴 범위 잠금 — 복원은 «여는» 두 자리에만 있고 저장 경로엔 없다", () => {
     const root = join(__dirname, "..", "..");
     const review = readFileSync(join(root, "app/api/price-history/_lib/candidate-review.ts"), "utf8");
