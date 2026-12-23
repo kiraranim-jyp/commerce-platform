@@ -51,6 +51,14 @@ const OFFICIAL_STORE_BRANDS: Record<string, string> = {
   "bobochoses.com": "Bobo Choses",
 };
 
+/**
+ * 🔵 IDENTITY-CODE-01 — 위 표를 **읽기만** 하는 조회 함수(표 항목 추가 0).
+ * 🔴 브랜드를 «만들지» 않는다 — cross-seller 가 「이 페이지가 브랜드 공식몰인가」를 묻는 데만 쓴다.
+ */
+export function officialStoreBrandForHost(host: string): string | null {
+  return OFFICIAL_STORE_BRANDS[host.toLowerCase().replace(/^www\./, "")] ?? null;
+}
+
 const SEASON_CODE_ONLY_RE = /^(ss|aw|fw|pe)\d{2}$/i;
 
 /* ───────────────────────── Shopify(브랜드 공식몰/편집샵) ───────────────────────── */

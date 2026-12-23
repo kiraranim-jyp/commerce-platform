@@ -72,13 +72,19 @@ describe("A-조합. 🔵 세션 4 — 막는가 / 막지 않는가(CPO 최종 �
     expect(onlyBlockers(x, y)).toContain("COLOR_VARIANT");
   });
   /** 🔵 CPO 최종 판정 C(세션 5) — 「품번 불일치 + 색상 불일치 ⟹ 차단」 불승인: 브랜드+정확한 상품명이면 SAME 이고 두 차이는 각각 관측 근거로 보존한다. */
-  it("🔵 상품명 조합 + 품번이 서로 다름 + 색상 이름 다름 ⟹ SAME · 두 차이는 각각 근거로 남는다", () => {
+  /**
+   * 🔵🔵 IDENTITY-CODE-01(CPO 결정 2026-12-23) — AW26MS185 ↔ AW26MS199 는 같은 품번 체계의 서로 다른 일련번호다
+   *    ⟹ 브랜드+상품명만으로 SAME 이 아니다. 공식몰 근거가 없으므로 **보류**(`MODEL_CODE_SERIAL`). 두 차이는 그대로 남는다.
+   */
+  it("🔵 상품명 조합 + 같은 체계의 다른 품번 + 색상 이름 다름 ⟹ 보류 · 두 차이는 각각 근거로 남는다", () => {
     const x = { ...base, colorText: "Grey Melange" };
     const y = { ...base, brandModelCode: "AW26MS199", colorText: "Graystone" };
     const m = compareCrossSellerProducts(x, y);
-    expect(m.verdict).toBe("SAME");
-    expect(m.identityBasis).toBe("BRAND_NAME");
-    expect((m.observedDifferences ?? []).map((o) => o.blocker)).toContain("COLOR_VARIANT");
+    expect(m.verdict).not.toBe("SAME");
+    expect(m.verdict).not.toBe("CONFLICT");
+    expect(m.identityBasis).toBeNull();
+    expect(m.blockers.map((o) => o.blocker)).toContain("MODEL_CODE_SERIAL");
+    expect(m.blockers.map((o) => o.blocker)).toContain("COLOR_VARIANT");
     expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
   });
 });
