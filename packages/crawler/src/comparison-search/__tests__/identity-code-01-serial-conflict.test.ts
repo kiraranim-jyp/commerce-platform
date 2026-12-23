@@ -164,3 +164,33 @@ describe("IDENTITY-CODE-01 ⒟ 사람 DIFFERENT/SIMILAR 기록은 SAME 으로 �
     }
   });
 });
+
+describe("IDENTITY-CODE-02 — 근거 문구가 Evidence 와 일치한다(판정 불변)", () => {
+  const AGE = "연령 라인 차이 가능성";
+  const text = (m: ReturnType<typeof compareCrossSellerProducts>) =>
+    JSON.stringify([...m.reasons, ...m.blockers.map((b) => b.detail)]);
+
+  it("T-1 🔴 AC110 ↔ AC111(같은 라인) — 연령 라인 문구가 없고 같은 라인의 다른 품번이라고 적는다", () => {
+    const m = compareCrossSellerProducts(RESELLER_ORIGIN, JUNIOR_AC111);
+    expect(text(m)).not.toContain(AGE);
+    expect(text(m)).toContain("같은 라인의 서로 다른 품번");
+    /** 판정은 IDENTITY-CODE-01 그대로(보류). */
+    expect(m.verdict).not.toBe("SAME");
+    expect(blockerNames(m)).toContain("MODEL_CODE_SERIAL");
+    expect(blockerNames(m)).toContain("MODEL_CODE_AGE_LINE");
+  });
+
+  it("T-2 🟢 AC009 ↔ AB040(라인 문자가 다르다) — 기존 연령 라인 문구를 유지하고 판정도 SAME 그대로", () => {
+    const origin = facts({ brand: "Bobo Choses", title: "Hug Hairy Monster T-shirt", brandModelCode: "B226AC009" });
+    const baby = facts({
+      brand: "Bobo Choses",
+      title: "Bobo Choses Baby Hug Hairy Monster T-Shirt",
+      brandModelCode: "B226AB040",
+      audienceSignals: ["baby"],
+    });
+    const m = compareCrossSellerProducts(origin, baby);
+    expect(text(m)).toContain(AGE);
+    expect(m.verdict).toBe("SAME");
+    expect(m.identityBasis).toBe("BRAND_NAME");
+  });
+});

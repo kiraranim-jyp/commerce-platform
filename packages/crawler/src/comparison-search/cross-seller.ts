@@ -549,6 +549,17 @@ function sameCodeLineDifferentSerial(a: string | null, b: string | null): boolea
   return ma[1] === mb[1] && ma[2]!.length === mb[2]!.length;
 }
 
+/**
+ * 🔵 IDENTITY-CODE-02 — 두 품번의 **라인 문자**(숫자를 뺀 글자 골격)가 다른가. 문구 선택 전용 · 판정에 쓰지 않는다.
+ *    B226AC009 ↔ B226AB040 → `BAC` ≠ `BAB` ⟹ true(연령 라인 문구 유지) · B226AC110 ↔ B226AC111 → false.
+ * 🔴 한쪽이 비면 true — 기존 문구를 그대로 둔다(근거 없이 바꾸지 않는다).
+ */
+function codeLineLettersDiffer(a: string | null, b: string | null): boolean {
+  if (!a || !b) return true;
+  const letters = (c: string) => c.toUpperCase().replace(/[^A-Z]/g, "");
+  return letters(a) !== letters(b);
+}
+
 /** 🔵 IDENTITY-CODE-01 — 이 페이지가 **브랜드 공식몰**(기존 관측 표 `OFFICIAL_STORE_BRANDS`)이고 그 브랜드의 상품인가. */
 function isOfficialStorePage(f: ProductFacts): boolean {
   let host: string;
@@ -1212,10 +1223,18 @@ export function compareCrossSellerProducts(
      *  (기존 계약 cross-seller-matching 이 그 목록을 단언한다 — 그 단언이 맞다). */
     conflicts.push({ conflict: "MODEL_CODE", detail: `모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode}` });
   }
+  /**
+   * 🔵 IDENTITY-CODE-02(CPO 승인 2026-12-23) — **문구만** 고친다. 「연령 라인 차이 가능성」은 품번의 **라인 문자**
+   *    (AC ↔ AB 처럼)가 실제로 다를 때만 쓴다. 라인 문자가 같으면(AC110 ↔ AC111) 그 설명은 Evidence 와 어긋난다.
+   * 🔴 blocker 코드(`MODEL_CODE_AGE_LINE`)·판정·가격 집계는 **불변** — 바뀌는 것은 detail·reasons 문장뿐이다.
+   */
+  const ageLineNote = codeLineLettersDiffer(x.brandModelCode, y.brandModelCode)
+    ? "핵심 상품명이 같아 연령 라인 차이 가능성"
+    : "핵심 상품명은 같지만 같은 라인의 서로 다른 품번(연령 라인 차이 아님)";
   if (ageLineDesignMatch) {
     blockers.push({
       blocker: "MODEL_CODE_AGE_LINE",
-      detail: `모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode} — 핵심 상품명이 같아 연령 라인 차이 가능성`,
+      detail: `모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode} — ${ageLineNote}`,
     });
   }
 
@@ -1734,7 +1753,7 @@ export function compareCrossSellerProducts(
      *    조용히 완화하면 다음 사람이 「품번이 같아서 통과했다」고 읽는다.
      */
     ...(ageLineDesignMatch
-      ? [`관측: 모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode} — 핵심 상품명이 같아 연령 라인 차이 가능성으로 남긴다`]
+      ? [`관측: 모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode} — ${ageLineNote}으로 남긴다`]
       : []),
   ];
 
