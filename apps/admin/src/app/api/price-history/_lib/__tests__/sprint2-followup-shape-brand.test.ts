@@ -151,9 +151,9 @@ describe("D. 🔴 완화가 아니다 — 모르는 이름·다른 브랜드는 
 /* ═══════════ E. 구조 — 등록부를 늘리지 않았고, 추출을 바꾸지 않았다 ═══════════ */
 
 describe("E. 기존 자산 재사용만 (CPO 금지 전수)", () => {
-  it("E-1 🔴 alias 등록부가 **4건 그대로** 다(신규 등록 0)", () => {
+  it("E-1 🔴 이 WU 는 alias 를 등록하지 않았다 — 이후 실측 1건(IDENTITY-BRAND-01 · Louise Misha)만 더해져 5건", () => {
     const entries = ALIAS_CODE.match(/\{\s*brand:\s*"/g) ?? [];
-    expect(entries.length).toBe(4);
+    expect(entries.length).toBe(5);
     expect(ALIAS_CODE).toContain('{ brand: "Bobo Choses", alias: "보보쇼즈" }');
   });
 
