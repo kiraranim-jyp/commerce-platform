@@ -112,9 +112,9 @@ describe("IDENTITY-EVIDENCE-API-UI-1 §1 — 한글·라틴 표기 비교", () =
     expect(summary).toContain("findBrandAliasMentions");
     expect(summary).toContain("brandIdentitiesCompatible");
     expect(summary).toContain("buildCoreTitleTokens");
-    /** 🔴 등록부 크기 불변 — 브랜드 **4**. */
+    /** 🔴 이 WU 는 등록부 크기를 바꾸지 않았다. 🔵 IDENTITY-BRAND-01(2026-12-23)이 실측 1건(Louise Misha)을 더해 **5**. */
     const rows = read("packages/crawler/src/comparison-search/brand-alias.ts").match(/\{\s*brand:\s*"/g) ?? [];
-    expect(rows).toHaveLength(4);
+    expect(rows).toHaveLength(5);
   });
 });
 

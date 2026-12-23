@@ -40,6 +40,18 @@ const BRAND_ALIASES: BrandAlias[] = [
    * 🔴 브랜드당 alias **1개** — 「보보초스」 같은 다른 표기는 **실측 전까지 넣지 않는다**.
    */
   { brand: "Bobo Choses", alias: "보보쇼즈" },
+  /**
+   * 🔵 IDENTITY-BRAND-01(CPO 2026-12-23) — **실측 1건 등록**(WU-151 과 같은 규칙).
+   *
+   * 실측(2026-12-23 · Jasmina Coat GRI-W26-R0300):
+   * ```
+   * beaumonde.co.kr  og:title 「**루이스미샤** 26FW 아동 자스미나 코트 … GRI-W26-R0300」 · 본문 「루이스미샤」 58회
+   * littleluna.co.kr og:title 「[**루이스미샤**] REVERSIBLE COAT JASMINA (GRI-W26-R0300)」 · 본문 32회
+   * 다른 표기(루이즈미샤 · 루이스 미샤) 0회 · 원상품 brand.value 「Louise Misha」 21건
+   * ```
+   * 🔴 그 전에는 품번이 맞는 국내 동일상품이 `CANDIDATE_BRAND_UNCONFIRMED` 로 **보류** 됐다(Production).
+   */
+  { brand: "Louise Misha", alias: "루이스미샤" },
 ];
 
 // match.ts의 normalizeText와 동일한 원리(NFKD + 결합 발음기호 제거 + 소문자) —

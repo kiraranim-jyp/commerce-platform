@@ -295,11 +295,12 @@ describe("BRAND-1 §4 — 확정 브랜드 불변 / 금지 잠금", () => {
     }
   });
 
-  it("④-4 🔴 등록부에 **별칭을 추가하지 않았다** — 브랜드 4 · 브랜드당 alias 1", () => {
+  it("④-4 🔴 BRAND-1 은 등록부에 **별칭을 추가하지 않았다** — 브랜드당 alias 1 · 이후 추가는 실측 근거가 있는 것뿐", () => {
     const src = read("packages/crawler/src/comparison-search/brand-alias.ts");
     const rows = src.match(/\{\s*brand:\s*"/g) ?? [];
-    expect(rows).toHaveLength(4);
-    for (const known of ["Pèpè Shoes", "Emile et Ida", "Konges Slojd Clothing", "Bobo Choses"]) {
+    /** 🔵 IDENTITY-BRAND-01(2026-12-23) 이 실측 1건(Louise Misha ↔ 루이스미샤)을 더했다 — 4 → 5. */
+    expect(rows).toHaveLength(5);
+    for (const known of ["Pèpè Shoes", "Emile et Ida", "Konges Slojd Clothing", "Bobo Choses", "Louise Misha"]) {
       expect(isKnownProductBrand(known)).toBe(true);
     }
   });
