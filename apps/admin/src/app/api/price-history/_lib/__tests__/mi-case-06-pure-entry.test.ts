@@ -54,7 +54,8 @@ describe("MI-CASE-06 — 추천 입력의 순수 진입점", () => {
     const r = buildRecommendationFromInput(GT_FIXTURE_INPUT);
     /** 🔴 `priceForMargin = round(cost / (1 − m/100))` — 그 산술을 그대로 고정한다. */
     expect(r.minimumPrice).toBe(99809); // 89,828 / 0.90
-    expect(r.targetPrice).toBe(102077); // 89,828 / 0.88
+    /** 🔵 MI-CODE-01 ③(D5) — 목표가는 수수료 차감 후 목표 마진: 89,828 / (1 − 0.10 − 0.12). 예전 `/ 0.88` = 102,077. */
+    expect(r.targetPrice).toBe(115164); // 89,828 / 0.78
     expect(r.marketCase).toBe("D"); // domesticBasis !== "EXACT"
     /** 🔴 CASE D 는 **억지 추천가를 만들지 않는다**. */
     expect(r.recommendedPrice).toBeNull();

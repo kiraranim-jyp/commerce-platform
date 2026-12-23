@@ -1,6 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import type { PriceObservationRecord, PriceObservationSource, ShippingPolicyStatus } from "@commerce/pricing";
-import { isShippingPolicyStatus, resolveShippingPolicy } from "@commerce/pricing";
+import { convertToKrwStrict, isShippingPolicyStatus, resolveShippingPolicy } from "@commerce/pricing";
 
 /**
  * N-4.01 Part E/I(대표님 지시) — price_observations(마이그레이션
@@ -349,6 +349,57 @@ export function isLatestOriginCheckUnverified<
   const latest = records.reduce((m, r) => (r.checkedAt > m ? r.checkedAt : m), records[0].checkedAt);
   const batch = records.filter((r) => r.checkedAt === latest);
   return !batch.some(isVerifiedOriginCostRow);
+}
+
+/**
+ * 🔵🔵 MI-CODE-01(CPO 확정 2026-12-24) — **원가로 쓸 최신 원본 관측과 그 원가(원화)를 한 곳에서 정한다.**
+ *
+ * ① **최신 관측이 품절이면 원가가 아니다**(`SOLD_OUT`). 더 오래된 비품절 관측이나 스냅샷 정적 가격으로
+ *    대체하지 않는다 — 호출부는 원가·착지원가·권장가·마진·순이익을 전부 미확정으로 둔다.
+ *    🔴 `soldOut === null`(재고 확인 실패·미지원)은 품절이 **아니다** — UNKNOWN 정책 그대로 원가로 쓴다.
+ * ② **환율은 분석 시점 환율 하나다.** 관측의 `priceKrw` 는 «관측 당시» 환율로 고정된 값이라 원가에 쓰지 않는다.
+ *    원래 통화 금액을 `rates`(같은 분석에서 착지원가·권장가·마진이 쓰는 그 환율표)로 바꾼다.
+ *    🔴 환율을 모르는 통화는 원화를 지어내지 않는다(`costKrw: null`).
+ * 🟢 관측이 없으면 `NONE` — 기존 정적 경로(스냅샷 가격 + priceValidity 게이트)가 그대로 답한다.
+ */
+export type OriginCostQuoteStatus = "ELIGIBLE" | "SOLD_OUT" | "NONE";
+export interface OriginCostQuote<T> {
+  status: OriginCostQuoteStatus;
+  observation: T | null;
+  /** 원래 통화 금액(분석 시점 환율로 바꿀 입력). */
+  amount: number | null;
+  currency: string | null;
+  /** `amount` × 분석 시점 환율. */
+  costKrw: number | null;
+}
+export function resolveOriginCostQuote<
+  T extends {
+    soldOut: boolean | null;
+    currency: string;
+    priceAmount: number | null;
+    priceKrw: number | null;
+    salePriceKrw: number | null;
+    exchangeRate: number | null;
+  },
+>(history: T[], rates: Record<string, number> | undefined): OriginCostQuote<T> {
+  const head = history[0];
+  if (head == null) return { status: "NONE", observation: null, amount: null, currency: null, costKrw: null };
+  if (head.soldOut === true) return { status: "SOLD_OUT", observation: head, amount: null, currency: null, costKrw: null };
+  const currency = (head.currency ?? "").toUpperCase();
+  const num = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const priceKrw = num(head.priceKrw);
+  const saleKrw = num(head.salePriceKrw);
+  const obsRate = num(head.exchangeRate);
+  let amount: number | null;
+  if (currency === "KRW") amount = saleKrw ?? priceKrw ?? num(head.priceAmount);
+  else if (saleKrw != null && priceKrw != null && saleKrw !== priceKrw && obsRate != null && obsRate > 0)
+    /** 할인가는 원화로만 저장된다 — 관측 당시 환율로 «원래 통화 금액» 을 되돌린 뒤 분석 시점 환율을 다시 곱한다. */
+    amount = Math.round((saleKrw / obsRate) * 100) / 100;
+  else amount = num(head.priceAmount);
+  if (amount == null || amount <= 0 || !currency)
+    return { status: "ELIGIBLE", observation: head, amount: null, currency: currency || null, costKrw: null };
+  const converted = convertToKrwStrict(amount, currency, rates);
+  return { status: "ELIGIBLE", observation: head, amount, currency, costKrw: converted?.amountKrw ?? null };
 }
 
 /** market_code는 null과 ""(로케일 프리픽스 없는 기본 요청) 두 형태로 "시장

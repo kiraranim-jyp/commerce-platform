@@ -15,7 +15,12 @@ import {
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { resolveNaverContext } from "../../naver/_lib/resolve-context";
 import { getRegisteredPlatforms } from "./registration-status";
-import { getPriceHistory, isLatestOriginCheckUnverified, selectCostBasisOriginObservations } from "../../price-history/_lib/price-observations";
+import {
+  getPriceHistory,
+  isLatestOriginCheckUnverified,
+  resolveOriginCostQuote,
+  selectCostBasisOriginObservations,
+} from "../../price-history/_lib/price-observations";
 import { computeChecklistReadiness, computeNaverPayloadReadiness } from "../../../pipeline/commerce/readiness";
 import {
   buildPriorityItems,
@@ -120,6 +125,8 @@ const EMPTY_PRICE_SUMMARY: SnapshotPriceSummary = {
 async function computePriceSummaryForSnapshot(
   snapshotId: string,
   product: CanonicalProduct,
+  /** 🔵 MI-CODE-01 — 분석 시점 환율(호출부가 1회 받은 값). 없으면 외화 원가를 지어내지 않는다(null). */
+  rates?: Record<string, number>,
 ): Promise<SnapshotPriceSummary> {
   const currentSellingPriceKrw = product.priceOverrideKrw?.value ?? null;
   const [originRecords, domesticShopHistory, naverShoppingHistory, domesticLinks] = await Promise.all([
@@ -141,7 +148,9 @@ async function computePriceSummaryForSnapshot(
   // 읽으면 "판매 가능"과 "마진"이 서로 다른 근거 위에 서게 된다.
   /** 🔴 MI-COST-BASIS-GUARD — MI 와 같은 규칙(원본가 미검증이면 원가 미확정). */
   const originHistory = isLatestOriginCheckUnverified(originRecords) ? [] : selectCostBasisOriginObservations(originRecords);
-  const costPriceKrw = originHistory[0]?.priceKrw ?? null;
+  /** 🔵 MI-CODE-01 — MI 와 같은 함수: 최신 원본이 품절이면 원가 미확정 · 외화는 분석 시점 환율. */
+  const originCostQuote = resolveOriginCostQuote(originHistory, rates);
+  const costPriceKrw = originCostQuote.status === "ELIGIBLE" ? originCostQuote.costKrw : null;
   const domesticRecords = [...domesticShopHistory, ...naverShoppingHistory];
   /**
    * 🔴 P0-D.3 STEP 1(CEO 지시, 2026-09-20) — **대시보드도 EXACT 와 COMPARISON 을
@@ -409,11 +418,13 @@ export async function computeSnapshotReadiness(
   /* PRODUCT-INFO-UX-06 — 호출부가 이미 읽어 둔 workspace 에서 그대로 받는다
      (여기서 다시 조회하면 대시보드가 스냅샷마다 DB 를 한 번 더 왕복한다). */
   detailOverride?: ProductDetailOverride | null,
+  /** 🔵 MI-CODE-01 — 분석 시점 환율. 대시보드는 목록 전체에 1회만 받아 넘긴다. */
+  rates?: Record<string, number>,
 ): Promise<SnapshotReadiness> {
   const priceValid = isOriginalPriceUsable(product);
   const [registeredPlatforms, price] = await Promise.all([
     getRegisteredPlatforms(snapshotId),
-    computePriceSummaryForSnapshot(snapshotId, product),
+    computePriceSummaryForSnapshot(snapshotId, product, rates),
   ]);
 
   const platforms = await Promise.all(

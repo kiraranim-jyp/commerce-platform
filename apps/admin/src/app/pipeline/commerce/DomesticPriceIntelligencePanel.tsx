@@ -750,7 +750,7 @@ export interface PriceHistoryResponse {
      * 통화×환율 폴백) / null(이 필드 도입 이전 관측). */
     costBasis: "KR_MARKET" | "ORIGIN_FX" | null;
     /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유. 구버전 응답에는 없다(undefined). */
-    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -2093,7 +2093,7 @@ export interface MarketComparisonInput {
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(서버 `domesticPriceEligibility` 그대로). */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵 CORE-NEXT STEP 4 ① — **B(시장가격) 두 칸.** 🔴 A 와 합치지 않는다

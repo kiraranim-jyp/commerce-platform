@@ -2055,9 +2055,14 @@ export function CommerceWorkspace({
    * 같은 숫자로 따라온다. 입력 중에만 잠깐 다른 것은 "저장 전/후"라는 사실
    * 그대로이지 두 공식이 갈라진 것이 아니다.
    */
+  /** 🔵 MI-CODE-01 — 서버가 원가를 확정하지 못했으면(원본 품절·원본가 미검증) 권장 판매가격을 만들지 않는다.
+   *  🔴 정적 스냅샷 가격으로 «확정» 권장가를 세우지 않는다 — 이 변수를 받는 세 자리가 함께 비워진다. */
+  const costUnresolvedForRecommendation = marketComparison?.costUnresolvedReason != null;
   const recommendedPriceKrw = useMemo(
     () =>
-      resolveListingPrice(
+      costUnresolvedForRecommendation
+        ? null
+        : resolveListingPrice(
         {
           priceOverrideKrw: null,
           originalAmount: product.price.value.amount,
@@ -2068,7 +2073,7 @@ export function CommerceWorkspace({
         exchangeRates?.rates,
         priceRoundingUnit ?? undefined,
       ).priceKrw,
-    [product, exchangeRates, priceRoundingUnit],
+    [product, exchangeRates, priceRoundingUnit, costUnresolvedForRecommendation],
   );
 
   /**

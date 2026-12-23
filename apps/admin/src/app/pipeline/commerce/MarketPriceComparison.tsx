@@ -37,6 +37,7 @@ import {
   nextStepLines,
   /** 🟢 CORE-2AO-R2 — 1차에서 내려온 비용 축 줄들(상세에서 선다). */
   costHoldLines,
+  COST_SOURCE_SOLD_OUT_NOTE,
   COST_SOURCE_UNVERIFIED_NOTE,
   PRICE_DETAIL_FOLD_LABEL,
   priceBasisLines,
@@ -455,7 +456,7 @@ export interface MarketPriceComparisonProps {
    */
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | null;
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 권장 판매가격**(CPO 확정 2026-10-26)
@@ -619,8 +620,10 @@ export function MarketPriceComparison({
   const rows = applyDomesticPriceEligibility(rowsInput, domesticPriceEligibility);
   /** 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 «확정» 권장가로 내세우지 않는다(값을 바꾸지 않고 비운다). */
   const arrivalCostBlocked = unresolvedArrivalCosts.length > 0;
-  const recommendedPriceKrw = arrivalCostBlocked ? null : recommendedPriceKrwInput;
-  const onApplyRecommendedPrice = arrivalCostBlocked ? undefined : onApplyRecommendedPriceInput;
+  /** 🔵 MI-CODE-01 — 원가가 미확정(원본 품절·원본가 미검증)이면 권장가를 «확정» 값으로 내세우지 않는다. */
+  const costUnresolved = costUnresolvedReason != null;
+  const recommendedPriceKrw = arrivalCostBlocked || costUnresolved ? null : recommendedPriceKrwInput;
+  const onApplyRecommendedPrice = arrivalCostBlocked || costUnresolved ? undefined : onApplyRecommendedPriceInput;
   const domestic = selectMiSameCandidates(rows, "KR");
   const overseas = selectMiSameCandidates(rows, "OVERSEAS");
   /**
@@ -1430,6 +1433,11 @@ export function MarketPriceComparison({
       {costUnresolvedReason === "SOURCE_PRICE_NOT_VERIFIED" && (
         <p data-testid="market-cost-unresolved" className="mt-3 text-[11px] font-medium text-text-secondary">
           {COST_SOURCE_UNVERIFIED_NOTE}
+        </p>
+      )}
+      {costUnresolvedReason === "SOURCE_SOLD_OUT" && (
+        <p data-testid="market-cost-sold-out" className="mt-3 text-[11px] font-medium text-text-secondary">
+          {COST_SOURCE_SOLD_OUT_NOTE}
         </p>
       )}
       {(nextSteps.length > 0 || recommendedPriceKrw != null) && (
