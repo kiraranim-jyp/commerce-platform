@@ -102,8 +102,9 @@ describe("SPRINT2-① 환율 미확인 원가 차단", () => {
       domesticLowestPriceKrw: 300000,
       domesticAveragePriceKrw: 300000,
     } as never);
-    expect(r.marketCase).toBe("A");
-    expect(r.recommendedPrice).toBe(297000);
-    expect(r.estimatedMarginPercent).toBe(32.7);
+    /** 🔵 MI-CODE-01 ③(D5) — 목표가 200,000 / (1 − 0.10 − 0.30) = 333,333 > 시장가 300,000 ⟹ CASE B(예전 `/0.70` 기준 A). 대조군의 뜻(정상 원가는 계산된다)은 그대로다. */
+    expect(r.marketCase).toBe("B");
+    expect(r.recommendedPrice).toBe(300000);
+    expect(r.estimatedMarginPercent).toBe(33.3);
   });
 });

@@ -3063,6 +3063,10 @@ export function nextStepLines(hasMarketPrice: boolean): string[] {
  * 🔴 **계산 0** — 이 줄들은 「무엇이 비어 있는지」만 말한다.
  */
 /** 🔴 MI-COST-BASIS-GUARD — 원본가를 확인하지 못해 원가를 확정하지 않았다는 사실(한국 표시가는 원가가 아니다). */
+/** 🔵 MI-CODE-01 — 최신 원본 관측이 품절이라 원가를 인정하지 않았다는 사실(과거 가격으로 대체하지 않는다). */
+export const COST_SOURCE_SOLD_OUT_NOTE =
+  "원본 상품이 최근 확인에서 품절이라 소싱 원가를 확정하지 않았습니다 — 구매 가능 여부가 확인될 때까지 판매가격·마진은 반영되지 않습니다";
+
 export const COST_SOURCE_UNVERIFIED_NOTE =
   "원본 가격을 확인하지 못해 소싱 원가를 확정하지 않았습니다 — 한국 표시가는 원가로 쓰지 않습니다";
 

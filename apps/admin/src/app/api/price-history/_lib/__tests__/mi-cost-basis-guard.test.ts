@@ -95,8 +95,9 @@ describe("운영 배선(소스 앵커 · 주석 제외)", () => {
   const ui = strip(readFileSync(path.resolve(__dirname, "../../../../pipeline/commerce/MarketPriceComparison.tsx"), "utf8"));
   it("MI 가 미검증이면 원가 시계열을 비우고 원가 계산을 막는다", () => {
     expect(mi).toMatch(/originCostUnverified \? \[\] : selectCostBasisOriginObservations\(originRecords\)/);
-    expect(mi).toMatch(/costSource === "UNVERIFIED_SOURCE_PRICE"\s*\?\s*false/);
-    expect(mi).toMatch(/costUnresolvedReason: originCostUnverified \? \("SOURCE_PRICE_NOT_VERIFIED" as const\) : null/);
+    /** 🔵 MI-CODE-01 — 원본 품절(`SOURCE_SOLD_OUT`)도 같은 자리에서 원가 계산을 막는다. 미검증 차단은 그대로다. */
+    expect(mi).toMatch(/costSource === "UNVERIFIED_SOURCE_PRICE"(\s*\|\|\s*costSource === "SOURCE_SOLD_OUT")?\s*\?\s*false/);
+    expect(mi).toMatch(/costUnresolvedReason: originCostUnverified\s*\?\s*\("SOURCE_PRICE_NOT_VERIFIED" as const\)\s*:/);
   });
   it("준비도(readiness)도 같은 규칙", () => {
     expect(rd).toMatch(/isLatestOriginCheckUnverified\(originRecords\) \? \[\] : selectCostBasisOriginObservations/);

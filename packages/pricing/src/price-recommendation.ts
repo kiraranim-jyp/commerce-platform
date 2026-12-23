@@ -99,6 +99,12 @@ function priceForMargin(costKrw: number, marginPercent: number): number {
   return retainedRatio > 0 ? Math.round(costKrw / retainedRatio) : costKrw;
 }
 
+/** 🔵 MI-CODE-01 ③ — 수수료 차감 후 마진이 `marginPercent` 가 되는 판매가. */
+export function priceForNetMargin(costKrw: number, marginPercent: number, feePercent: number): number {
+  const retainedRatio = 1 - (feePercent + marginPercent) / 100;
+  return retainedRatio > 0 ? Math.round(costKrw / retainedRatio) : costKrw;
+}
+
 /** 판매가 기준 마진율 — packages/pricing 전역에서 쓰는 공식과 동일
  * ((판매가-원가)/판매가*100, price-decision.ts와 동일 분모).
  *
@@ -144,7 +150,14 @@ export function computePriceRecommendation(
   input: PriceRecommendationInput,
 ): PriceRecommendationResult {
   const minimumPrice = priceForMargin(input.totalCostKrw, input.minimumMarginPercent);
-  const targetPrice = priceForMargin(input.totalCostKrw, input.targetMarginPercent);
+  /**
+   * 🔵🔵 MI-CODE-01 ③ / D5(CPO 확정 2026-12-24) — **목표 판매가 = 도착원가 / (1 − 수수료 − 목표마진).**
+   *    셀러 화면의 마진은 «수수료 차감 후» 다 ⟹ 목표 판매가도 같은 기준이어야 그 가격에서 계산한
+   *    순마진이 목표 마진과 같다(예전 `C/(1−m)` 은 수수료 10% 에서 순마진 ≈ 2% 였다).
+   *    CASE A/B 경계(`marketPrice >= targetPrice`)도 이 값을 쓴다. 수수료율·CASE 정책 자체는 불변.
+   *    🟢 `computePriceBreakdown.suggestedPriceKrw` 와 **같은 식** 이다.
+   */
+  const targetPrice = priceForNetMargin(input.totalCostKrw, input.targetMarginPercent, input.expectedFeePercent ?? 0);
   const landedCost = input.totalCostKrw;
 
   // CASE D — EXACT 동일상품 시장가가 없다(COMPARISON만 있거나 아예 없음).
