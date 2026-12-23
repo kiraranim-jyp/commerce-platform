@@ -104,9 +104,11 @@ describe("🔴 R1 이 «열리지 않는» 자리 — 여기가 새면 거짓 �
     /**
      * 🔵 CORE SPRINT 3(CPO 결정 A · 세션 3 FIT 판정) — 같은 브랜드 · 같은 상품명이면 품번이 달라도 SAME 이다
      *    (「품번이 다르면 SAME 금지」는 과거 정의). 🔴 품번 차이는 conflicts 에 근거로 남아야 한다.
+     * 🔵🔵 IDENTITY-CODE-01(CPO 결정 2026-12-23) — 단 **같은 품번 체계의 다른 일련번호**(AC010 ↔ AC999)는
+     *    서로 다른 명시적 식별자다 ⟹ 브랜드+상품명만으로 SAME 이 아니다. 원상품이 공식몰(bobochoses.com)이라 CONFLICT.
      */
-    expect(m.verdict).toBe("SAME");
-    expect(m.identityBasis).toBe("BRAND_NAME");
+    expect(m.verdict).toBe("CONFLICT");
+    expect(m.identityBasis).toBeNull();
     expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
     expect(m.conflicts.map((c) => c.conflict)).toContain("MODEL_CODE");
   });

@@ -77,6 +77,7 @@ import {
 import { isKnownProductBrand, lookupBrandByAliasInTitle } from "./brand-alias";
 import { extractCategoryTaxon, type CategoryTaxon } from "./match";
 import { compareModelCode } from "./model-code";
+import { officialStoreBrandForHost } from "./seller-facts";
 
 /** match-display.ts(apps/admin)의 MatchDisplayTier와 같은 말을 쓴다 — 판정과
  * 표시가 다른 어휘를 쓰면 "🟢이 무슨 뜻이냐"가 화면마다 달라진다. */
@@ -144,6 +145,12 @@ export type CrossSellerBlocker =
    *    아니다」(CPO 명시).
    */
   | "MODEL_CODE_AGE_LINE"
+  /**
+   * 🔵 IDENTITY-CODE-01(CPO 결정 2026-12-23) — **같은 품번 체계 안의 서로 다른 일련번호.**
+   * 브랜드+상품명이 같아도 서로 다른 명시적 품번이면 자동 SAME 으로 확정하지 않는다(보류).
+   * 🔴 공식몰 근거가 있으면 보류가 아니라 CONFLICT(EXCLUDE)다 — 이 보류는 «근거 부족» 의 자리다.
+   */
+  | "MODEL_CODE_SERIAL"
   | "SAME_SELLER_DISTINCT_LISTING";
 
 /**
@@ -518,6 +525,41 @@ export function sameProductNameForIdentity(a: ProductFacts, b: ProductFacts): bo
     tokens.some((t) => extractCategoryTaxon(t) === null && resolveAudienceLine([t]) === null);
   if (!named(left) || !named(right)) return false;
   return sameDesignIgnoringAgeWords({ ...a, coreTitleTokens: left }, { ...b, coreTitleTokens: right });
+}
+
+/**
+ * 🔵 IDENTITY-CODE-01(CPO 결정 2026-12-23) — **같은 품번 체계 · 같은 라인 · 마지막 일련번호만 다르다.**
+ *
+ * 실측 오판: Bobo Choses Embossed T-shirt **B226AC110**(공식몰 EUR 50) ↔ **B226AC111**(EUR 28) —
+ * 공식몰이 두 품번을 **별개 상품** 으로 판다. 브랜드+상품명 조합이 그 차이를 덮었다.
+ *
+ * 🔴 「품번 숫자가 다르다」가 기준이 아니다 — **마지막 숫자열 앞 전부**(시즌·라인 문자 포함)가 같아야 한다.
+ *    그래서 아래는 **발화하지 않는다**(기존 정책 그대로):
+ *    - 아동↔베이비 라인 AC009 ↔ AB040 · AC036 ↔ AB059 (라인 문자가 다르다)
+ *    - 시즌 차이 B126AC050 ↔ B226AC050 (앞부분이 다르다)
+ *    - 사이즈 접미 B126AI018 ↔ B126AI01831152 (compareModelCode 가 conflict 를 내지 않는다)
+ * 🔴 일련번호 길이가 다르면 발화하지 않는다(체계가 같다고 볼 근거가 없다).
+ */
+const SERIAL_CODE_RE = /^(.*[A-Z])(\d+)$/;
+function sameCodeLineDifferentSerial(a: string | null, b: string | null): boolean {
+  if (!a || !b) return false;
+  const ma = SERIAL_CODE_RE.exec(a.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+  const mb = SERIAL_CODE_RE.exec(b.toUpperCase().replace(/[^A-Z0-9]/g, ""));
+  if (!ma || !mb) return false;
+  return ma[1] === mb[1] && ma[2]!.length === mb[2]!.length;
+}
+
+/** 🔵 IDENTITY-CODE-01 — 이 페이지가 **브랜드 공식몰**(기존 관측 표 `OFFICIAL_STORE_BRANDS`)이고 그 브랜드의 상품인가. */
+function isOfficialStorePage(f: ProductFacts): boolean {
+  let host: string;
+  try {
+    host = new URL(f.sourceUrl).hostname;
+  } catch {
+    return false;
+  }
+  const official = officialStoreBrandForHost(host);
+  if (!official) return false;
+  return f.brand ? brandsCompatible(f.brand, official) : false;
 }
 
 function orderPair(a: ProductFacts, b: ProductFacts): [ProductFacts, ProductFacts] {
@@ -1221,7 +1263,17 @@ export function compareCrossSellerProducts(
    */
   const earlyCodeIdentity =
     modelCode === "exact" || slugCarriesCode(x, y.brandModelCode) || slugCarriesCode(y, x.brandModelCode);
-  const comboCandidate = brandOk && (earlyCodeIdentity || brandNameMatch);
+  /**
+   * 🔵🔵 IDENTITY-CODE-01(CPO 결정 2026-12-23) — **서로 다른 명시적 품번이 확인되면 브랜드+상품명만으로 SAME 을 세우지 않는다.**
+   *   ⒜ 공식몰(신뢰 원본)이 그 품번을 쓴다 ⟹ 별개 상품 확인 ⟹ **CONFLICT(EXCLUDE)**
+   *   ⒝ 그 근거가 없다 ⟹ **보류**(`MODEL_CODE_SERIAL`)
+   * 🔴 품번 일치(`earlyCodeIdentity`)·아동↔베이비 라인·시즌·색상·사이즈 경로는 **불변** 이다.
+   */
+  const serialCodeConflict =
+    modelCode === "conflict" && !earlyCodeIdentity && sameCodeLineDifferentSerial(x.brandModelCode, y.brandModelCode);
+  const serialExclude = serialCodeConflict && (isOfficialStorePage(x) || isOfficialStorePage(y));
+  const brandNameCombo = brandNameMatch && !serialCodeConflict;
+  const comboCandidate = brandOk && (earlyCodeIdentity || brandNameCombo);
   const ageLineLegacySkip =
     ageLineDesignMatch && conflicts.length === 1 && conflicts[0]!.conflict === "MODEL_CODE";
   /**
@@ -1232,7 +1284,25 @@ export function compareCrossSellerProducts(
     comboCandidate &&
     conflicts.length > 0 &&
     conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict));
-  const skipConflictReturn = ageLineLegacySkip || comboConflictSkip;
+  const serialHold =
+    serialCodeConflict &&
+    !serialExclude &&
+    brandOk &&
+    brandNameMatch &&
+    conflicts.every((c) => !COMBO_HARD_CONFLICTS.has(c.conflict));
+  if (serialHold) {
+    blockers.push({
+      blocker: "MODEL_CODE_SERIAL",
+      detail: `모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode} — 같은 품번 체계의 서로 다른 품번 · 별개 상품 여부 미확인`,
+    });
+  }
+  if (serialExclude) {
+    conflicts.push({
+      conflict: "MODEL_CODE",
+      detail: `모델코드 ${x.brandModelCode} ↔ ${y.brandModelCode} — 브랜드 공식몰 기준 서로 다른 상품`,
+    });
+  }
+  const skipConflictReturn = ((ageLineLegacySkip || serialHold) && !serialExclude) || comboConflictSkip;
   if (conflicts.length > 0 && !skipConflictReturn) {
     // 점수를 계산하지도, 보지도 않는다. 여기서 끝난다.
     return {
@@ -1589,11 +1659,11 @@ export function compareCrossSellerProducts(
    *    🔴 색상 차이는 `COLOR_VARIANT` 관측 · `COLOR` 충돌 근거로 **보존** 된다(옵션 정보) — 지우지 않는다.
    */
   const codeIdentity = brandOk && identifierConfirmed;
-  const comboBasis: CrossSellerIdentityBasis | null = codeIdentity && brandNameMatch
+  const comboBasis: CrossSellerIdentityBasis | null = codeIdentity && brandNameCombo
       ? "BRAND_CODE_NAME"
       : codeIdentity
         ? "BRAND_CODE"
-        : brandNameMatch
+        : brandNameCombo
           ? "BRAND_NAME"
           : null;
   const observedDifferences: CrossSellerMatch["observedDifferences"] = [];

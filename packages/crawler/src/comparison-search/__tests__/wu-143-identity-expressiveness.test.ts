@@ -225,9 +225,11 @@ describe("③ 🔴 MODEL_CODE 충돌은 전면 해제하지 않는다 (C2 금지
      * 🔴🔴 **추적 사례** — 이 쌍은 사람 DIFFERENT 인데 정책상 SAME 이다(브랜드+상품명 「booty ghosts」 일치).
      *    CPO: 새 하드 제외로 막지 말고 **실제 페이지 근거(상품명·디자인)로 재평가** 한다 ⟹ 근거 확보 전까지 이 기대를 «현재 정책» 으로 고정한다.
      *    🟢 브랜드+상품명 SAME 은 NAME_ONLY ⟹ 셀러 확인 전 국내 시장가 집계에 들어가지 않는다(오염 경로 없음).
+     * 🔵🔵 IDENTITY-CODE-01(CPO 결정 2026-12-23) — 추적 사례가 **해소됐다.** AC010 ↔ AC141 은 같은 품번 체계의
+     *    서로 다른 일련번호이고 원상품이 공식몰(bobochoses.com)이다 ⟹ **CONFLICT** — 사람 DIFFERENT 와 일치한다.
      */
-    expect(m.verdict).toBe("SAME");
-    expect(m.identityBasis).toBe("BRAND_NAME");
+    expect(m.verdict).toBe("CONFLICT");
+    expect(m.identityBasis).toBeNull();
     const said = [...m.conflicts.map((c) => c.conflict), ...(m.observedDifferences ?? []).map((b) => b.blocker)];
     /** 🟢 품번·색상 차이는 **지워지지 않는다** — 근거로 보존된다. */
     expect(said.some((s) => String(s).startsWith("COLOR"))).toBe(true);
