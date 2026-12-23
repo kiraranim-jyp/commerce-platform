@@ -864,7 +864,18 @@ export async function fetchPlainHtmlWithFinalUrlDetailed(
 ): Promise<PlainHtmlFetchOutcome> {
   try {
     const response = await fetchWithDomainRateLimit(url, {
-      headers: { "User-Agent": CHROME_UA },
+      /**
+       * 🔵 SEARCH-SINGLE-01(CPO 2026-12-23) — **일반 브라우저 요청 헤더** 를 같이 보낸다.
+       *    실측: posty.kr 상품 페이지는 `Accept-Language` 가 없으면 **200 + 빈 본문** 을 준다 ⟹
+       *    검색이 찾아온 동일상품 후보(B226AC009 2건)가 「상품 정보 없음(NO_FACTS)」으로 Identity 앞에서 사라졌다.
+       * 🟢 값은 이 저장소의 다른 HTML 수집기(`direct-html-fetch` · `universal-extractor`)와 **같다**.
+       * 🔴 차단 우회가 아니다 — UA 는 하나·고정 그대로, 재시도·쿠키·보안 확인 처리 0.
+       */
+      headers: {
+        "User-Agent": CHROME_UA,
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9",
+        "Accept-Language": "en-US,en;q=0.9",
+      },
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
     });
     if (!response.ok) {
