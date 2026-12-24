@@ -324,7 +324,14 @@ function savedCandidateRowsToEvidence(
        * 🔴 사람 확정(`ceoConfirmedSame`·`verified`)은 복원 매퍼가 **선택하지 않는다**
        *    ⟹ 여기서 지어내지 않고 넘기지 않는다(Known Unknown 으로 보고한다).
        */
-      domesticAggregationBasis: resolveStoredLinkAggregationBasis({
+      /**
+       * 🔵 MI-CODE-06 — 저장된 사람 판정이 DIFFERENT 면 POST(`resolveDomesticAggregationProvenance`)와
+       *    **같은 근거** `SELLER_DIFFERENT` 로 둔다 ⟹ 국내 집계에서 `BASIS_SELLER_DIFFERENT` 로 빠진다.
+       * 🔴 사람 SAME 은 넘기지 않는다(정책 불변) · 그 외는 기존 계산 그대로다.
+       */
+      domesticAggregationBasis: r.ceoConfirmedDifferent === true
+        ? "SELLER_DIFFERENT"
+        : resolveStoredLinkAggregationBasis({
         matchTruth: r.matchTruth as GeminiTransientEvidence["matchTruth"],
         /** 🔵 CORE SPRINT 3 후속 — 저장 verdict SAME 만 함께 읽는다(그 외 verdict 는 결과 불변). */
         crossSellerVerdict: r.crossSellerVerdict,
