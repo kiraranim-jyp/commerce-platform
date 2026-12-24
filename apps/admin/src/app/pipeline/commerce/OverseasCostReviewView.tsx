@@ -36,6 +36,7 @@ export const COST_STATUS_LABEL: Record<CostLineStatus, string> = {
 };
 
 export const SOURCING_REASON_LABEL: Record<SourcingExclusionReason, string> = {
+  SELLER_DIFFERENT: "셀러 판단: 다른 상품",
   NOT_OVERSEAS_MARKET: "해외 판매처로 확인되지 않음",
   IDENTITY_NOT_SAME: "동일상품 판정이 아님",
   IDENTITY_BASIS_INSUFFICIENT: "동일상품 근거 부족(품번·상품명·셀러 확인 없음)",

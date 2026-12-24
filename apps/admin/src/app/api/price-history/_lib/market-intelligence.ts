@@ -1957,6 +1957,12 @@ export async function computeMarketIntelligence(
             priceTier: r.priceTier,
             priceStatus: r.priceStatus,
             blockers: r.blockers,
+            /**
+             * 🔵 MI-CODE-05 — 해외 참고가격(MI-CODE-04)과 «같은» 사람 판정 맵을 쓴다.
+             *    POST 는 판정 재사용(sink) · GET 은 저장 후보 복원이 같은 `ceoConfirmedDifferent` 칸을 채운다.
+             *    🔴 차단 사유(blockers) 복원은 여기에 넣지 않는다 — 시스템 SAME 은 blockers 0 개로만 성립한다.
+             */
+            sellerDifferent: overseasAggregationGuardByUrl.get(r.url)?.sellerDifferent === true,
             soldOut: overseasSoldOutByUrl.get(r.url) ?? null,
             /**
              * 🔵 SPRINT 5 — sink 가 실어 온 **사이즈 선택지**(Evidence SIZE · OPTION).
