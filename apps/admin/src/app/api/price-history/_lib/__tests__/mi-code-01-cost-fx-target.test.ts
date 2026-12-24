@@ -77,7 +77,7 @@ describe("MI-CODE-01 STEP 1 — 최신 원본이 품절이면 원가가 아니�
 
   it("1-f MI — 품절이면 SOURCE_SOLD_OUT 이고 그때 원가 계산(착지원가·권장가·마진)을 하지 않는다", () => {
     expect(MI).toContain('originSoldOut\n      ? "SOURCE_SOLD_OUT"');
-    expect(MI).toMatch(/costSource === "UNVERIFIED_SOURCE_PRICE" \|\| costSource === "SOURCE_SOLD_OUT"\s*\?\s*false/);
+    expect(MI).toMatch(/costSource === "UNVERIFIED_SOURCE_PRICE"\s*\|\|\s*costSource === "SOURCE_SOLD_OUT"(\s*\|\|\s*costSource === "[A-Z_]+")*\s*\?\s*false/);
     // 정적 가격으로 넘어가는 분기는 STATIC_SNAPSHOT 에서만 시작한다(품절이면 들어가지 않는다)
     expect(MI).toContain('costSource === "STATIC_SNAPSHOT" &&\n    originCostQuote.status === "ELIGIBLE"');
     expect(MI).toContain('"SOURCE_SOLD_OUT" as const');
@@ -187,6 +187,7 @@ describe("MI-CODE-01 화면 — 원가 미확정이면 권장가를 «확정» �
     expect(MPC).toContain("arrivalCostBlocked || costUnresolved ? null : recommendedPriceKrwInput");
     /** 🔴 권장가 owner 는 하나(`resolveListingPrice` 한 번) — 그 자리에서 비워야 세 자리(요약·가격 분석·판매가격 확정)가 같이 비워진다. */
     expect(WS).toContain("const costUnresolvedForRecommendation = marketComparison?.costUnresolvedReason != null;");
-    expect(WS.replace(/\s+/g, " ")).toContain("costUnresolvedForRecommendation ? null : resolveListingPrice(");
+    /** 🔵 MI-CODE-02 — 같은 owner 안에서 «먼저» 비운다(그 뒤에 서버 원가/스냅샷 입력을 고른다). */
+    expect(WS.replace(/\s+/g, " ")).toContain("if (costUnresolvedForRecommendation) return null;");
   });
 });
