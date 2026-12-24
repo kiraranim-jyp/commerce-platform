@@ -276,7 +276,12 @@ describe("S2-1 C. 집계 입구 배선", () => {
     /** 🔴 **계산은 한 번** 이다 — 두 번 적으면 한쪽만 바뀌는 날이 온다. */
     expect(RUNNER.split("resolveDomesticAggregationProvenance(").length - 1).toBe(1);
     /** 🔴 사람 확정 두 값이 **같은 변수** 를 본다 — 식을 두 번 적지 않는다. */
-    expect(RUNNER).toContain("ceoConfirmedSame: ceoConfirmedSameForShop,");
+    /**
+     * 🔵 IDENTITY-MI-CONSISTENCY-01 ③(CPO 2026-12-24) — 집계 근거의 사람 SAME 은 «스냅샷 한정» 변수 하나다.
+     *    상품코드 단위 SAME(`ceoSameUrlKeys`)이 섞인 `ceoConfirmedSameForShop` 은 노출 칸에만 쓴다.
+     */
+    expect(RUNNER).toContain("ceoConfirmedSame: priceEligibleSameForShop,");
+    expect(RUNNER).not.toContain("ceoConfirmedSame: ceoConfirmedSameForShop,");
     expect(RUNNER).toContain("ceoConfirmedDifferent: ceoConfirmedDifferentForShop,");
     expect(RUNNER).toContain("const bestCeoConfirmedSame = ceoConfirmedSameForShop;");
   });

@@ -2488,10 +2488,17 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
      * 🟢 `best.crossSellerAxes` 는 D-SAME-02 가 배선한 **근거축 그대로** 다 —
      *    영속 경로가 그 축을 볼 수 있는 **유일한 자리** 가 여기다(저장 후에는 칸이 남는다).
      */
+    /**
+     * 🔵🔵 IDENTITY-MI-CONSISTENCY-01 ③(CPO 승인 2026-12-24) — **가격 자격의 사람 SAME 은 스냅샷 한정** 이다.
+     *    상품코드 단위 재사용(`ceoSameUrlKeys`)은 분류·노출 축이고 가격 자격 입력이 아니다(CORE-2AA).
+     *    🔴 그래서 집계 근거에는 `verifiedSameUrlKeys` 만 넘긴다 — 아래 확인 행·노출 칸은 그대로 둘 다 본다.
+     */
+    const priceEligibleSameForShop =
+      input.verifiedSameUrlKeys != null && input.verifiedSameUrlKeys.includes(reviewKey(best.url));
     const aggregationProvenance = resolveDomesticAggregationProvenance({
       matchTruth: finalMatchTruth,
       verified: finalVerified,
-      ceoConfirmedSame: ceoConfirmedSameForShop,
+      ceoConfirmedSame: priceEligibleSameForShop,
       ceoConfirmedDifferent: ceoConfirmedDifferentForShop,
       axes: best.crossSellerAxes,
       /** 🔴 MI-STOCK-CODE-01 — 브랜드 미확인/불일치면 품번이 맞아도 집계 자격 없음(후보는 유지). */
