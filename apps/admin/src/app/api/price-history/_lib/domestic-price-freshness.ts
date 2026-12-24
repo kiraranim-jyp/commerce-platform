@@ -1,0 +1,75 @@
+/**
+ * 🔵🔵 MI-CODE-03(CPO 정책 확정 2026-12-24) — 국내 가격 Evidence 의 «현재성» 과 레거시 링크 판정.
+ *
+ * 결정 A — 국내 가격 신선도
+ *   관측 시점으로부터 30일 이내인 가격만 현재 국내 가격 집계·마진 계산에 쓴다.
+ *   30일 초과 가격은 현재 집계에서 빼고 «과거 참고가격» 으로 보존한다(이력 삭제 0).
+ *   🔴 국내 가격에만 적용한다 — 해외 원가의 환율·재고 정책과 섞지 않는다.
+ *
+ * 결정 B — 레거시 링크 Identity
+ *   저장 링크에 명시적 판정(`cross_seller_verdict`)이 있고 그것이 SAME 이 아니면(SIMILAR ·
+ *   PRESUMED_SAME(보류) · CONFLICT(제외)) 동일상품 가격 집계에 넣지 않는다.
+ *   🔴 과거 `verified=true` · `STRONG_IDENTIFIER` 만으로 명시적 SIMILAR 를 덮어쓰지 않는다.
+ *   🔴 판정 칸이 비어 있는(`null`) 레거시 링크는 기존 식별자 근거 규칙 그대로다 — 이 함수가
+ *      새로 «승격» 하지도, 새로 «강등» 하지도 않는다(기존 Identity 정책 변경 금지).
+ *
+ * 🟢 순수 함수 — 상품 상세(market-intelligence)와 대시보드(compute-readiness)가 같은 술어를 쓴다.
+ */
+
+/** 결정 A 의 유효기간(일). */
+export const DOMESTIC_PRICE_FRESHNESS_DAYS = 30;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 관측 경과일(내림). 관측 시각이 없거나 읽을 수 없으면 null — 추정하지 않는다. */
+export function domesticObservationAgeDays(checkedAt: string | null | undefined, now: number = Date.now()): number | null {
+  if (!checkedAt) return null;
+  const t = new Date(checkedAt).getTime();
+  if (!Number.isFinite(t)) return null;
+  return Math.max(0, Math.floor((now - t) / DAY_MS));
+}
+
+/**
+ * 30일 «이내»(경계 포함)면 현재 가격이다.
+ * 🔴 관측 시각을 모르면 현재 가격으로 보지 않는다 — 「관측 시점 기준」 정책은 시점이 있어야 선다.
+ */
+export function isDomesticObservationFresh(checkedAt: string | null | undefined, now: number = Date.now()): boolean {
+  if (!checkedAt) return false;
+  const t = new Date(checkedAt).getTime();
+  if (!Number.isFinite(t)) return false;
+  return now - t <= DOMESTIC_PRICE_FRESHNESS_DAYS * DAY_MS;
+}
+
+/** 결정 B — 저장 링크의 명시적 판정이 SAME 이 아니면 동일상품 가격 집계 불가. */
+export function isLegacyLinkVerdictBlocked(crossSellerVerdict: string | null | undefined): boolean {
+  return crossSellerVerdict != null && crossSellerVerdict !== "SAME";
+}
+
+/** 현재 집계에서 빠진 저장 링크 가격(과거 참고가격) — 사유는 둘 다 적는다. */
+export type DomesticLinkReferenceReason = "STALE" | "NOT_SAME_VERDICT";
+
+export interface DomesticPriceEvidenceItem {
+  sellerLabel: string;
+  url: string | null;
+  priceKrw: number;
+  checkedAt: string | null;
+  ageDays: number | null;
+  /** SAVED_LINK = 저장 링크 관측 · CANDIDATE = 이번/저장된 후보 · NAVER = 네이버 쇼핑 관측 */
+  origin: "SAVED_LINK" | "CANDIDATE" | "NAVER";
+}
+
+export interface DomesticLinkReferenceItem extends DomesticPriceEvidenceItem {
+  reasons: DomesticLinkReferenceReason[];
+  crossSellerVerdict: string | null;
+}
+
+/** URL 당 최신 관측 하나만 남긴다(같은 링크의 과거 행을 여러 줄로 세지 않는다). */
+export function latestPerUrl<T extends { url: string | null; checkedAt: string | null }>(items: readonly T[]): T[] {
+  const byKey = new Map<string, T>();
+  for (const it of items) {
+    const key = it.url ?? "";
+    const prev = byKey.get(key);
+    if (!prev || (it.checkedAt ?? "") > (prev.checkedAt ?? "")) byKey.set(key, it);
+  }
+  return [...byKey.values()].sort((a, b) => (b.checkedAt ?? "").localeCompare(a.checkedAt ?? ""));
+}

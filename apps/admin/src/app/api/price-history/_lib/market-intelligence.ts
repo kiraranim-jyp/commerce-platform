@@ -113,6 +113,15 @@ import {
 import { buildSourcingCostQuote } from "./sourcing-cost-quote";
 import { arrivalCostGateReason, listUnreflectedArrivalCosts, listUnresolvedArrivalCosts, MARGIN_REASON_RE } from "./arrival-cost-gate";
 import { classifyOriginSourcing } from "./origin-sourcing";
+import {
+  domesticObservationAgeDays,
+  isDomesticObservationFresh,
+  isLegacyLinkVerdictBlocked,
+  latestPerUrl,
+  type DomesticLinkReferenceItem,
+  type DomesticLinkReferenceReason,
+  type DomesticPriceEvidenceItem,
+} from "./domestic-price-freshness";
 
 /**
  * 🔵 P1-A E-1(CPO 결정 2026-12-20) — 「이 상품을 해외에서 들여오는가」의 owner 는 `origin-sourcing.ts`
@@ -212,7 +221,11 @@ type AggregationEvidence = Pick<
   | "soldOut"
   /** 🔵 SPRINT 14 — HTML Offer 재고 근거(optional). 🔴 해외 소싱 평가만 읽는다 — 국내 집계·판정 입력 아님. */
   | "availabilityEvidence"
-> & { basis: GeminiTransientEvidence["basis"] | null };
+> & {
+  basis: GeminiTransientEvidence["basis"] | null;
+  /** 🔵 MI-CODE-03 — 저장 후보의 마지막 관측 시각(`candidate_reviews.last_seen_at`). 이번 분석 후보는 없음(= 지금). */
+  observedAt?: string | null;
+};
 
 /**
  * 🔴 **URL 단위** 중복 제거(CPO 지시). 🔴 판매처(도메인)로 접지 **않는다** —
@@ -318,6 +331,7 @@ function savedCandidateRowsToEvidence(
       /** 🔵 SPRINT 6(migration 086) — 저장분 사이즈 선택지를 그대로 되돌린다(없으면 null · 소싱 평가만 읽는다). */
       sizes: r.sizes ?? null,
       basis: null,
+      observedAt: r.collectedAt ?? null,
     });
   }
   return out;
@@ -444,7 +458,16 @@ export async function computeMarketIntelligence(
     excludedBySourceEligibility: 0,
     /** 🔵 01D-R1 — 위 수의 사유별 내역(NOT_REGISTERED · REGISTRY_UNAVAILABLE · GLOBAL · DISABLED). */
     excludedBySourceEligibilityReason: {} as Partial<Record<DomesticMarketEligibility, number>>,
+    /** 🔵 MI-CODE-03 B — 저장 판정이 SAME 이 아닌(SIMILAR·보류·제외) 레거시 링크라 빠진 관측 수. */
+    excludedByLegacyVerdict: 0,
+    /** 🔵 MI-CODE-03 A — 관측 후 30일이 지나 현재 집계에서 빠진 관측 수(과거 참고가격으로 보존). */
+    excludedStale: 0,
   };
+  /** 🔵 MI-CODE-03 — 정책 판정의 «지금» 은 한 번만 잡는다(같은 응답 안에서 경계가 흔들리지 않게). */
+  const freshnessNow = Date.now();
+  const linkVerdictBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, l.crossSellerVerdict ?? null]));
+  /** 🔵 MI-CODE-03 — 현재 집계에서 빠진 저장 링크 가격(과거 참고가격 · 삭제하지 않는다). */
+  const domesticLinkReferenceRaw: DomesticLinkReferenceItem[] = [];
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
     const linkBasis = record.sourceRefId ? linkBasisBySourceId.get(record.sourceRefId) : undefined;
@@ -463,6 +486,33 @@ export async function computeMarketIntelligence(
         if (linkBasis != null) {
           domesticLinkAggregation.excludedByBasis[linkBasis] =
             (domesticLinkAggregation.excludedByBasis[linkBasis] ?? 0) + 1;
+        }
+        continue;
+      }
+      /**
+       * 🔵🔵 MI-CODE-03 — 결정 B(명시적 SIMILAR·보류·제외는 동일상품 가격 아님) · 결정 A(30일 초과는 현재가 아님).
+       * 🔴 기존 자격(등록부·근거)을 통과한 «뒤» 에만 적용한다 — 새로 들어오는 레코드는 없다(단조 감소).
+       * 🔴 지우지 않는다 — 금액은 과거 참고가격으로 응답에 남는다.
+       */
+      const legacyVerdict = record.sourceRefId ? (linkVerdictBySourceId.get(record.sourceRefId) ?? null) : null;
+      const reasons: DomesticLinkReferenceReason[] = [];
+      if (isLegacyLinkVerdictBlocked(legacyVerdict)) reasons.push("NOT_SAME_VERDICT");
+      if (!isDomesticObservationFresh(record.checkedAt, freshnessNow)) reasons.push("STALE");
+      if (reasons.length > 0) {
+        domesticLinkAggregation.excluded += 1;
+        if (reasons.includes("NOT_SAME_VERDICT")) domesticLinkAggregation.excludedByLegacyVerdict += 1;
+        else domesticLinkAggregation.excludedStale += 1;
+        if (record.priceKrw != null && record.soldOut !== true) {
+          domesticLinkReferenceRaw.push({
+            sellerLabel: record.sourceLabel ?? "",
+            url: record.sourceProductUrl ?? null,
+            priceKrw: record.priceKrw,
+            checkedAt: record.checkedAt ?? null,
+            ageDays: domesticObservationAgeDays(record.checkedAt, freshnessNow),
+            origin: "SAVED_LINK",
+            reasons,
+            crossSellerVerdict: legacyVerdict,
+          });
         }
         continue;
       }
@@ -870,7 +920,7 @@ export async function computeMarketIntelligence(
       marketCountry: null,
       shippingPolicyStatus: null,
       shippingPolicyNote: null,
-      checkedAt: new Date().toISOString(),
+      checkedAt: e.observedAt ?? new Date(freshnessNow).toISOString(),
     };
     /**
      * 🔴 TRUST-01D · R1 — 영속 링크와 **같은 판정 함수** 다. 🔴 등록부에 없는 도메인도 제외한다
@@ -916,6 +966,16 @@ export async function computeMarketIntelligence(
       geminiPricedCount.domesticAggregationExcluded += 1;
       geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] =
         (geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] ?? 0) + 1;
+      continue;
+    }
+    /**
+     * 🔵 MI-CODE-03 A — 저장 후보(재진입 복원)는 마지막 관측 시각으로 신선도를 본다.
+     *    이번 분석 후보는 관측 시각이 «지금» 이다(observedAt 없음).
+     *    🔴 30일 초과면 현재 국내 최저가·참고가격·마진 근거에서 뺀다 — 화면은 같은 사유로 «제외» 를 적는다.
+     */
+    if (e.observedAt != null && !isDomesticObservationFresh(e.observedAt, freshnessNow)) {
+      domesticPriceEligibility.excluded.push({ url: e.discoveredUrl.trim(), domain: e.domain, reason: "STALE_OVER_30_DAYS" });
+      geminiPricedCount.domesticAggregationExcluded += 1;
       continue;
     }
     geminiPricedCount.domesticAggregationEligible += 1;
@@ -991,10 +1051,34 @@ export async function computeMarketIntelligence(
      *     들어가지 않는다(위 루프도 EXACT/COMPARISON 만 담는다). */
   }
 
+  /** 🔵 MI-CODE-03 A — 네이버 쇼핑 관측도 30일 기준을 따른다(현재 Production 0행). */
   const domesticMarketSplit = summarizeDomesticMarketSplit(exactShopRecords, [
     ...comparisonShopRecords,
-    ...domesticHistory,
+    ...domesticHistory.filter((r) => isDomesticObservationFresh(r.checkedAt, freshnessNow)),
   ]);
+  /**
+   * 🔵🔵 MI-CODE-03 C — **국내 가격 숫자의 단일 근거.** 위 집계가 실제로 쓴 레코드(=`resolved` 의 입력)를
+   *    출처와 경과일을 붙여 그대로 내보낸다(새 계산 0). 화면의 국내 가격·판매처 수는 이 목록과 같아야 한다.
+   *    🔴 「동일상품 확정 건수」(Identity)와는 다른 숫자다 — 그 건수는 후보 판정이 센다(합치지 않는다).
+   */
+  const evidenceRecords = [...exactShopRecords, ...comparisonShopRecords, ...domesticHistory];
+  const recordByUrl = new Map(evidenceRecords.map((r) => [r.sourceProductUrl ?? "", r] as const));
+  const domesticPriceEvidenceIncluded: DomesticPriceEvidenceItem[] = domesticMarketSplit.resolved.sellers.flatMap((seller) => {
+    const m = [...seller.markets].sort((x, y) => (x.priceKrw ?? Infinity) - (y.priceKrw ?? Infinity))[0];
+    if (!m || m.priceKrw == null) return [];
+    const rec = recordByUrl.get(m.productUrl ?? "");
+    return [{
+      sellerLabel: seller.sellerLabel ?? "",
+      url: m.productUrl ?? null,
+      priceKrw: m.priceKrw,
+      checkedAt: m.checkedAt ?? null,
+      ageDays: domesticObservationAgeDays(m.checkedAt, freshnessNow),
+      origin: rec?.source === "NAVER_SHOPPING" ? ("NAVER" as const) : rec?.sourceRefId ? ("SAVED_LINK" as const) : ("CANDIDATE" as const),
+    }];
+  });
+  /** 🔴 같은 URL 이 현재 집계에 있으면 과거 참고가격으로 다시 적지 않는다. */
+  const includedUrls = new Set(domesticPriceEvidenceIncluded.map((x) => x.url));
+  const domesticLinkReference = latestPerUrl(domesticLinkReferenceRaw).filter((x) => !includedUrls.has(x.url));
   // 1순위 동일상품가격, 없으면 2순위 비교상품 시장가격(대표님 지시, Sprint 7
   // 우선순위) — 아래 decision/unifiedDecision/sellerAction/sellability/
   // representativeVerdict는 전부 이 하나의 변수만 받으므로, 우선순위 로직을
@@ -2183,6 +2267,11 @@ export async function computeMarketIntelligence(
      * 🔴 `geminiPricedCount` 의 수와 **합치지 않는다** — 분모가 다른 두 축이다.
      */
     domesticLinkAggregation,
+    /**
+     * 🔵🔵 MI-CODE-03 C — 국내 가격 숫자의 단일 근거(`included` = 현재 집계에 들어간 판매처 · 위 `domesticCompetition` 과 같은 집합)
+     *    와 현재 집계에서 빠진 저장 링크 가격(`linkReference` = 과거 참고가격 · 30일 초과 또는 SAME 아닌 레거시 판정).
+     */
+    domesticPriceEvidence: { included: domesticPriceEvidenceIncluded, linkReference: domesticLinkReference },
     /**
      * 🔴🔴 MI-020 §5/§6 — **해외 가격의 「읽는 쪽」.** 통화별로만 모으고
      *    **환산하지 않는다.** 🔴 위 국내 판정·원가·마진은 이 칸을 **읽지 않는다** —

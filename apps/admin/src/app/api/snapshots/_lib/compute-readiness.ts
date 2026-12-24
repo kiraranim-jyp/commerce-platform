@@ -1,3 +1,4 @@
+import { isDomesticObservationFresh, isLegacyLinkVerdictBlocked } from "../../price-history/_lib/domestic-price-freshness";
 import { PLATFORM_ADAPTERS, isVerifiedCategorySelected } from "@commerce/marketplace";
 import { UNRESOLVED_CATEGORY, type CategorySelection } from "@commerce/category";
 import { buildNaverProductPayload, validateNaverPayload, type ProductDetailOverride } from "@commerce/listing";
@@ -173,9 +174,21 @@ async function computePriceSummaryForSnapshot(
    */
   const tierBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, priceTierFromLink(l)]));
   const exactShopRecords: PriceObservationRecord[] = [];
-  const comparisonShopRecords: PriceObservationRecord[] = [...naverShoppingHistory];
+  /**
+   * 🔵 MI-CODE-03 — 상품 상세(market-intelligence)와 같은 두 술어: 30일 초과 관측(결정 A)과
+   *    SAME 이 아닌 레거시 링크 판정(결정 B)은 현재 국내 가격 집계에 넣지 않는다.
+   */
+  const freshnessNow = Date.now();
+  const linkVerdictBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, l.crossSellerVerdict ?? null]));
+  const comparisonShopRecords: PriceObservationRecord[] = naverShoppingHistory.filter((r) =>
+    isDomesticObservationFresh(r.checkedAt, freshnessNow),
+  );
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
+    if (tier === "EXACT" || tier === "COMPARISON") {
+      const verdict = record.sourceRefId ? (linkVerdictBySourceId.get(record.sourceRefId) ?? null) : null;
+      if (isLegacyLinkVerdictBlocked(verdict) || !isDomesticObservationFresh(record.checkedAt, freshnessNow)) continue;
+    }
     if (tier === "EXACT") exactShopRecords.push(record);
     else if (tier === "COMPARISON") comparisonShopRecords.push(record);
     // EXCLUDED·링크 없음(레거시)은 어느 버킷에도 넣지 않는다 — 추측으로 분류하지 않는다.
