@@ -751,7 +751,7 @@ export interface PriceHistoryResponse {
      * 통화×환율 폴백) / null(이 필드 도입 이전 관측). */
     costBasis: "KR_MARKET" | "ORIGIN_FX" | null;
     /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유. 구버전 응답에는 없다(undefined). */
-    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
+    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING" | null;
     /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
     costInput?: MarketCostInput | null;
   };
@@ -2109,7 +2109,7 @@ export interface MarketComparisonInput {
   /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
   domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING" | null;
   /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
   costInput?: MarketCostInput | null;
   /**

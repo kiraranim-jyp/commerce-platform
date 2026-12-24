@@ -362,7 +362,16 @@ export function isLatestOriginCheckUnverified<
  *    🔴 환율을 모르는 통화는 원화를 지어내지 않는다(`costKrw: null`).
  * 🟢 관측이 없으면 `NONE` — 기존 정적 경로(스냅샷 가격 + priceValidity 게이트)가 그대로 답한다.
  */
-export type OriginCostQuoteStatus = "ELIGIBLE" | "SOLD_OUT" | "NONE";
+/**
+ * 🔵🔵 ORIGIN-COST-FRESHNESS-01(CEO 결정 A · 2026-12-24) — **최신 원본 관측이 30일을 넘으면 현재 원가가 아니다**(`STALE`).
+ *    국내 가격의 30일 기준(`DOMESTIC_PRICE_FRESHNESS_DAYS`)과 같은 경계다(30일 «이내» 는 현재 · 경계 포함).
+ *    🔴 과거 가격으로 대체하지 않는다 — 원가·착지원가·권장가·마진·순이익을 미확정으로 둔다.
+ *    🟢 과거 관측은 지우지 않는다 — `observation`·`amount`·`currency` 로 «과거 참고가격» 을 돌려준다(`costKrw` 는 null).
+ *    🔴 관측 시각이 없으면 판단하지 않는다(운영 `checked_at` 은 NOT NULL 이다).
+ *    🔴 품절이 먼저다 — 오래된 품절 관측은 `SOLD_OUT` 그대로(기존 동작 불변).
+ */
+export const ORIGIN_COST_FRESHNESS_DAYS = 30;
+export type OriginCostQuoteStatus = "ELIGIBLE" | "SOLD_OUT" | "STALE" | "NONE";
 export interface OriginCostQuote<T> {
   status: OriginCostQuoteStatus;
   observation: T | null;
@@ -380,13 +389,18 @@ export function resolveOriginCostQuote<
     priceKrw: number | null;
     salePriceKrw: number | null;
     exchangeRate: number | null;
+    checkedAt?: string | null;
   },
->(history: T[], rates: Record<string, number> | undefined): OriginCostQuote<T> {
+>(history: T[], rates: Record<string, number> | undefined, now: number = Date.now()): OriginCostQuote<T> {
   const head = history[0];
   if (head == null) return { status: "NONE", observation: null, amount: null, currency: null, costKrw: null };
   if (head.soldOut === true) return { status: "SOLD_OUT", observation: head, amount: null, currency: null, costKrw: null };
   const currency = (head.currency ?? "").toUpperCase();
   const num = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  const checkedMs = head.checkedAt ? new Date(head.checkedAt).getTime() : NaN;
+  if (Number.isFinite(checkedMs) && now - checkedMs > ORIGIN_COST_FRESHNESS_DAYS * 24 * 60 * 60 * 1000) {
+    return { status: "STALE", observation: head, amount: num(head.priceAmount), currency: currency || null, costKrw: null };
+  }
   const priceKrw = num(head.priceKrw);
   const saleKrw = num(head.salePriceKrw);
   const obsRate = num(head.exchangeRate);
