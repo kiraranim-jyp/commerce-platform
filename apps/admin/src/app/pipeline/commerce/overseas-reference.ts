@@ -63,6 +63,9 @@ export interface OverseasPriceSummary {
  * 🔵 MI-CODE-04 — **문구 owner 하나.** 사람 판정을 그대로 말한다(「셀러 판단: 다른 상품」).
  *    🔴 금액을 적지 않는다 · 후보는 그대로 보인다 · 0 이면 `null`.
  */
+/** 🔵 MI-CODE-04 — 후보 카드 한 줄 = **사람 판정 그대로**(시장 무관 · 집계 주장 0 — 그 문장은 시장 블록이 실제 수로 말한다). */
+export const SELLER_DIFFERENT_CANDIDATE_NOTE = "셀러 판단: 다른 상품";
+
 export function sellerDifferentNoteText(count: number | null | undefined): string | null {
   return (count ?? 0) > 0
     ? `${count}곳은 셀러 판단: 다른 상품이라 해외 동일상품 가격에 넣지 않았습니다.`

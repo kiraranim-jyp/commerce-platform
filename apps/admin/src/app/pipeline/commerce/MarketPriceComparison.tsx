@@ -30,6 +30,7 @@ import {
   type OverseasPriceSummary,
   /** 🔵 MI-CODE-04 — 셀러 판단 「다른 상품」 제외 문구 owner. */
   sellerDifferentNoteText,
+  SELLER_DIFFERENT_CANDIDATE_NOTE,
 } from "./overseas-reference";
 import {
   /** 🔴 CORE-2S §5-②③⑤ — 「🔎 동일상품 확인」·「가격 판단 기준」·「현재 판단」의 문구 owner. */
@@ -217,6 +218,8 @@ import {
   COMPARE_SCOPE_NOTE,
   type MarketJudgement,
   type MiSameSelection,
+  /** 🔵 MI-CODE-04 — 사람 DIFFERENT 술어 owner(가격대 형성과 같은 술어). */
+  isCeoConfirmedDifferent,
 } from "./mi-same-candidates";
 import {
   priceText,
@@ -2086,17 +2089,6 @@ function MarketBlock({
             </p>
           )}
           {/**
-           * 🔵 MI-CODE-04 — 금액 블록이 서지 않았을 때도 「왜 빠졌는가」를 말한다(블록이 서면 그 안에서 말한다).
-           */}
-          {isSummary && !hasReferencePrice(reference) && sellerDifferentNoteText(reference?.sellerDifferentCount) && (
-            <p
-              data-testid={`market-seller-different-${suffix}`}
-              className="mt-0.5 text-[11px] text-text-tertiary"
-            >
-              {sellerDifferentNoteText(reference?.sellerDifferentCount)}
-            </p>
-          )}
-          {/**
            * 🔴 CORE-2AO-R2 — 「🔎 동일상품 확인 … 0곳 — …」은 **근거 문장** 이다
            *    (CPO 제거 목록의 「동일상품 여부에 대한 긴 설명」) ⟹ 상세에서만 선다.
            * 🟢 **지우지 않았다** — `DETAIL` 이 같은 자리에서 같은 글자를 그린다.
@@ -2358,6 +2350,18 @@ function MarketBlock({
           ))}
         </ul>
       )}
+      {/**
+       * 🔵 MI-CODE-04 — **셀러 판단 「다른 상품」 제외 사유를 1차에 말한다.**
+       * 🔴 두 분기(SAME 가이드 · 서버 집계) 어느 쪽이 서도 선다. 1차의 서버 금액 블록은 `compact`
+       *    라 근거 문장을 그리지 않는다 ⟹ 이 줄이 1차의 **유일한** 자리다(중복 0).
+       * 🔴 금액을 적지 않는다 · 후보는 그대로 보인다.
+       */}
+      {isSummary &&
+        sellerDifferentNoteText(reference?.sellerDifferentCount) && (
+          <p data-testid={`market-seller-different-${suffix}`} className="mt-1 text-[11px] text-text-tertiary">
+            {sellerDifferentNoteText(reference?.sellerDifferentCount)}
+          </p>
+        )}
       {/**
        * 🔵🔵 MI-CODE-03 C — **저장 링크 출처를 숨기지 않는다.** 후보 행에는 없는 출처라 «건수» 에 합치지 않고
        *    줄로만 적는다(동일상품 확정 건수 = Identity · 이 줄 = 가격 집계 근거). 30일 초과·SAME 아닌 판정은
@@ -3152,6 +3156,19 @@ function MarketColumn({
                         >
                           {CANDIDATE_GROUP_LABEL[group]}
                         </p>
+                        {/**
+                          * 🔵 MI-CODE-04 — 사람이 「다른 상품」으로 확정한 후보는 **그 사실(사람 판정)만** 카드에 적는다.
+                          * 🔴 그룹·등급·순서·노출은 그대로다(후보 유지 · CPO). 금액 집계 제외는 서버가 하고
+                          *    그 문장은 시장 블록이 «실제 제외 수» 로 말한다 ⟹ 카드는 시장으로 분기하지 않는다(MSTU-1).
+                          */}
+                        {isCeoConfirmedDifferent(row) ? (
+                          <p
+                            data-testid="mi-candidate-seller-different"
+                            className="text-[11px] font-medium text-text-secondary"
+                          >
+                            {SELLER_DIFFERENT_CANDIDATE_NOTE}
+                          </p>
+                        ) : null}
                         {/**
                           * 🔵🔵🔵 U5 — **가격 3상태.** 🔴 2분법으로 두면 「금액 있음 + 검증 전」이
                           *    확정가와 **똑같이** 보이고 셀러가 그 숫자로 판매가를 정한다.
