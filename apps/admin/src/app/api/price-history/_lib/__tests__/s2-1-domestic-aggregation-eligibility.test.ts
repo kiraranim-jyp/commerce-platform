@@ -287,7 +287,11 @@ describe("S2-1 C. 집계 입구 배선", () => {
       INTEL.indexOf("\n}\n", INTEL.indexOf("function savedCandidateRowsToEvidence")),
     );
     /** 🔵 CORE SPRINT 3 후속(CPO 2026-12-16) — 읽기 쪽 재계산 owner 가 `resolveStoredLinkAggregationBasis` 로 옮겨졌다(저장 verdict SAME 을 함께 읽는다 · 판단은 여전히 `resolveDomesticAggregationProvenance` 하나). */
-    expect(fn).toContain("domesticAggregationBasis: resolveStoredLinkAggregationBasis({");
+    /**
+     * 🔵 MI-CODE-06(CPO 2026-12-24) — 저장된 사람 DIFFERENT 만 POST 와 같은 근거 `SELLER_DIFFERENT` 로 앞선다.
+     *    그 외는 여전히 owner(`resolveStoredLinkAggregationBasis`)가 정한다 — 분기는 이 하나뿐이다.
+     */
+    expect(fn).toMatch(/domesticAggregationBasis: r\.ceoConfirmedDifferent === true\s*\?\s*"SELLER_DIFFERENT"\s*:\s*resolveStoredLinkAggregationBasis\(\{/);
     expect(fn).toContain("crossSellerVerdict: r.crossSellerVerdict,");
     /** 🔴 복원분에 **없는 값을 넣지 않는다** — 축·사람확정을 지어내면 자격이 거짓이 된다. */
     expect(fn).not.toContain("axes:");
