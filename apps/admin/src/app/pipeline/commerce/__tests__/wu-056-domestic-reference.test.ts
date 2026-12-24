@@ -231,12 +231,11 @@ describe("B. 배선", () => {
      * 🔴 그리고 **더 강해졌다** — 같은 입력으로 **두 번 부르지 않는다**(두 번 부르면
      *    두 숫자가 갈릴 수 있다 · T4-2 와 같은 축).
      */
-    expect(INTEL).toContain(
-      "const overseasSummary = summarizeCandidateOverseasPrices(overseasEvidence)",
-    );
+    /** 🔵 MI-CODE-04 — 입력이 `overseasEvidence.map(…)`(차단 입력 덧입힘)이 됐다. 원본 배열·집계기·1회 호출 불변. */
+    expect(INTEL).toMatch(/const overseasSummary = summarizeCandidateOverseasPrices\(\s*overseasEvidence\.map\(/);
     expect(INTEL).toContain("candidateOverseasPrice: overseasSummary");
     expect(
-      INTEL.split("summarizeCandidateOverseasPrices(overseasEvidence)").length - 1,
+      (INTEL.match(/summarizeCandidateOverseasPrices\(\s*overseasEvidence\b/g) ?? []).length,
       "🔴 해외 집계를 두 번 부른다",
     ).toBe(1);
   });

@@ -167,6 +167,12 @@ export function OverseasReferencePrice({
               {view.observedDifferenceNote}
             </p>
           )}
+          {/** 🔵 MI-CODE-04 — 사람 판정으로 뺀 수. 「관측된 차이」와 한 줄로 합치지 않는다. */}
+          {view.sellerDifferentNote && (
+            <p data-testid="reference-seller-different" className="text-xs text-muted-foreground">
+              {view.sellerDifferentNote}
+            </p>
+          )}
         </>
       )}
     </section>

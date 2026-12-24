@@ -55,6 +55,18 @@ export interface OverseasPriceSummary {
    * 🔴 **선택** 이다 — 이 칸이 없는 기존 fixture/호출부도 그대로 돈다(하위호환).
    */
   observedDifferenceCount?: number;
+  /** 🔵 MI-CODE-04 — 셀러가 「다른 상품」으로 확정해 금액에서 빠진 수(서버 집계값 · 없으면 0). */
+  sellerDifferentCount?: number;
+}
+
+/**
+ * 🔵 MI-CODE-04 — **문구 owner 하나.** 사람 판정을 그대로 말한다(「셀러 판단: 다른 상품」).
+ *    🔴 금액을 적지 않는다 · 후보는 그대로 보인다 · 0 이면 `null`.
+ */
+export function sellerDifferentNoteText(count: number | null | undefined): string | null {
+  return (count ?? 0) > 0
+    ? `${count}곳은 셀러 판단: 다른 상품이라 해외 동일상품 가격에 넣지 않았습니다.`
+    : null;
 }
 
 /** 🔴 화면 문구는 **여기 하나**만 쓴다 — 두 곳에 적으면 갈라진다. */
@@ -287,6 +299,8 @@ export interface OverseasReferenceView {
    * 🔴 금액을 이 줄에 합치지 않는다 · 🟢 후보는 **그대로 보인다**(숨기지 않는다).
    */
   observedDifferenceNote: string | null;
+  /** 🔵 MI-CODE-04 — 셀러 판단 「다른 상품」으로 금액에서 뺀 판매처 수(사람 판정 · 관측 차이와 다른 사실). */
+  sellerDifferentNote: string | null;
 }
 
 /**
@@ -458,5 +472,6 @@ export function buildOverseasReference(
       (summary.observedDifferenceCount ?? 0) > 0
         ? `${summary.observedDifferenceCount}곳은 상품 차이가 확인돼 동일상품 가격에 넣지 않았습니다.`
         : null,
+    sellerDifferentNote: sellerDifferentNoteText(summary.sellerDifferentCount),
   };
 }
