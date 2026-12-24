@@ -28,6 +28,8 @@ import {
   /** 🔴 CORE-2U-A §1·§4 — 가격 바로 아래의 「동일상품 확정 없음」 한 줄. */
   DOMESTIC_REFERENCE_BASIS,
   type OverseasPriceSummary,
+  /** 🔵 MI-CODE-04 — 셀러 판단 「다른 상품」 제외 문구 owner. */
+  sellerDifferentNoteText,
 } from "./overseas-reference";
 import {
   /** 🔴 CORE-2S §5-②③⑤ — 「🔎 동일상품 확인」·「가격 판단 기준」·「현재 판단」의 문구 owner. */
@@ -2084,6 +2086,17 @@ function MarketBlock({
             </p>
           )}
           {/**
+           * 🔵 MI-CODE-04 — 금액 블록이 서지 않았을 때도 「왜 빠졌는가」를 말한다(블록이 서면 그 안에서 말한다).
+           */}
+          {isSummary && !hasReferencePrice(reference) && sellerDifferentNoteText(reference?.sellerDifferentCount) && (
+            <p
+              data-testid={`market-seller-different-${suffix}`}
+              className="mt-0.5 text-[11px] text-text-tertiary"
+            >
+              {sellerDifferentNoteText(reference?.sellerDifferentCount)}
+            </p>
+          )}
+          {/**
            * 🔴 CORE-2AO-R2 — 「🔎 동일상품 확인 … 0곳 — …」은 **근거 문장** 이다
            *    (CPO 제거 목록의 「동일상품 여부에 대한 긴 설명」) ⟹ 상세에서만 선다.
            * 🟢 **지우지 않았다** — `DETAIL` 이 같은 자리에서 같은 글자를 그린다.
@@ -2107,7 +2120,9 @@ function MarketBlock({
                * 🔴 둘을 더해서 넘기는 이유 — 이 문장이 묻는 것은 **「비교할 금액이 0인가」**
                *    하나다. 사유별 문장은 금액 블록이 각각 말한다(그 블록이 설 때).
                */
-              (reference?.unverifiedCount ?? 0) + (reference?.observedDifferenceCount ?? 0),
+              (reference?.unverifiedCount ?? 0) +
+                (reference?.observedDifferenceCount ?? 0) +
+                (reference?.sellerDifferentCount ?? 0),
             )}
           </p>
             </>

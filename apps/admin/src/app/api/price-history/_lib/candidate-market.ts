@@ -280,6 +280,12 @@ export interface CandidateOverseasPriceRecord {
    * 🔴 **tier·verdict·Identity 판정은 불변** 이다 — 바뀌는 것은 **«금액 자격» 하나** 다.
    */
   blockers?: readonly string[] | null;
+  /**
+   * 🔵🔵 MI-CODE-04 — **사람(셀러)이 「다른 상품」으로 확정한 후보.** `true` 면 금액 집계에서 뺀다.
+   *    🔴 시스템 판정(SAME 포함)보다 우선한다 · 관측(`byMarket`·`byPriceTier`·`count`)은 남는다.
+   *    🟢 넘기지 않으면(`undefined`) 이 칸은 아무것도 하지 않는다(국내 축·기존 호출부 불변).
+   */
+  sellerDifferent?: boolean | null;
 }
 
 /**
@@ -412,6 +418,11 @@ export interface CandidateOverseasPriceSummary {
    */
   observedDifferenceCount: number;
   /**
+   * 🔵 MI-CODE-04 — 셀러가 「다른 상품」으로 확정해 금액에서 빠진 수. 🔴 0 이면 칸 자체가 없다
+   *    (기존 응답 모양 불변) · 후보는 그대로 보인다.
+   */
+  sellerDifferentCount?: number;
+  /**
    * ════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MI-UNIFIED-MARKET-PRICE-COMPARISON-1 §3-3 — **통화를 넘어선 최저 «1건»**
    * ════════════════════════════════════════════════════════════════════════
@@ -537,6 +548,8 @@ export function summarizeCandidateOverseasPrices(
   let unverifiedCount = 0;
   /** 🔵 STAGE 7-2 — **관측된 차이** 때문에 금액에서 빠진 수(관측용 · 금액에 합치지 않는다). */
   let observedDifferenceCount = 0;
+  /** 🔵 MI-CODE-04 — 셀러 판단 「다른 상품」으로 금액에서 빠진 수(관측용). */
+  let sellerDifferentCount = 0;
   /**
    * 🔵🔵 §3-3 — **통화를 넘은 최저 후보 1건.** 🔴 `byCurrency` 와 **다른 변수** 다 —
    *    같은 변수에 담으면 「통화별」과 「통화 넘어」가 한 칸을 다투게 된다.
@@ -545,6 +558,14 @@ export function summarizeCandidateOverseasPrices(
   for (const r of records) {
     byMarket[r.market] = (byMarket[r.market] ?? 0) + 1;
     byPriceTier[r.priceTier] = (byPriceTier[r.priceTier] ?? 0) + 1;
+    /**
+     * 🔵🔵 MI-CODE-04 — **사람의 명시적 DIFFERENT 가 먼저다**(CPO 확정: 사람 DIFFERENT > 시스템 SAME).
+     *    🔴 관측 두 칸(위) 뒤 · 다른 모든 자격 앞 ⟹ 이 수는 「사람이 다르다고 한」 후보 수를 그대로 가리킨다.
+     */
+    if (r.sellerDifferent === true) {
+      sellerDifferentCount += 1;
+      continue;
+    }
     /**
      * ══════════════════════════════════════════════════════════════════════
      * 🔴🔴 WU-062(CPO 승인 2026-10-18) — **「동일상품 아님」은 동일상품 금액이 아니다.**
@@ -694,6 +715,7 @@ export function summarizeCandidateOverseasPrices(
     byPriceTier,
     unverifiedCount,
     observedDifferenceCount,
+    ...(sellerDifferentCount > 0 ? { sellerDifferentCount } : {}),
     lowestKrw,
   };
 }

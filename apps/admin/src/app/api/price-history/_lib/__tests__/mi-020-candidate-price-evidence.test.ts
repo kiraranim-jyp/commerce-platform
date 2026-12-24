@@ -427,9 +427,9 @@ describe("⑤ 🟢 evidence 가 시장을 «들고» 나온다", () => {
      *    로 뽑았다(⑥ 이 그 요약의 `lowestKrw` 를 읽는다).
      * 🟢 「반환에 실려 읽는 쪽이 생겼다」는 **성질은 그대로** 다 — 같은 집계기 · 같은 입력.
      */
-    expect(INTEL).toContain(
-      "const overseasSummary = summarizeCandidateOverseasPrices(overseasEvidence)",
-    );
+    /** 🔵 MI-CODE-04 — 입력이 `overseasEvidence` 에 차단 입력(사람 DIFFERENT · 복원 사유)을 덧입힌 사본이 됐다.
+     *  🟢 같은 집계기 · 같은 원본 배열 · 호출 1회는 그대로다. */
+    expect(INTEL).toMatch(/const overseasSummary = summarizeCandidateOverseasPrices\(\s*overseasEvidence\.map\(/);
     expect(INTEL).toContain("candidateOverseasPrice: overseasSummary");
     expect(INTEL).toContain("candidateOverseasEvidence: overseasEvidence");
   });

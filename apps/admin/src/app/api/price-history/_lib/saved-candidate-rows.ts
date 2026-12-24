@@ -72,6 +72,9 @@ export interface SavedCandidateRow {
   stockEvidence?: import("./overseas-stock-probe").StockEvidenceRecord;
   /** 🔵 MI-CODE-03 — 이미 싣고 있던 `last_seen_at`(아래 조립부)을 타입에 적는다. 국내 가격 30일 신선도 판정 입력. */
   collectedAt?: string | null;
+  /** 🔵 MI-CODE-04 — 런타임에 이미 싣던 사람 판정 두 칸의 타입 선언(값 변경 0). */
+  ceoConfirmedSame?: boolean;
+  ceoConfirmedDifferent?: boolean;
 }
 
 /** 🔴 화면 배지가 아는 집합의 **부분집합** 이다 — 새 값을 만들지 않는다. */

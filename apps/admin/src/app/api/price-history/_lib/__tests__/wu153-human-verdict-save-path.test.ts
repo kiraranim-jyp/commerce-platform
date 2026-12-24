@@ -566,17 +566,17 @@ describe("G. 🔵 원상품 해석이 던져도 저장·복원이 산다(WU-154 
   });
 });
 
-describe("G-2. 🔴 생산자 타입이 사람 판정 칸을 «모른다»", () => {
-  it("G-2 `SavedCandidateRow` 선언에 `ceoConfirmed*` 가 없다 — 값은 JSON 으로만 산다", () => {
+describe("G-2. 🔵 생산자 타입이 사람 판정 칸을 «안다»(MI-CODE-04 에서 뒤집힘)", () => {
+  it("G-2 `SavedCandidateRow` 선언에 `ceoConfirmed*` 가 있다 — 값은 변환기 그대로", () => {
     const decl = SRC.saved.slice(
       SRC.saved.indexOf("export interface SavedCandidateRow"),
       SRC.saved.indexOf("export type SavedCandidateSource"),
     );
     /** 🔴 변환기는 **쓴다**. */
     expect(SRC.saved).toContain("ceoConfirmedSame: r.humanVerdict === \"SAME\"");
-    /** 🔴 그런데 **선언에는 없다** — 이 괴리가 사실이다(고치면 이 단언이 뒤집힌다). */
-    expect(decl).not.toContain("ceoConfirmedSame");
-    expect(decl).not.toContain("ceoConfirmedDifferent");
+    /** 🔵 MI-CODE-04 — **뒤집혔다**(예고대로): 집계가 그 칸을 읽게 되어 선언을 더했다. 값은 변환기 그대로다. */
+    expect(decl).toContain("ceoConfirmedSame?: boolean;");
+    expect(decl).toContain("ceoConfirmedDifferent?: boolean;");
     /** 🟢 소비자는 클라이언트 타입으로 읽는다 — 그 쪽에는 칸이 있다. */
     const client = strip(path.join(LIB, "../../../../pipeline/commerce/mi-same-candidates.ts"));
     expect(client).toContain("row.ceoConfirmedSame === true");

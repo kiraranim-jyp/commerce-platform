@@ -225,6 +225,16 @@ type AggregationEvidence = Pick<
   basis: GeminiTransientEvidence["basis"] | null;
   /** 🔵 MI-CODE-03 — 저장 후보의 마지막 관측 시각(`candidate_reviews.last_seen_at`). 이번 분석 후보는 없음(= 지금). */
   observedAt?: string | null;
+  /**
+   * 🔵 MI-CODE-04 — 사람(셀러)이 「다른 상품」으로 확정한 후보(엇갈린 판정은 false · 생산자가 이미 가렸다).
+   *    🔴 해외 금액 집계의 차단 입력으로만 읽는다 — 후보 행·판정·소싱 원가 입력은 바뀌지 않는다.
+   */
+  ceoConfirmedDifferent?: boolean | null;
+  /**
+   * 🔵 MI-CODE-04 — 판정 사유의 다른 칸. 재방문 복원은 저장 사유 전부를 이 칸으로 되돌린다
+   *    (`saved-candidate-rows` · `blockers` 는 `[]`) ⟹ 금액 차단 판단은 두 칸을 «함께» 본다.
+   */
+  crossSellerConflicts?: readonly string[] | null;
 };
 
 /**
@@ -332,6 +342,9 @@ function savedCandidateRowsToEvidence(
       sizes: r.sizes ?? null,
       basis: null,
       observedAt: r.collectedAt ?? null,
+      /** 🔵 MI-CODE-04 — 저장된 사람 판정(DIFFERENT)과 저장 사유를 그대로 되돌린다(값 생성 0). */
+      ceoConfirmedDifferent: r.ceoConfirmedDifferent === true,
+      crossSellerConflicts: r.crossSellerConflicts ?? [],
     });
   }
   return out;
@@ -773,6 +786,13 @@ export async function computeMarketIntelligence(
   const overseasBasisByUrl = new Map<string, string | null>();
   /** 🔵 SPRINT 5 — 후보 사이즈 선택지(sink 값 그대로 · 없으면 null). 소싱 평가만 읽는다. */
   const overseasSizesByUrl = new Map<string, string[] | null>();
+  /**
+   * 🔵🔵 MI-CODE-04 — **해외 금액 집계 전용 차단 입력**(CPO 승인 2026-12-24).
+   *    ① 사람이 「다른 상품」으로 확정한 후보 ② 저장 사유가 어느 칸(blockers·conflicts)에 있든 함께.
+   * 🔴 `overseasEvidence`(응답 원본 · 해외 소싱 원가 입력)는 **바꾸지 않는다** — 이 맵은
+   *    아래 `overseasSummary` 입력에만 덧입힌다.
+   */
+  const overseasAggregationGuardByUrl = new Map<string, { sellerDifferent: boolean; reasons: readonly string[] }>();
   for (const e of aggregationEvidence) {
     /**
      * 🔴🔴 국내 축의 자격은 **둘** 이다 — KRW 금액 «그리고» `market === "KR"`.
@@ -850,6 +870,10 @@ export async function computeMarketIntelligence(
         }
         overseasBasisByUrl.set(e.discoveredUrl, e.domesticAggregationBasis ?? null);
         overseasSizesByUrl.set(e.discoveredUrl, e.sizes ?? null);
+        overseasAggregationGuardByUrl.set(e.discoveredUrl, {
+          sellerDifferent: e.ceoConfirmedDifferent === true,
+          reasons: [...(e.crossSellerBlockers ?? []), ...(e.crossSellerConflicts ?? [])],
+        });
         overseasEvidence.push({
           domain: e.domain,
           url: e.discoveredUrl,
@@ -1878,7 +1902,16 @@ export async function computeMarketIntelligence(
    * 🔴 **두 번 부르면 두 숫자가 갈릴 수 있다** — 같은 입력이라도 owner 를 둘로 만들지 않는다.
    * 🟢 집계 내용은 **한 글자도 바뀌지 않았다**(같은 함수 · 같은 입력).
    */
-  const overseasSummary = summarizeCandidateOverseasPrices(overseasEvidence);
+  /**
+   * 🔵🔵 MI-CODE-04 — 같은 집계기 · 같은 입력에 **차단 입력 두 개만** 덧입힌다.
+   *    🔴 사람 DIFFERENT > 시스템 SAME(집계기가 판정보다 먼저 본다) · 판정 없는 후보는 기존 그대로.
+   */
+  const overseasSummary = summarizeCandidateOverseasPrices(
+    overseasEvidence.map((r) => {
+      const guard = overseasAggregationGuardByUrl.get(r.url);
+      return guard ? { ...r, blockers: guard.reasons, sellerDifferent: guard.sellerDifferent } : r;
+    }),
+  );
 
   /**
    * ══════════════════════════════════════════════════════════════════════
