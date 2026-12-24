@@ -2058,23 +2058,42 @@ export function CommerceWorkspace({
   /** 🔵 MI-CODE-01 — 서버가 원가를 확정하지 못했으면(원본 품절·원본가 미검증) 권장 판매가격을 만들지 않는다.
    *  🔴 정적 스냅샷 가격으로 «확정» 권장가를 세우지 않는다 — 이 변수를 받는 세 자리가 함께 비워진다. */
   const costUnresolvedForRecommendation = marketComparison?.costUnresolvedReason != null;
-  const recommendedPriceKrw = useMemo(
-    () =>
-      costUnresolvedForRecommendation
-        ? null
-        : resolveListingPrice(
-        {
-          priceOverrideKrw: null,
-          originalAmount: product.price.value.amount,
-          originalCurrency: product.price.value.currency,
-          priceBreakdown: product.priceBreakdown,
-          priceValidity: product.priceValidity,
-        },
-        exchangeRates?.rates,
-        priceRoundingUnit ?? undefined,
-      ).priceKrw,
-    [product, exchangeRates, priceRoundingUnit, costUnresolvedForRecommendation],
-  );
+  /**
+   * 🔵🔵 MI-CODE-02(CPO 승인 2026-12-24) — 권장가는 **서버 최신 유효 원가** 를 읽는다.
+   *    서버가 실측 관측 원가(`costInput`)를 냈으면 그 금액·통화·환율 그대로 계산한다 — 서버 착지원가·마진과
+   *    같은 원가다(P-12B: 정가가 아니라 최신 구매 가능 가격). 스냅샷 가격이 없어도(priceValidity MISSING)
+   *    검증된 관측이 있으면 권장가를 낸다.
+   *    🔴 스냅샷 경로는 서버가 «관측 없음» 일 때만이다 — 품절·가격 누락은 위 `costUnresolvedForRecommendation`
+   *       이 먼저 막는다(스냅샷으로 되돌아가지 않는다).
+   *    🔴 `listingPrice`(등록 기본가)는 이 값과 무관하다 — 입력을 바꾸지 않았다.
+   */
+  const serverCostInput = marketComparison?.costInput ?? null;
+  const recommendedPriceKrw = useMemo(() => {
+    if (costUnresolvedForRecommendation) return null;
+    /** 서버 실측 원가가 있으면 그 입력, 서버가 «관측 없음» 일 때만 스냅샷 — 호출은 한 번이다(계산 owner 하나). */
+    const fromServer = serverCostInput != null && serverCostInput.exchangeRate != null ? serverCostInput : null;
+    return resolveListingPrice(
+      fromServer
+        ? {
+            priceOverrideKrw: null,
+            originalAmount: fromServer.amount,
+            originalCurrency: fromServer.currency,
+            /** 서버 착지원가와 같은 배송비(수수료·목표마진은 그대로 셀러 값). */
+            priceBreakdown: { ...(product.priceBreakdown ?? DEFAULT_PRICE_BREAKDOWN_INPUT), shippingKrw: fromServer.shippingKrw },
+            /** 스냅샷 가격이 없어도(MISSING) 서버가 검증한 관측이면 계산한다(Jasmina). */
+            priceValidity: "VALID",
+          }
+        : {
+            priceOverrideKrw: null,
+            originalAmount: product.price.value.amount,
+            originalCurrency: product.price.value.currency,
+            priceBreakdown: product.priceBreakdown,
+            priceValidity: product.priceValidity,
+          },
+      fromServer ? { KRW: 1, [fromServer.currency.toUpperCase()]: fromServer.exchangeRate as number } : exchangeRates?.rates,
+      priceRoundingUnit ?? undefined,
+    ).priceKrw;
+  }, [product, exchangeRates, priceRoundingUnit, costUnresolvedForRecommendation, serverCostInput]);
 
   /**
    * MI/PRICE-1(CEO 지시, 2026-09-12) — 제품 전체에서 **유일한 상세 계산 화면**.

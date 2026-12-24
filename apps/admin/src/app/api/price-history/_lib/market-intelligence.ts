@@ -1029,6 +1029,12 @@ export async function computeMarketIntelligence(
    */
   const originCostQuote = resolveOriginCostQuote(originHistory, exchangeRates.rates);
   const originSoldOut = originCostQuote.status === "SOLD_OUT";
+  /**
+   * 🔵🔵 MI-CODE-02(CPO 2026-12-24) — **관측은 있는데 가격·환율이 유효하지 않으면 미확정** 이다.
+   *    🔴 「관측 없음」으로 취급해 스냅샷(정가일 수 있다)으로 되돌아가지 않는다.
+   */
+  const originPriceUnresolved =
+    originCostQuote.status === "ELIGIBLE" && (originCostQuote.amount == null || originCostQuote.costKrw == null);
   const costPriceKrw = originCostQuote.status === "ELIGIBLE" ? originCostQuote.costKrw : null;
   // N-4.18-Q3 P0-2 — run-price-check.ts가 sourceLabel에 남긴 원가 근거
   // ("KR_MARKET" 실제 한국 표시가 우선 / "ORIGIN_FX" 원문×환율 폴백)를
@@ -1072,7 +1078,13 @@ export async function computeMarketIntelligence(
   // observation은 최신이어도 원가 기준으로 승격하지 않는다(CPO 명시).
   // originalPriceKrw(정가)는 이 우선순위 어디에도 없다 — 원가 계산에 사용 금지,
   // 표시 전용(CPO 명시).
-  type CostSource = "LATEST_SALE" | "LATEST_PRICE" | "STATIC_SNAPSHOT" | "UNVERIFIED_SOURCE_PRICE" | "SOURCE_SOLD_OUT";
+  type CostSource =
+    | "LATEST_SALE"
+    | "LATEST_PRICE"
+    | "STATIC_SNAPSHOT"
+    | "UNVERIFIED_SOURCE_PRICE"
+    | "SOURCE_SOLD_OUT"
+    | "SOURCE_PRICE_UNRESOLVED";
   const latestOrigin = originHistory[0] ?? null;
   /**
    * 🔵🔵 MI-CODE-01 ① — **최신 원본 관측이 품절이면 원가 미확정**(CPO 확정). 예전에는 여기서 정적
@@ -1085,7 +1097,9 @@ export async function computeMarketIntelligence(
     ? "UNVERIFIED_SOURCE_PRICE"
     : originSoldOut
       ? "SOURCE_SOLD_OUT"
-      : "STATIC_SNAPSHOT";
+      : originPriceUnresolved
+        ? "SOURCE_PRICE_UNRESOLVED"
+        : "STATIC_SNAPSHOT";
   let resolvedOriginalAmount = product.price.value.amount;
   let resolvedOriginalCurrency = product.price.value.currency;
   if (
@@ -1113,7 +1127,9 @@ export async function computeMarketIntelligence(
   const hasResolvedPrice = resolvedOriginalAmount > 0 && Boolean(resolvedOriginalCurrency);
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증이면 정적 가격으로도 원가를 만들지 않는다(미확정). */
   const canComputeCost =
-    costSource === "UNVERIFIED_SOURCE_PRICE" || costSource === "SOURCE_SOLD_OUT"
+    costSource === "UNVERIFIED_SOURCE_PRICE" ||
+    costSource === "SOURCE_SOLD_OUT" ||
+    costSource === "SOURCE_PRICE_UNRESOLVED"
       ? false
       : costSource !== "STATIC_SNAPSHOT"
         ? hasResolvedPrice
@@ -1661,7 +1677,7 @@ export async function computeMarketIntelligence(
         : null,
     // 착지원가가 실측 판매가 기준인지 저장된 스냅샷 가격 기준인지.
     /* 🟢 cost 가 있으면 원가 미확정(UNVERIFIED_SOURCE_PRICE)일 수 없다 — canComputeCost 가 false 다. */
-    costSource: cost != null ? (costSource as Exclude<CostSource, "UNVERIFIED_SOURCE_PRICE" | "SOURCE_SOLD_OUT">) : null,
+    costSource: cost != null ? (costSource as Exclude<CostSource, "UNVERIFIED_SOURCE_PRICE" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_UNRESOLVED">) : null,
   };
   const sellingGuidance = buildSellingGuidance(
     recommendation?.marketCase ?? null,
@@ -2013,6 +2029,23 @@ export async function computeMarketIntelligence(
         ? ("SOURCE_PRICE_NOT_VERIFIED" as const)
         : originSoldOut
           ? /** 🔵 MI-CODE-01 — 최신 원본 관측이 품절이라 원가를 인정하지 않는다. */ ("SOURCE_SOLD_OUT" as const)
+          : originPriceUnresolved
+            ? /** 🔵 MI-CODE-02 — 관측은 있으나 가격·환율이 유효하지 않다(스냅샷으로 대체하지 않는다). */ ("SOURCE_PRICE_MISSING" as const)
+            : null,
+      /**
+       * 🔵🔵 MI-CODE-02 — 화면 권장가가 읽을 **최신 유효 원가 입력**(서버 착지원가와 같은 금액·통화·환율).
+       *    🔴 실측 관측(LATEST_*)일 때만 싣는다. 관측이 없을 때(STATIC_SNAPSHOT)만 화면이 스냅샷을 쓴다.
+       */
+      costInput:
+        (costSource === "LATEST_SALE" || costSource === "LATEST_PRICE") && originCostQuote.amount != null && originCostQuote.currency != null
+          ? {
+              amount: originCostQuote.amount,
+              currency: originCostQuote.currency,
+              exchangeRate: originCostQuote.currency === "KRW" ? 1 : (exchangeRates.rates[originCostQuote.currency] ?? null),
+              observedAt: originCostQuote.observation?.checkedAt ?? null,
+              /** 서버 착지원가에 들어간 그 배송비(소싱 경로 판정 결과 · 모르면 null = 계산하지 않는다). */
+              shippingKrw: shippingKrw ?? null,
+            }
           : null,
     },
     /**

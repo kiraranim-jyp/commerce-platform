@@ -750,7 +750,9 @@ export interface PriceHistoryResponse {
      * 통화×환율 폴백) / null(이 필드 도입 이전 관측). */
     costBasis: "KR_MARKET" | "ORIGIN_FX" | null;
     /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유. 구버전 응답에는 없다(undefined). */
-    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | null;
+    costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
+    /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
+    costInput?: MarketCostInput | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -1964,6 +1966,15 @@ export type { PriceLevel };
  * 🔴 `rows === null` 은 「조회가 돌지 않았다」이고 `[]` 는 「돌았는데 후보 0」이다 —
  *    받는 쪽이 그 둘을 다른 화면으로 그린다(WU-130 ② 계약).
  */
+/** 🔵 MI-CODE-02 — 서버 `currentPrice.costInput`. */
+export interface MarketCostInput {
+  amount: number;
+  currency: string;
+  exchangeRate: number | null;
+  observedAt: string | null;
+  shippingKrw: number | null;
+}
+
 export interface MarketComparisonInput {
   rows: GeminiTransientRow[] | null;
   /**
@@ -2093,7 +2104,9 @@ export interface MarketComparisonInput {
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(서버 `domesticPriceEligibility` 그대로). */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | null;
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
+  /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
+  costInput?: MarketCostInput | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵 CORE-NEXT STEP 4 ① — **B(시장가격) 두 칸.** 🔴 A 와 합치지 않는다
@@ -2819,6 +2832,7 @@ export function DomesticPriceIntelligencePanel({
        */
       costPriceKrw: data?.currentPrice?.costPriceKrw ?? null,
       costUnresolvedReason: data?.currentPrice?.costUnresolvedReason ?? null,
+      costInput: data?.currentPrice?.costInput ?? null,
       /**
        * 🔵 CORE-NEXT STEP 4 ① — **B 를 그대로 올려보낸다**(가공 0 · 계산 0).
        *    🔴 「A 가 없을 때 B 로 대신 채운다」를 하지 않는다 — 그것이 두 값을
