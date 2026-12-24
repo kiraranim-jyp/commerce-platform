@@ -81,6 +81,9 @@ import {
   buildObservationQuality,
   observationQualityNotes,
   domesticPriceExclusionText,
+  domesticSavedLinkIncludedText,
+  domesticLinkReferenceText,
+  type DomesticPriceEvidenceView,
   applyDomesticPriceEligibility,
   type DomesticPriceEligibility,
   marketPriceHeadline,
@@ -457,6 +460,8 @@ export interface MarketPriceComparisonProps {
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
+  /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
+  domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 CORE-NEXT STEP 4 — **A 권장 판매가격**(CPO 확정 2026-10-26)
@@ -594,6 +599,7 @@ export function MarketPriceComparison({
   brandMarketProfile,
   costPriceKrw,
   costUnresolvedReason,
+  domesticPriceEvidence,
   recommendedPriceKrw: recommendedPriceKrwInput,
   marketPriceKrw,
   marketPriceMarginPercent,
@@ -1156,6 +1162,7 @@ export function MarketPriceComparison({
             market={mk}
             judgement={judgement}
             rows={rows}
+            domesticPriceEvidence={mk === "KR" ? (domesticPriceEvidence ?? null) : null}
             /**
              * 🔴🔴 CORE-2R-5 — **가격 evidence 의 «소비 위치» 를 1차로 올린다.**
              *    이 집계(`candidateDomesticPrice` · `candidateOverseasPrice`)는
@@ -1826,8 +1833,11 @@ function MarketBlock({
   finalPriceKrw,
   onOpenPriceEditor,
   observedAtIso,
+  domesticPriceEvidence,
 }: {
   market: "KR" | "OVERSEAS";
+  /** 🔵 MI-CODE-03 C — 국내 블록 전용. 저장 링크 출처의 현재 집계 판매처와 과거 참고가격. */
+  domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   judgement: MarketJudgement;
   rows?: readonly GeminiTransientRow[] | null;
   variant: "SUMMARY" | "DETAIL";
@@ -2333,6 +2343,31 @@ function MarketBlock({
           ))}
         </ul>
       )}
+      {/**
+       * 🔵🔵 MI-CODE-03 C — **저장 링크 출처를 숨기지 않는다.** 후보 행에는 없는 출처라 «건수» 에 합치지 않고
+       *    줄로만 적는다(동일상품 확정 건수 = Identity · 이 줄 = 가격 집계 근거). 30일 초과·SAME 아닌 판정은
+       *    과거 참고가격으로만 남는다(현재 시장가격·마진 0).
+       */}
+      {isSummary &&
+        market === "KR" &&
+        domesticPriceEvidence &&
+        (domesticPriceEvidence.included.some((x) => x.origin === "SAVED_LINK") ||
+          domesticPriceEvidence.linkReference.length > 0) && (
+          <ul data-testid="domestic-link-evidence" className="mt-1 space-y-0.5 text-[11px] text-text-tertiary">
+            {domesticPriceEvidence.included
+              .filter((x) => x.origin === "SAVED_LINK")
+              .map((x) => (
+                <li key={`in:${x.url}`} data-testid="domestic-link-included">
+                  · {domesticSavedLinkIncludedText(x)}
+                </li>
+              ))}
+            {domesticPriceEvidence.linkReference.map((x) => (
+              <li key={`ref:${x.url}`} data-testid="domestic-link-reference">
+                · {domesticLinkReferenceText(x)}
+              </li>
+            ))}
+          </ul>
+        )}
       {!isSummary && (
         <>
       {selection.priced.length === 0 ? (

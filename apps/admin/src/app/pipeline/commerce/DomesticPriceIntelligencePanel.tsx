@@ -79,6 +79,7 @@ import {
   buildMarketJudgement,
   buildPriceGuide,
   type DomesticPriceEligibility,
+  type DomesticPriceEvidenceView,
 } from "./mi-same-candidates";
 // MI 2.0 PHASE 1 — 판매 판단의 근거를 4축으로 분해해 보여준다(새 판정 아님).
 import { computeRadar, type RadarSearchInterest, type RadarMatchTruth } from "@commerce/pricing";
@@ -901,6 +902,8 @@ export interface PriceHistoryResponse {
   candidateOverseasPrice?: OverseasPriceSummary | null;
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(구버전 응답에는 없다). */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
+  /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
+  domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **참고가격 기준 예상 수익성**
@@ -2103,6 +2106,8 @@ export interface MarketComparisonInput {
   expectedFeePercent?: number | null;
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(서버 `domesticPriceEligibility` 그대로). */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
+  /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
+  domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
   /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
@@ -2833,6 +2838,8 @@ export function DomesticPriceIntelligencePanel({
       costPriceKrw: data?.currentPrice?.costPriceKrw ?? null,
       costUnresolvedReason: data?.currentPrice?.costUnresolvedReason ?? null,
       costInput: data?.currentPrice?.costInput ?? null,
+      /** 🔵 MI-CODE-03 C — 요약 국내 가격(`domesticCompetition`)과 같은 GET 응답의 근거 목록(가공 0). */
+      domesticPriceEvidence: data?.domesticPriceEvidence ?? null,
       /**
        * 🔵 CORE-NEXT STEP 4 ① — **B 를 그대로 올려보낸다**(가공 0 · 계산 0).
        *    🔴 「A 가 없을 때 B 로 대신 채운다」를 하지 않는다 — 그것이 두 값을

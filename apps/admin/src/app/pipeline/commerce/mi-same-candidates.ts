@@ -2661,12 +2661,58 @@ export function domesticPriceExclusionText(reason: string): string {
       return "판매처 등록부를 확인하지 못해 국내 최저가 계산에서 제외했습니다";
     case "NOT_EVALUATED":
       return "국내 최저가 계산에 포함되지 않은 후보입니다";
+    case "STALE_OVER_30_DAYS":
+      return "관측 후 30일이 지나 현재 국내 최저가 계산에서 제외했습니다(과거 참고가격)";
     default:
       return "식별 근거가 부족해 국내 최저가 계산에서 제외했습니다";
   }
 }
 
 /** 통화별 시장가격. 🔴 **환산하지 않는다** — 합계 칸이 없다(`overseas-reference` 계약과 같은 축). */
+/**
+ * 🔵🔵 MI-CODE-03 C — 서버 `domesticPriceEvidence` 그대로(가공 0).
+ *    `included` = 현재 국내 가격 집계에 들어간 판매처(요약의 판매처 수와 같은 집합) ·
+ *    `linkReference` = 현재 집계에서 빠진 저장 링크 가격(과거 참고가격 · 지우지 않는다).
+ */
+export interface DomesticPriceEvidenceItemView {
+  sellerLabel: string;
+  url: string | null;
+  priceKrw: number;
+  checkedAt: string | null;
+  ageDays: number | null;
+  origin: "SAVED_LINK" | "CANDIDATE" | "NAVER";
+}
+export interface DomesticPriceEvidenceView {
+  included: readonly DomesticPriceEvidenceItemView[];
+  linkReference: readonly (DomesticPriceEvidenceItemView & { reasons: readonly ("STALE" | "NOT_SAME_VERDICT")[] })[];
+}
+
+/** 경과일 문구 — 모르면 적지 않는다. */
+function evidenceAgeText(ageDays: number | null): string {
+  if (ageDays == null) return "";
+  return ageDays === 0 ? " · 오늘 확인" : ` · ${ageDays}일 전 확인`;
+}
+
+/** 🔵 MI-CODE-03 — 현재 집계에 들어간 «저장 링크» 판매처 한 줄(후보 행에는 없는 출처라 따로 적는다). */
+export function domesticSavedLinkIncludedText(x: DomesticPriceEvidenceItemView): string {
+  return `저장된 판매처 ${x.sellerLabel} ₩${x.priceKrw.toLocaleString("ko-KR")}${evidenceAgeText(x.ageDays)} — 국내 가격 집계에 포함`;
+}
+
+/** 🔵 MI-CODE-03 — 과거 참고가격 한 줄. 🔴 현재 시장가격·마진이 아니라는 사실을 같은 줄에 적는다. */
+export function domesticLinkReferenceText(
+  x: DomesticPriceEvidenceItemView & { reasons: readonly ("STALE" | "NOT_SAME_VERDICT")[] },
+): string {
+  const notSame = x.reasons.includes("NOT_SAME_VERDICT");
+  const stale = x.reasons.includes("STALE");
+  const why =
+    notSame && stale
+      ? "동일상품으로 확정되지 않았고 관측 후 30일이 지나"
+      : notSame
+        ? "동일상품으로 확정되지 않은 판정이라"
+        : "관측 후 30일이 지나";
+  return `과거 참고가격 ${x.sellerLabel} ₩${x.priceKrw.toLocaleString("ko-KR")}${evidenceAgeText(x.ageDays)} — ${why} 현재 시장가격·마진에는 반영되지 않습니다`;
+}
+
 export interface MarketPriceRange {
   currency: string;
   lowest: number;

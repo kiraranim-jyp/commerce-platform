@@ -70,6 +70,8 @@ export interface SavedCandidateRow {
   sizes?: string[] | null;
   /** 🔵 SPRINT 17(migration 087) — 저장된 재고 근거(있을 때만). 🔴 소싱 평가만 읽는다 — 판정·국내 집계 입력 아님. */
   stockEvidence?: import("./overseas-stock-probe").StockEvidenceRecord;
+  /** 🔵 MI-CODE-03 — 이미 싣고 있던 `last_seen_at`(아래 조립부)을 타입에 적는다. 국내 가격 30일 신선도 판정 입력. */
+  collectedAt?: string | null;
 }
 
 /** 🔴 화면 배지가 아는 집합의 **부분집합** 이다 — 새 값을 만들지 않는다. */
