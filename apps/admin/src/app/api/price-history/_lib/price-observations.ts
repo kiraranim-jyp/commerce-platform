@@ -371,6 +371,30 @@ export function isLatestOriginCheckUnverified<
  *    🔴 품절이 먼저다 — 오래된 품절 관측은 `SOLD_OUT` 그대로(기존 동작 불변).
  */
 export const ORIGIN_COST_FRESHNESS_DAYS = 30;
+
+/**
+ * 🔵🔵 MI-COST-FRESHNESS-FALLBACK-02 — **원가 신선도 판정은 이 술어 하나다**(관측 경로 · 스냅샷 저장가 경로 공통).
+ *    30일 «이내»(경계 포함)면 현재 가격이다. 🔴 관측 시각이 없거나 읽을 수 없으면 **현재 가격이 아니다**.
+ */
+export function isOriginPriceFresh(observedAt: string | null | undefined, now: number = Date.now()): boolean {
+  if (!observedAt) return false;
+  const t = new Date(observedAt).getTime();
+  if (!Number.isFinite(t)) return false;
+  return now - t <= ORIGIN_COST_FRESHNESS_DAYS * 24 * 60 * 60 * 1000;
+}
+
+/**
+ * 🔵🔵 MI-COST-FRESHNESS-FALLBACK-02 — 스냅샷 저장가의 **관측 시각**.
+ *    원본 사이트에서 추출한 값(`ORIGINAL`)만 스냅샷 생성 시각을 관측 시각으로 본다.
+ *    🔴 그 외(셀러 수정 등)는 언제 확인된 가격인지 알 수 없다 → null(= 현재 원가 아님).
+ *    🔴 `updated_at` 을 쓰지 않는다 — 셀러 편집·서버 칸 저장으로도 바뀌어 가격 관측 시각이 아니다.
+ */
+export function staticSnapshotPriceObservedAt(
+  priceSource: string | null | undefined,
+  snapshotCreatedAt: string | null | undefined,
+): string | null {
+  return priceSource === "ORIGINAL" && snapshotCreatedAt ? snapshotCreatedAt : null;
+}
 export type OriginCostQuoteStatus = "ELIGIBLE" | "SOLD_OUT" | "STALE" | "NONE";
 export interface OriginCostQuote<T> {
   status: OriginCostQuoteStatus;
@@ -397,8 +421,8 @@ export function resolveOriginCostQuote<
   if (head.soldOut === true) return { status: "SOLD_OUT", observation: head, amount: null, currency: null, costKrw: null };
   const currency = (head.currency ?? "").toUpperCase();
   const num = (v: unknown) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
-  const checkedMs = head.checkedAt ? new Date(head.checkedAt).getTime() : NaN;
-  if (Number.isFinite(checkedMs) && now - checkedMs > ORIGIN_COST_FRESHNESS_DAYS * 24 * 60 * 60 * 1000) {
+  /** 관측 행은 `checked_at` 이 NOT NULL 이다 — 시각이 있을 때 같은 술어로 판정한다. */
+  if (head.checkedAt && !isOriginPriceFresh(head.checkedAt, now)) {
     return { status: "STALE", observation: head, amount: num(head.priceAmount), currency: currency || null, costKrw: null };
   }
   const priceKrw = num(head.priceKrw);
