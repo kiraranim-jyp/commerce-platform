@@ -73,7 +73,9 @@ describe("ORIGIN-COST-FRESHNESS-01 ② 호출부 — 원가 계산을 막고 스
     expect(MI).toMatch(/costSource === "SOURCE_PRICE_STALE" \|\|/);
   });
   it("MI: 화면에 미확정 사유를 싣고 과거 금액은 참고 칸에만 싣는다", () => {
-    expect(MI).toMatch(/originStale\s*\?\s*\("SOURCE_PRICE_STALE" as const\)/);
+    /** FALLBACK-02 — 원본 관측·스냅샷 저장가 둘 다 같은 사유로 낸다(costStale = originStale || staticStale). */
+    expect(MI).toMatch(/const costStale = originStale \|\| staticStale;/);
+    expect(MI).toMatch(/costStale\s*\?\s*\("SOURCE_PRICE_STALE" as const\)/);
     expect(MI).toMatch(/staleOriginReference:\s*\n\s*originStale && originCostQuote\.amount != null/);
   });
   it("대시보드 판정도 같은 함수 · ELIGIBLE 일 때만 원가다", () => {

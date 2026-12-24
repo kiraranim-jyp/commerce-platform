@@ -77,8 +77,10 @@ import {
   getPriceHistory,
   isKrLocaleStaticOriginPrice,
   isLatestOriginCheckUnverified,
+  isOriginPriceFresh,
   resolveOriginCostQuote,
   selectCostBasisOriginObservations,
+  staticSnapshotPriceObservedAt,
 } from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
@@ -1266,6 +1268,17 @@ export async function computeMarketIntelligence(
     resolvedOriginalAmount = originCostQuote.amount;
     resolvedOriginalCurrency = originCostQuote.currency;
   }
+  /**
+   * 🔵🔵 MI-COST-FRESHNESS-FALLBACK-02(CPO 지시 · CEO 결정 A 연장) — **스냅샷 저장가에도 같은 30일 기준.**
+   *    관측 기록이 없어 저장가로 원가를 만들던 경로가 날짜를 보지 않았다(실측: 93일 된 GBP 119).
+   *    🔴 30일 초과·관측 시각 불명이면 현재 원가가 아니다(`SOURCE_PRICE_STALE` → canComputeCost false).
+   *    🟢 과거 가격은 `staleOriginReference` 로만 보존한다 · 관측 시각을 갱신하지 않는다.
+   */
+  const staticPriceObservedAt = staticSnapshotPriceObservedAt(product.price.source, snapshot.createdAt);
+  const staticStale =
+    costSource === "STATIC_SNAPSHOT" && product.priceValidity === "VALID" && !isOriginPriceFresh(staticPriceObservedAt);
+  if (staticStale) costSource = "SOURCE_PRICE_STALE";
+  const costStale = originStale || staticStale;
 
   let cost: ReturnType<typeof computePriceBreakdown> | null = null;
   let recommendation: ReturnType<typeof computePriceRecommendation> | null = null;
@@ -2199,8 +2212,8 @@ export async function computeMarketIntelligence(
         ? ("SOURCE_PRICE_NOT_VERIFIED" as const)
         : originSoldOut
           ? /** 🔵 MI-CODE-01 — 최신 원본 관측이 품절이라 원가를 인정하지 않는다. */ ("SOURCE_SOLD_OUT" as const)
-          : originStale
-            ? /** 🔵 ORIGIN-COST-FRESHNESS-01 — 최신 원본 관측이 30일을 넘었다(현재 원가 아님). */ ("SOURCE_PRICE_STALE" as const)
+          : costStale
+            ? /** 🔵 ORIGIN-COST-FRESHNESS-01/FALLBACK-02 — 원본 관측 또는 스냅샷 저장가가 30일을 넘었다(현재 원가 아님). */ ("SOURCE_PRICE_STALE" as const)
             : originPriceUnresolved
             ? /** 🔵 MI-CODE-02 — 관측은 있으나 가격·환율이 유효하지 않다(스냅샷으로 대체하지 않는다). */ ("SOURCE_PRICE_MISSING" as const)
             : null,
@@ -2219,7 +2232,13 @@ export async function computeMarketIntelligence(
               currency: originCostQuote.currency,
               observedAt: originCostQuote.observation?.checkedAt ?? null,
             }
-          : null,
+          : staticStale && product.price.value.amount > 0 && product.price.value.currency
+            ? {
+                amount: product.price.value.amount,
+                currency: product.price.value.currency,
+                observedAt: staticPriceObservedAt,
+              }
+            : null,
       costInput:
         (costSource === "LATEST_SALE" || costSource === "LATEST_PRICE") && originCostQuote.amount != null && originCostQuote.currency != null
           ? {
