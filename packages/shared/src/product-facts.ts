@@ -247,8 +247,19 @@ export function parseMaterialComposition(text: string | null | undefined): Mater
     if (!fabric || !Number.isFinite(percent) || percent <= 0 || percent > 100) return;
     found.set(`${fabric}|${percent}`, { fabric, percent });
   };
-  for (const m of text.matchAll(PERCENT_FIRST_RE)) add(m[2], m[1]);
-  for (const m of text.matchAll(PERCENT_LAST_RE)) add(m[1], m[2]);
+  /**
+   * FEASIBILITY(미커밋) — 쉼표 없는 「66% A 22% B 12% C」는 뒤-비율 방향이 앞-비율 방향의 % 토큰을 «빌려» 읽어
+   * 없는 성분(「A 22%」)을 만든다. 한 방향의 모든 % 토큰이 다른 방향과 겹치고 쌍 수가 더 적으면 그 방향을 버린다.
+   * 그 외(두 소재가 따로 적힌 글 · 쌍 수 같음)는 기존 합집합 그대로다.
+   */
+  const first = [...text.matchAll(PERCENT_FIRST_RE)].map((m) => ({ f: m[2], p: m[1], at: m.index ?? -1 }));
+  const last = [...text.matchAll(PERCENT_LAST_RE)].map((m) => ({ f: m[1], p: m[2], at: (m.index ?? 0) + m[0].lastIndexOf(m[2]) }));
+  const firstAt = new Set(first.map((x) => x.at));
+  const lastAt = new Set(last.map((x) => x.at));
+  const lastBorrowed = last.length > 0 && last.every((x) => firstAt.has(x.at)) && last.length < first.length;
+  const firstBorrowed = first.length > 0 && first.every((x) => lastAt.has(x.at)) && first.length < last.length;
+  if (!firstBorrowed) for (const x of first) add(x.f, x.p);
+  if (!lastBorrowed) for (const x of last) add(x.f, x.p);
   return [...found.values()].sort((a, b) =>
     a.fabric === b.fabric ? a.percent - b.percent : a.fabric.localeCompare(b.fabric),
   );
