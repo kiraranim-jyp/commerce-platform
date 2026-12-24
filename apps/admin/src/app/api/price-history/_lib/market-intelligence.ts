@@ -1178,6 +1178,8 @@ export async function computeMarketIntelligence(
    */
   const originCostQuote = resolveOriginCostQuote(originHistory, exchangeRates.rates);
   const originSoldOut = originCostQuote.status === "SOLD_OUT";
+  /** 🔵 ORIGIN-COST-FRESHNESS-01(CEO 결정 A) — 최신 원본 관측이 30일을 넘으면 원가 미확정(과거 가격으로 대체 금지). */
+  const originStale = originCostQuote.status === "STALE";
   /**
    * 🔵🔵 MI-CODE-02(CPO 2026-12-24) — **관측은 있는데 가격·환율이 유효하지 않으면 미확정** 이다.
    *    🔴 「관측 없음」으로 취급해 스냅샷(정가일 수 있다)으로 되돌아가지 않는다.
@@ -1233,6 +1235,7 @@ export async function computeMarketIntelligence(
     | "STATIC_SNAPSHOT"
     | "UNVERIFIED_SOURCE_PRICE"
     | "SOURCE_SOLD_OUT"
+    | "SOURCE_PRICE_STALE"
     | "SOURCE_PRICE_UNRESOLVED";
   const latestOrigin = originHistory[0] ?? null;
   /**
@@ -1246,7 +1249,9 @@ export async function computeMarketIntelligence(
     ? "UNVERIFIED_SOURCE_PRICE"
     : originSoldOut
       ? "SOURCE_SOLD_OUT"
-      : originPriceUnresolved
+      : originStale
+        ? "SOURCE_PRICE_STALE"
+        : originPriceUnresolved
         ? "SOURCE_PRICE_UNRESOLVED"
         : "STATIC_SNAPSHOT";
   let resolvedOriginalAmount = product.price.value.amount;
@@ -1278,6 +1283,7 @@ export async function computeMarketIntelligence(
   const canComputeCost =
     costSource === "UNVERIFIED_SOURCE_PRICE" ||
     costSource === "SOURCE_SOLD_OUT" ||
+    costSource === "SOURCE_PRICE_STALE" ||
     costSource === "SOURCE_PRICE_UNRESOLVED"
       ? false
       : costSource !== "STATIC_SNAPSHOT"
@@ -1826,7 +1832,7 @@ export async function computeMarketIntelligence(
         : null,
     // 착지원가가 실측 판매가 기준인지 저장된 스냅샷 가격 기준인지.
     /* 🟢 cost 가 있으면 원가 미확정(UNVERIFIED_SOURCE_PRICE)일 수 없다 — canComputeCost 가 false 다. */
-    costSource: cost != null ? (costSource as Exclude<CostSource, "UNVERIFIED_SOURCE_PRICE" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_UNRESOLVED">) : null,
+    costSource: cost != null ? (costSource as Exclude<CostSource, "UNVERIFIED_SOURCE_PRICE" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_UNRESOLVED">) : null,
   };
   const sellingGuidance = buildSellingGuidance(
     recommendation?.marketCase ?? null,
@@ -2193,13 +2199,27 @@ export async function computeMarketIntelligence(
         ? ("SOURCE_PRICE_NOT_VERIFIED" as const)
         : originSoldOut
           ? /** 🔵 MI-CODE-01 — 최신 원본 관측이 품절이라 원가를 인정하지 않는다. */ ("SOURCE_SOLD_OUT" as const)
-          : originPriceUnresolved
+          : originStale
+            ? /** 🔵 ORIGIN-COST-FRESHNESS-01 — 최신 원본 관측이 30일을 넘었다(현재 원가 아님). */ ("SOURCE_PRICE_STALE" as const)
+            : originPriceUnresolved
             ? /** 🔵 MI-CODE-02 — 관측은 있으나 가격·환율이 유효하지 않다(스냅샷으로 대체하지 않는다). */ ("SOURCE_PRICE_MISSING" as const)
             : null,
       /**
        * 🔵🔵 MI-CODE-02 — 화면 권장가가 읽을 **최신 유효 원가 입력**(서버 착지원가와 같은 금액·통화·환율).
        *    🔴 실측 관측(LATEST_*)일 때만 싣는다. 관측이 없을 때(STATIC_SNAPSHOT)만 화면이 스냅샷을 쓴다.
        */
+      /**
+       * 🔵 ORIGIN-COST-FRESHNESS-01 — 30일을 넘은 원본 관측은 «과거 참고가격» 으로만 싣는다(원가·환산 0).
+       *    🔴 이 값으로 원가·권장가·마진을 계산하지 않는다.
+       */
+      staleOriginReference:
+        originStale && originCostQuote.amount != null && originCostQuote.currency != null
+          ? {
+              amount: originCostQuote.amount,
+              currency: originCostQuote.currency,
+              observedAt: originCostQuote.observation?.checkedAt ?? null,
+            }
+          : null,
       costInput:
         (costSource === "LATEST_SALE" || costSource === "LATEST_PRICE") && originCostQuote.amount != null && originCostQuote.currency != null
           ? {

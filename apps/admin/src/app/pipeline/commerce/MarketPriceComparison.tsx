@@ -41,6 +41,7 @@ import {
   /** 🟢 CORE-2AO-R2 — 1차에서 내려온 비용 축 줄들(상세에서 선다). */
   costHoldLines,
   COST_SOURCE_SOLD_OUT_NOTE,
+  COST_SOURCE_STALE_NOTE,
   COST_SOURCE_UNVERIFIED_NOTE,
   PRICE_DETAIL_FOLD_LABEL,
   priceBasisLines,
@@ -464,7 +465,7 @@ export interface MarketPriceComparisonProps {
    */
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
-  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_MISSING" | null;
+  costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING" | null;
   /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
   domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /**
@@ -1450,6 +1451,12 @@ export function MarketPriceComparison({
       {costUnresolvedReason === "SOURCE_SOLD_OUT" && (
         <p data-testid="market-cost-sold-out" className="mt-3 text-[11px] font-medium text-text-secondary">
           {COST_SOURCE_SOLD_OUT_NOTE}
+        </p>
+      )}
+      {/** 🔵 ORIGIN-COST-FRESHNESS-01 — 원본 가격 확인이 30일을 넘어 현재 원가로 쓰지 않는다(과거 가격으로 대체 금지). */}
+      {costUnresolvedReason === "SOURCE_PRICE_STALE" && (
+        <p data-testid="market-cost-stale" className="mt-3 text-[11px] font-medium text-text-secondary">
+          {COST_SOURCE_STALE_NOTE}
         </p>
       )}
       {(nextSteps.length > 0 || recommendedPriceKrw != null) && (

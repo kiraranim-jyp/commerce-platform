@@ -3113,6 +3113,10 @@ export function nextStepLines(hasMarketPrice: boolean): string[] {
 export const COST_SOURCE_SOLD_OUT_NOTE =
   "원본 상품이 최근 확인에서 품절이라 소싱 원가를 확정하지 않았습니다 — 구매 가능 여부가 확인될 때까지 판매가격·마진은 반영되지 않습니다";
 
+/** 🔵 ORIGIN-COST-FRESHNESS-01(CEO 결정 A) — 원본 가격 확인이 30일을 넘었다. 과거 가격은 참고로만 남는다. */
+export const COST_SOURCE_STALE_NOTE =
+  "원본 가격 확인이 30일을 넘어 소싱 원가를 확정하지 않았습니다 — 가격 확인을 다시 실행해 최신 가격이 확인될 때까지 판매가격·마진은 반영되지 않습니다";
+
 export const COST_SOURCE_UNVERIFIED_NOTE =
   "원본 가격을 확인하지 못해 소싱 원가를 확정하지 않았습니다 — 한국 표시가는 원가로 쓰지 않습니다";
 
