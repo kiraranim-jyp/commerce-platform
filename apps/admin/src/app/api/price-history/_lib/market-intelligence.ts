@@ -25,7 +25,7 @@ import {
   qualifiesForDomesticPriceAggregation,
   resolveStoredLinkAggregationBasis,
 } from "./domestic-price-aggregation-basis";
-import { backfillCanonicalProduct } from "@commerce/shared";
+import { backfillCanonicalProduct, buildProductIdentityDna } from "@commerce/shared";
 import {
   computePriceDecision,
   computePriceChange,
@@ -93,7 +93,12 @@ import {
  *    보는 전용 함수이고(`listCandidateReviews` 아니다 · 그 이유는 그 파일에 있다),
  *    변환기는 **순수 함수** 다(판정 0 · 집계 0).
  */
-import { listSnapshotCandidateReviews, reviewKey } from "./candidate-review";
+import {
+  listCeoJudgmentsForReuse,
+  listSnapshotCandidateReviews,
+  reviewKey,
+  type CeoJudgmentReuse,
+} from "./candidate-review";
 import { dropExcludedBrandSavedRows, toSavedCandidateRows, type SavedCandidateRow } from "./saved-candidate-rows";
 import { isExcludedOriginBrand } from "@commerce/crawler";
 import { evaluateOverseasSourcing, soldOutFromAvailability } from "./overseas-sourcing-cost";
@@ -379,13 +384,37 @@ export async function computeMarketIntelligence(
    * 🔵 P0 F-2 — 복원분에도 취급 제외 브랜드 정책을 적용한다(`dropExcludedBrandSavedRows`).
    *    🔴 원상품이 제외 브랜드면 저장분을 읽지도 않는다(POST 가 검색 «전» 에 끝내는 것과 같은 계약).
    */
+  /**
+   * 🔵🔵 IDENTITY-MI-CONSISTENCY-01(CPO 승인 2026-12-24) — 사람 DIFFERENT 를 POST 와 **같은 리더** 로 읽는다.
+   *    `listCeoJudgmentsForReuse` = 스냅샷 단위 + 상품코드(`origin_code`) 단위 · 엇갈리는 판정은 적용 0.
+   * 🔴 읽기만 한다(DB 쓰기 0) · 실패하면 빈 집합 ⟹ 기존 동작 그대로.
+   * 🔴 SAME 은 여기서 쓰지 않는다 — 가격 자격은 스냅샷 한정이다(CORE-2AA).
+   */
+  let humanReuse: CeoJudgmentReuse = { sameKeys: [], differentKeys: [], conflictKeys: [] };
+  try {
+    const originDna = buildProductIdentityDna(product);
+    humanReuse = await listCeoJudgmentsForReuse({
+      snapshotId,
+      originCode: originDna.brandModelCode ? originDna.brandModelCode.toUpperCase() : null,
+      workspaceId,
+    });
+  } catch {
+    /* 🔴 재사용 조회 실패는 «감점» 이 아니다 — 저장 행의 판정 그대로 간다. */
+  }
+  const humanDifferentKeys = new Set(humanReuse.differentKeys);
+  const humanConflictKeys = new Set(humanReuse.conflictKeys);
+  /** 🔴 POST 와 같은 규칙 — 재사용 DIFFERENT 이거나, 저장 행이 DIFFERENT 이고 엇갈림이 아니면 DIFFERENT. */
+  const isHumanDifferent = (url: string, rowDifferent: boolean) => {
+    const key = reviewKey(url);
+    return humanDifferentKeys.has(key) || (rowDifferent && !humanConflictKeys.has(key));
+  };
   const savedCandidateRows = options?.restoreSavedCandidates
     ? dropExcludedBrandSavedRows(
         product.brand.value,
         isExcludedOriginBrand(product.brand.value)
           ? []
           : toSavedCandidateRows(await listSnapshotCandidateReviews({ snapshotId, workspaceId })),
-      )
+      ).map((r) => ({ ...r, ceoConfirmedDifferent: isHumanDifferent(r.discoveredUrl, r.ceoConfirmedDifferent === true) }))
     : null;
 
   const [originRecords, domesticHistory, domesticShopHistory] = await Promise.all([
@@ -458,6 +487,11 @@ export async function computeMarketIntelligence(
   const linkBasisBySourceId = new Map(
     domesticLinks.map((l) => [
       l.sourceId,
+      /**
+       * 🔵 IDENTITY-MI-CONSISTENCY-01 ① — 분석 «뒤» 에 내린 사람 DIFFERENT 도 영속 링크에 반영한다
+       *    (읽는 쪽 덧입힘 · 저장 행 수정 0). POST 가 링크에 적는 근거와 같은 `SELLER_DIFFERENT`.
+       */
+      (isHumanDifferent(l.externalUrl, false) ? "SELLER_DIFFERENT" : null) ??
       /** 🔵 CORE SPRINT 3 후속 — 저장 verdict SAME 을 함께 읽는다(축 합계 SAME 의 matchTruth 는 SIMILAR · owner 는 그 함수 하나). */
       l.aggregationBasis ??
         resolveStoredLinkAggregationBasis({
