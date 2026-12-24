@@ -29,6 +29,8 @@ import { PRICE_DISQUALIFYING_BLOCKERS } from "@/lib/price-disqualifying-blockers
  */
 
 export type SourcingExclusionReason =
+  /** 🔵 MI-CODE-05 — 사람(셀러)이 「다른 상품」으로 확정한 후보. 시스템 판정보다 먼저 본다. */
+  | "SELLER_DIFFERENT"
   | "NOT_OVERSEAS_MARKET"
   | "IDENTITY_NOT_SAME"
   | "IDENTITY_BASIS_INSUFFICIENT"
@@ -108,6 +110,11 @@ export interface SourcingCandidateInput {
   priceStatus: string | null;
   blockers: readonly string[] | null;
   soldOut: boolean | null;
+  /**
+   * 🔵 MI-CODE-05 — 사람(셀러)의 명시적 DIFFERENT 판정. 🔴 true 일 때만 제외한다(null·false·미전달 = 기존 동작).
+   *    시스템 SAME 이어도 제외한다 — 사람 DIFFERENT 가 시스템 SAME 보다 우선한다(MI-CODE-04 와 같은 원칙).
+   */
+  sellerDifferent?: boolean | null;
   /** 후보 페이지의 사이즈 표기 목록(없으면 null — 미수집). */
   sizes?: readonly string[] | null;
 }
@@ -238,6 +245,7 @@ function identityBasisOf(c: SourcingCandidateInput): SourcingIdentityBasis | nul
 }
 
 function candidateExclusion(c: SourcingCandidateInput): SourcingExclusionReason | null {
+  if (c.sellerDifferent === true) return "SELLER_DIFFERENT";
   if (c.market !== "OVERSEAS") return "NOT_OVERSEAS_MARKET";
   if (c.verdict !== "SAME") return "IDENTITY_NOT_SAME";
   if (identityBasisOf(c) == null) return "IDENTITY_BASIS_INSUFFICIENT";
