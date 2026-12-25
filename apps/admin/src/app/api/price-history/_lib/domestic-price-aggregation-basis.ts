@@ -270,11 +270,18 @@ export function resolveStoredLinkAggregationBasis(input: {
   verified?: boolean;
   crossSellerVerdict?: string | null;
   judgementBlockers?: readonly unknown[] | null;
+  /**
+   * 🔵 HUMAN-SAME-GET-01(CPO 2026-12-25) — **이 스냅샷 행에 저장된** 사람 SAME(DB human_verdict).
+   *    지어낸 값이 아니다 — POST 의 `verifiedSameUrlKeys`(snapshot_id + URL)와 같은 사실이다.
+   *    판단 순서는 owner(`resolveDomesticAggregationProvenance`) 그대로다.
+   */
+  ceoConfirmedSame?: boolean;
 }): DomesticAggregationBasis {
   const judgedSame = input.crossSellerVerdict === "SAME";
   return resolveDomesticAggregationBasis({
     matchTruth: input.matchTruth,
     verified: input.verified,
+    ...(input.ceoConfirmedSame === true ? { ceoConfirmedSame: true } : {}),
     judgementBlockers: input.judgementBlockers,
     ...(judgedSame
       ? {

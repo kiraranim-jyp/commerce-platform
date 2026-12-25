@@ -300,7 +300,12 @@ describe("S2-1 C. 집계 입구 배선", () => {
     expect(fn).toContain("crossSellerVerdict: r.crossSellerVerdict,");
     /** 🔴 복원분에 **없는 값을 넣지 않는다** — 축·사람확정을 지어내면 자격이 거짓이 된다. */
     expect(fn).not.toContain("axes:");
-    expect(fn).not.toContain("ceoConfirmedSame:");
+    /**
+     * 🔵 HUMAN-SAME-GET-01(CPO 2026-12-25) — 복원 행은 이제 이 스냅샷의 **저장된** 사람 판정을 들고 온다
+     *    (saved-candidate-rows · human_verdict). 그 «저장값» 만 owner 에 넘긴다 — 상수·추정으로 만들지 않는다.
+     */
+    expect(fn).not.toMatch(/ceoConfirmedSame:\s*true/);
+    expect(fn).toContain("ceoConfirmedSame: r.ceoConfirmedSame === true,");
     expect(fn).not.toContain("verified: true");
   });
 

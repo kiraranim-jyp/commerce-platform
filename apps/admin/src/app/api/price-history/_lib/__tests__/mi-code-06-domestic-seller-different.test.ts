@@ -3,7 +3,7 @@
  *
  * 저장된 국내 후보에 사람(셀러)이 「다른 상품」 판정을 내렸으면, 시스템 SAME 이어도 재방문(GET)에서
  * POST 와 같은 근거 `SELLER_DIFFERENT` 로 국내 집계에서 뺀다(사유 BASIS_SELLER_DIFFERENT).
- * 🔴 사람 SAME 은 넘기지 않는다 · 판정 없는 레거시는 기존 동작 · 30일 신선도 · 미등록 판매처 제외 ·
+ * 🔵 사람 SAME(이 스냅샷)은 POST 와 같이 SELLER_CONFIRMED(HUMAN-SAME-GET-01 · CPO 2026-12-25) · 판정 없는 레거시는 기존 동작 · 30일 신선도 · 미등록 판매처 제외 ·
  *    해외 참고가격 · 해외 소싱 원가 결과 불변 · DB 쓰기 0.
  *
  * 하니스: 운영 computeMarketIntelligence 를 가짜 DB 로 실호출(mi-code-05 와 같은 방식 · 외부 호출 0).
@@ -360,7 +360,7 @@ describe("B — 바뀌지 않아야 하는 것", () => {
     expect(reasonOf(r, KR_URL)).toBeNull();
   });
 
-  it("B-2 사람 SAME 은 근거를 올리지 않는다 — 상품명 근거(TEXT_CONFIRMED)는 기존처럼 제외", async () => {
+  it("B-2 🔵 HUMAN-SAME-GET-01(CPO 2026-12-25) — 이 스냅샷의 사람 SAME 은 POST 와 같이 SELLER_CONFIRMED · 상품명 근거(TEXT_CONFIRMED)도 집계된다", async () => {
     krReview({ human: null, truth: "TEXT_CONFIRMED" });
     const before = reasonOf(await getRun(), KR_URL);
     seed();
@@ -368,7 +368,8 @@ describe("B — 바뀌지 않아야 하는 것", () => {
     const after = reasonOf(await getRun(), KR_URL);
     expect(before).not.toBeNull();
     expect(before).not.toBe("BASIS_SELLER_DIFFERENT");
-    expect(after).toBe(before);
+    /** 🔴 예전 단언(after === before)은 MI-CODE-06 의 범위 제한이었고 POST 와 어긋났다 — CPO 계약 5 로 뒤집는다. */
+    expect(after).toBeNull();
   });
 
   it("B-3 30일 신선도 · 미등록 판매처 제외는 그대로(사람 판정 없음)", async () => {
