@@ -2,11 +2,18 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+/**
+ * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 승인 2026-12-25) — 측정 행(`buildRow`)은 **두 판정기로** 만든다.
+ *    🟢 Historical CONTROL(기본값) — WU-063 측정 시점 판정기(테스트 전용 고정 사본 · 운영 import 금지)로 과거 값을 그대로 재현한다.
+ *    🔵 현재 판정기 — 맨 아래 테스트가 현재 값을 따로 단언하고 오판(사람 DIFFERENT → EXACT) 증가가 없는지 본다.
+ */
+import { compareCrossSellerProducts as crossHistorical } from "./historical/cross-seller-db00dee4";
+import { deriveMatchTruth as truthHistorical } from "./historical/match-truth-a732fe50";
 import {
-  compareCrossSellerProducts,
+  compareCrossSellerProducts as crossCurrent,
+  deriveMatchTruth as truthCurrent,
   compareModelCode,
   confirmBrandCodeInEvidence,
-  deriveMatchTruth,
   extractFromJsonLd,
   extractMicrodataFromHtml,
   isColorUnverified,
@@ -64,7 +71,11 @@ const IS_KOREAN_SAMPLE = (d: string) => /\.kr$/i.test(d) || /kihanan|biskuit|mus
 
 type Row = ReturnType<typeof buildRow>;
 
-function buildRow(r: Record<string, string>, origin: ReturnType<typeof productFactsFromIdentityDna>) {
+type Judges = { cross: (...a: any[]) => any; truth: (...a: any[]) => any };
+const HISTORICAL: Judges = { cross: crossHistorical, truth: truthHistorical };
+const CURRENT: Judges = { cross: crossCurrent, truth: truthCurrent };
+
+function buildRow(r: Record<string, string>, origin: ReturnType<typeof productFactsFromIdentityDna>, judges: Judges = HISTORICAL) {
   const cached = JSON.parse(readFileSync(path.join(CACHE, `${key(r.candidateUrl)}.facts.json`), "utf8")) as {
     fetchPath?: string;
     candidate?: { title?: string; facts?: Record<string, unknown> };
@@ -78,7 +89,7 @@ function buildRow(r: Record<string, string>, origin: ReturnType<typeof productFa
   const currency = priced?.currency ?? null;
   const market = classifyCandidateMarket({ domain: r.domain, currency, isRegisteredDomesticShop: false });
 
-  const cross = compareCrossSellerProducts(origin as never, cand as never) as {
+  const cross = judges.cross(origin as never, cand as never) as {
     verdict: string;
     blockers?: { blocker: string }[];
     conflicts?: unknown[];
@@ -89,7 +100,7 @@ function buildRow(r: Record<string, string>, origin: ReturnType<typeof productFa
   const colorUnverified = isColorUnverified(origin.colorText ?? null, (cand.colorText as string | null) ?? null);
   const blockers = (cross.blockers ?? []).map((b) => b.blocker);
   const truthWith = (cu: boolean) =>
-    deriveMatchTruth("very_high", modelCode as never, cross.verdict as never, (cross.blockers ?? []) as never, (cross.conflicts ?? []) as never, cu);
+    judges.truth("very_high", modelCode as never, cross.verdict as never, (cross.blockers ?? []) as never, (cross.conflicts ?? []) as never, cu);
   const tierOf = (t: string) => priceTierFromLink({ matchTruth: t, verified: false } as never);
 
   const tier = tierOf(truthWith(colorUnverified));
@@ -117,7 +128,7 @@ function buildRow(r: Record<string, string>, origin: ReturnType<typeof productFa
 const ready = existsSync(GT) && existsSync(CACHE) && existsSync(path.join(OUT, "mi-017-e2e-cases.json"));
 const t = ready ? it : it.skip;
 
-function load(): Row[] {
+function load(judges: Judges = HISTORICAL): Row[] {
   const rows = (JSON.parse(readFileSync(GT, "utf8")) as { rows: Record<string, string>[] }).rows;
   const cases = JSON.parse(readFileSync(path.join(OUT, "mi-017-e2e-cases.json"), "utf8")) as { id: string; canonical_product: unknown }[];
   const origins: Record<string, ReturnType<typeof productFactsFromIdentityDna>> = {};
@@ -125,7 +136,7 @@ function load(): Row[] {
     origins[sid] = productFactsFromIdentityDna(buildProductIdentityDna(backfillCanonicalProduct(cases.find((c) => c.id === id)!.canonical_product as never)));
   return rows
     .filter((r) => origins[r.searchId] && existsSync(path.join(CACHE, `${key(r.candidateUrl)}.facts.json`)))
-    .map((r) => buildRow(r, origins[r.searchId]));
+    .map((r) => buildRow(r, origins[r.searchId], judges));
 }
 
 describe("WU-063 국내 체인 (GT 캐시 필요 · 없으면 skip)", () => {
@@ -259,5 +270,24 @@ describe("WU-063 국내 체인 (GT 캐시 필요 · 없으면 skip)", () => {
     /** 🔴 KRW 를 내는 **해외** 도메인은 양쪽 축 모두에서 빠진다. */
     const krwOverseas = load().filter((x) => !IS_KOREAN_SAMPLE(x.domain) && String(x.currency).toUpperCase() === "KRW");
     for (const x of krwOverseas) expect(x.sink, `${x.id} ${x.domain}`).toBe("DROP_KRW_NO_KR_EVIDENCE");
+  });
+
+  /* ════════ 🔵 REGRESSION-BASELINE-CLEANUP-01 — 현재 판정기 ════════ */
+  t("🔵 현재 판정기 — 국내/한국계 EXACT 는 과거 + 사람 SAME 만 늘었다 · 오판 EXACT 는 C06 하나 · 국내 버킷에 EXCLUDED/REFERENCE 없음", () => {
+    const histKr = load(HISTORICAL).filter((x) => IS_KOREAN_SAMPLE(x.domain));
+    const curAll = load(CURRENT);
+    const curKr = curAll.filter((x) => IS_KOREAN_SAMPLE(x.domain));
+    expect(curKr).toHaveLength(17);
+    const hEx = histKr.filter((x) => x.tier === "EXACT").map((x) => x.id);
+    const cEx = curKr.filter((x) => x.tier === "EXACT");
+    /** 🟢 과거 EXACT 는 그대로 · 새로 EXACT 가 된 것은 전부 사람 SAME(현재 관측: C10 global.trenbe.com). */
+    for (const id of hEx) expect(cEx.map((x) => x.id), id).toContain(id);
+    const added = cEx.filter((x) => !hEx.includes(x.id));
+    for (const x of added) expect(x.human, x.id).toBe("SAME");
+    expect(cEx.map((x) => x.id)).toEqual(["C06", "C10"]);
+    /** 🔴 오판(사람 DIFFERENT 인데 EXACT)이 늘면 FAIL — 기존 1건(C06)만. */
+    expect(curAll.filter((x) => x.tier === "EXACT" && x.human === "DIFFERENT").map((x) => x.id)).toEqual(["C06"]);
+    /** 🔴 국내 금액 버킷 규칙은 판정기와 무관하게 유지된다. */
+    for (const x of curAll.filter((y) => y.sink === "DOMESTIC")) expect(["EXACT", "COMPARISON"], x.id).toContain(x.tier);
   });
 });

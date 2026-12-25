@@ -2,11 +2,18 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+/**
+ * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 승인 2026-12-25) — 아래 측정은 **두 판정기로** 돈다.
+ *    🟢 Historical CONTROL — WU-065 측정 시점 판정기(테스트 전용 고정 사본 · 운영 import 금지)로 과거 숫자를 그대로 재현한다.
+ *    🔵 현재 판정기 — 현재 값을 따로 단언하고 오판(사람 DIFFERENT → EXACT) 증가가 없는지 계속 본다.
+ */
+import { compareCrossSellerProducts as crossHistorical } from "./historical/cross-seller-db00dee4";
+import { deriveMatchTruth as truthHistorical } from "./historical/match-truth-a732fe50";
 import {
-  compareCrossSellerProducts,
+  compareCrossSellerProducts as crossCurrent,
+  deriveMatchTruth as truthCurrent,
   compareModelCode,
   confirmBrandCodeInEvidence,
-  deriveMatchTruth,
   isColorUnverified,
 } from "@commerce/crawler";
 import { backfillCanonicalProduct, buildProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
@@ -76,7 +83,8 @@ const READY =
   existsSync(path.join(OUT, "mi-017-e2e-cases.json"));
 
 describe("WU-065 — NO_TITLE_OVERLAP 전수 (GT 캐시 필요)", () => {
-  (READY ? it : it.skip)("전수 분리 + CF 넷", () => {
+  /** 🟢 측정 본문은 그대로다 — 두 판정기 이름을 매개변수로 «가려서» 같은 본문을 두 번 돌린다. */
+  const measure = (compareCrossSellerProducts: (...a: any[]) => any, deriveMatchTruth: (...a: any[]) => any, recordOutput: boolean) => {
     const rows = JSON.parse(readFileSync(path.join(OUT, "wu-036-3way.json"), "utf8")).rows as any[];
     const cases = JSON.parse(readFileSync(path.join(OUT, "mi-017-e2e-cases.json"), "utf8")) as any[];
     const of: Record<string, any> = {};
@@ -200,7 +208,13 @@ describe("WU-065 — NO_TITLE_OVERLAP 전수 (GT 캐시 필요)", () => {
     const c06 = all.find((x) => x.id === "C06")!;
     console.log(`   C06 noOverlap=${c06.noOverlap} now=${c06.now} cf1=${c06.cf1} cf2=${c06.cf2} cf3=${c06.cf3} (Human ${c06.human})`);
 
-    writeFileSync(path.join(OUT, "wu-065.json"), JSON.stringify(all, null, 1));
+    /** 🟢 측정 기록 파일은 Historical CONTROL 실행만 쓴다(과거 측정값의 기록이다). */
+    if (recordOutput) writeFileSync(path.join(OUT, "wu-065.json"), JSON.stringify(all, null, 1));
+    return { all, NO, comb, baseTier, e4, c8, c06 };
+  };
+
+  (READY ? it : it.skip)("🟢 Historical CONTROL — 전수 분리 + CF 넷", () => {
+    const { all, NO, comb, baseTier, e4, c8, c06 } = measure(crossHistorical, truthHistorical, true);
 
     /* ══════ 🔴 계약 ══════ */
     expect(all.length).toBe(51);
@@ -227,5 +241,23 @@ describe("WU-065 — NO_TITLE_OVERLAP 전수 (GT 캐시 필요)", () => {
     /** 🟢 C06 regression anchor — NO_TITLE_OVERLAP 과 무관하므로 모든 CF 에서 불변. */
     expect(c06.noOverlap).toBe(false);
     for (const k of ["cf1", "cf2", "cf3"] as const) expect(c06[k], k).toBe(c06.now);
+  });
+
+  (READY ? it : it.skip)("🔵 현재 판정기 — 결합 CF 가 바꾸는 것은 C47 회복 + 사람 DIFFERENT 하향뿐 · 오판 EXACT 증가 0", () => {
+    const { all, NO, comb, baseTier, e4, c8, c06 } = measure(crossCurrent, truthCurrent, false);
+    expect(all.length).toBe(51);
+    expect(NO.map((x: any) => x.id)).toEqual(["C07", "C08", "C15", "C47"]);
+    const moved = comb.filter((x: any) => baseTier.get(x.id) !== x.tier);
+    /** 🔵 현재 관측 — C47(사람 SAME) 회복 + 사람 DIFFERENT 셋(C08·C23·C24)의 하향(COMPARISON→REFERENCE). */
+    expect(moved.map((x: any) => x.id)).toEqual(["C08", "C23", "C24", "C47"]);
+    for (const x of moved.filter((y: any) => y.id !== "C47")) {
+      expect(x.human, x.id).toBe("DIFFERENT");
+      expect(x.tier, x.id).not.toBe("EXACT");
+    }
+    expect(moved.find((x: any) => x.id === "C47")!.tier).toBe("EXACT");
+    /** 🔴 오판 EXACT 는 C06 하나 그대로 — 결합 CF 가 사람 DIFFERENT 를 EXACT 로 올리면 FAIL. */
+    expect(e4.filter((x: any) => x.human === "DIFFERENT").map((x: any) => x.id)).toEqual(["C06"]);
+    expect(c8.tier).not.toBe("EXACT");
+    expect(c06.noOverlap).toBe(false);
   });
 });

@@ -291,23 +291,39 @@ describe("C5·C6 외부 SAME 에서만 멈춘다", () => {
     expect(IS_SAME(r.truth!)).toBe(true);
   });
 
-  it("C6 외부 SIMILAR/보류 → STOP 하지 않는다", async () => {
+  /**
+   * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 판정 2026-12-25 · D #17) — 옛 기대값(「같은 품번 다른 색상 셋은 SIMILAR/보류」)은 폐기됐다.
+   *    CPO 12-16 결정 ① 뒤로 같은 품번 · 다른 색상은 **동일상품** 이다 ⟹ 그것도 외부 SAME(STOP 근거)이다.
+   *    🔴 「SIMILAR/보류는 STOP 근거가 아니다」는 그대로다 — 품번도 색상도 다른 경우로 계속 본다.
+   */
+  it("C6 같은 품번 · 다른 색상은 외부 SAME(STOP 근거) · 품번도 색상도 다르면 SAME 이 아니다(STOP 하지 않는다)", async () => {
     stubProductPages();
     const origin = foreignOrigin();
     for (const url of [LL.graystone, LL.rose, LL.choco]) {
       const r = await runPipeline(url, origin);
-      expect(r.verdict, url).not.toBe("SAME");
-      expect(IS_SAME(r.truth!), url).toBe(false);
+      expect(r.verdict, url).toBe("SAME");
+      expect(r.selfReference, url).toBe(false);
+      expect(IS_SAME(r.truth!), url).toBe(true);
     }
+    /** 원상품 품번만 다른 값으로 둔다 — Chocolate Brown 은 품번도 색상도 달라 동일상품이 아니다. */
+    const other = { ...origin, brandModelCode: "AW26MS999" };
+    const r = await runPipeline(LL.choco, other);
+    expect(r.verdict).not.toBe("SAME");
+    expect(IS_SAME(r.truth!)).toBe(false);
   });
 });
 
 /* ═══════════════════════ C7 · JOB-005 보호조건 ═════════════════════════════ */
 
-describe("🔴🔴 C7 JOB-005 — Google 이 네 색상을 다 줘도 MI 가 하나만 SAME 으로 낸다", () => {
+/**
+ * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 판정 2026-12-25 · D #18) — 옛 기대값(「Grey Melange 만 SAME」)은 폐기됐다.
+ *    CPO 12-16 결정 ① 뒤로 같은 품번(AW26MS185)의 네 색상은 모두 동일상품이다.
+ *    🔴 보호조건은 그대로다 — 목록·홈은 상품 URL 이 아니라 거르고 · 원본 자신(self-reference)은 외부 SAME 으로 세지 않는다.
+ */
+describe("🔴🔴 C7 JOB-005 — Google 이 네 색상을 다 줘도 목록·홈·자기참조는 거르고 같은 품번 네 색상만 외부 SAME 으로 낸다", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("Grey Melange 만 SAME · 나머지 셋은 아니다", async () => {
+  it("같은 품번의 네 색상이 외부 SAME · 목록/홈은 상품 아님 · 원본은 자기참조", async () => {
     stubProductPages();
     const origin = foreignOrigin();
     // 🔴 Google 이 목록·홈까지 섞어 줘도 된다 — 그것을 거르는 것이 우리 일이다.
@@ -335,8 +351,8 @@ describe("🔴🔴 C7 JOB-005 — Google 이 네 색상을 다 줘도 MI 가 하
       expect(r.stage, p.url).toBe("MI");
       if (r.truth && IS_SAME(r.truth)) same.push(p.url);
     }
-    // 🔴 외부 SAME 은 정확히 하나다 — 그리고 그것이 Grey Melange 다.
-    expect(same).toEqual([LL.grey]);
+    // 🟢 외부 SAME 은 같은 품번의 네 색상이다(CPO 12-16 ①) — 목록·홈·원본은 여기에 들어오지 않는다.
+    expect([...same].sort()).toEqual([LL.grey, LL.graystone, LL.rose, LL.choco].sort());
     expect(notProduct.sort()).toEqual([LL.home, LL.list].sort());
     expect(selfRef).toEqual([JOB005_IDENTITY.sourceUrl]);
   });

@@ -218,7 +218,8 @@ describe("B — 실제 수집 기록으로 다섯 원본 검증", () => {
 });
 
 describe("C — MI 연결(소스 배선)", () => {
-  const src = readFileSync(join(__dirname, "../market-intelligence.ts"), "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+  /** 🟢 REGRESSION-BASELINE-CLEANUP-01 — CRLF 체크아웃에서도 `\n` 단언이 같은 문자열을 본다. 단언은 그대로다. */
+  const src = readFileSync(join(__dirname, "../market-intelligence.ts"), "utf8").replace(/\r\n/g, "\n").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
   it("C-1 소싱 평가는 원본과 같은 원가 함수 · 같은 관세 함수를 쓰고 응답에 실린다", () => {
     /** 🔵 SPRINT 8 — 견적 조립이 `buildSourcingCostQuote` 로 옮겨졌다(같은 동작). MI 는 원본과 같은 입력(breakdownInput·배송비·환율)을 넘긴다. */
     expect(src).toMatch(/evaluateOverseasSourcing\(\{[\s\S]*?quote: \(amount, currency\) =>\s*buildSourcingCostQuote\(\{\s*amount,\s*currency,\s*breakdownInput,\s*shippingKrw,\s*shippingBasis: resolvedShipping\.basis,\s*shippingLabel: resolvedShipping\.label,\s*categoryProfileId: marketCategoryProfileId,\s*rates: exchangeRates\.rates,/);

@@ -222,12 +222,21 @@ describe("⑥ MI 연결 — 같은 28건 기록(오프라인 반사실)", () => 
 
 describe("⑦ 경계 — 국내 집계 · Identity · 후보 soldOut · GET 불변", () => {
   const A = join(__dirname, "..");
-  const MI = strip(readFileSync(join(A, "market-intelligence.ts"), "utf8"));
+  /** 🟢 REGRESSION-BASELINE-CLEANUP-01 — CRLF 체크아웃에서도 아래 `\n` 앵커가 같은 문자열을 본다. */
+  const MI = strip(readFileSync(join(A, "market-intelligence.ts"), "utf8").replace(/\r\n/g, "\n"));
 
-  it("재고 근거는 해외 원가 평가의 품절 입력에만 — 후보 soldOut 맵을 덮지 않는다 · 수량 우선", () => {
+  it("재고 근거는 해외 원가 평가의 품절 입력에만 — 후보 soldOut 맵을 덮지 않는다 · 셀러 사이즈 근거 우선(WEEK-CLOSE)", () => {
     expect(MI).toContain("let sourcingCost = evaluateSourcing(overseasSoldOutByUrl);");
     expect(MI).toContain("const withStock = new Map(overseasSoldOutByUrl);");
-    expect(MI).toContain(/* P1-B E-3: 상품 전체 재고가 아니라 원상품 사이즈와 맞는 변형만 본다 */ "if ((withStock.get(url) ?? null) === null) withStock.set(url, soldOutForOriginSizes(basis, sourcingCost.originSizes));");
+    /**
+     * 🔵 REGRESSION-BASELINE-CLEANUP-01 — 옛 규칙(「수량 우선 — 비어 있는 칸만 채운다」)은 CPO WEEK-CLOSE 결정
+     *    (2026-12-21 · `1d60e1c5`)으로 폐기됐다: 3일 이내 근거의 «셀러 사이즈와 정확히 맞는» 판정이 상품 단위 값보다 우선한다.
+     *    🟢 P1-B E-3(원상품 사이즈와 맞는 변형만 본다)은 그대로다 — `soldOutForOriginSizes` 가 그 술어다.
+     *    🔴 정책 본체(3일 경계·덮어쓰기)는 `week-close-stock-evidence-policy.test.ts` 가 보호한다 — 여기는 «사본 맵» 경계만 본다.
+     */
+    expect(MI).toContain("const sizeVerdict = fresh ? soldOutForOriginSizes(fresh, sourcingCost.originSizes) : null;");
+    expect(MI).toContain("if (sizeVerdict !== null) withStock.set(url, sizeVerdict);");
+    expect(MI).not.toContain("if ((withStock.get(url) ?? null) === null) withStock.set(url,");
     expect(MI).toContain("const reevaluated = evaluateSourcing(withStock, sizesFromStock);");
     expect(MI.match(/soldOutForOriginSizes\(/g)).toHaveLength(1);
     expect(MI).not.toMatch(/soldOutFromShopifyStock\(/);

@@ -119,10 +119,12 @@ describe("④ 재등장 차단(테스트·fixture·seed)", () => {
   it("D-1 Main Story 를 언급하는 테스트·fixture 는 동결 목록 안에만 있다", () => {
     const scan = [join(ROOT, "apps/admin/src"), join(ROOT, "packages")]
       .flatMap((d) => walk(d))
+      /** 🟢 REGRESSION-BASELINE-CLEANUP-01 — Windows 경로 구분자를 `/` 로 맞춰 검사 범위·동결 목록 대조를 OS 와 무관하게 한다. */
+      .map((p) => p.replace(/\\/g, "/"))
       .filter((p) => /__tests__|\/fixtures\//.test(p))
       .filter((p) => !p.endsWith("brand-exclusion-historical-files.json"))
       .filter((p) => MS_RE.test(readFileSync(p, "utf8")))
-      .map((p) => relative(ROOT, p));
+      .map((p) => relative(ROOT, p).replace(/\\/g, "/"));
     const fresh = scan.filter((p) => !frozen.has(p));
     expect(fresh, "🔴 Main Story 를 새로 들여온 테스트/fixture").toEqual([]);
   });

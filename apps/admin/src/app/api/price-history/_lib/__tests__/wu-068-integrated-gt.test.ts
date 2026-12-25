@@ -2,11 +2,18 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+/**
+ * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 승인 2026-12-25) — 아래 측정은 **두 판정기로** 돈다.
+ *    🟢 Historical CONTROL — WU-068 측정 시점 판정기(테스트 전용 고정 사본 · 운영 import 금지)로 과거 숫자를 그대로 재현한다.
+ *    🔵 현재 판정기 — 현재 값을 따로 단언하고 오판(사람 DIFFERENT → EXACT) 증가가 없는지 계속 본다.
+ */
+import { compareCrossSellerProducts as crossHistorical } from "./historical/cross-seller-db00dee4";
+import { deriveMatchTruth as truthHistorical } from "./historical/match-truth-a732fe50";
 import {
-  compareCrossSellerProducts,
+  compareCrossSellerProducts as crossCurrent,
+  deriveMatchTruth as truthCurrent,
   compareModelCode,
   confirmBrandCodeInEvidence,
-  deriveMatchTruth,
   isColorUnverified,
 } from "@commerce/crawler";
 import { backfillCanonicalProduct, buildProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
@@ -72,7 +79,8 @@ const READY =
   existsSync(NEW_GT);
 
 describe("WU-068 — 통합 GT 재계산 (GT 캐시 필요)", () => {
-  (READY ? it : it.skip)("51 + 19 통합 · Baseline / CF-2 · 파생 135 회귀", () => {
+  /** 🟢 측정 본문은 그대로다 — 두 판정기 이름을 매개변수로 «가려서» 같은 본문을 두 번 돌린다. */
+  const measure = (compareCrossSellerProducts: (...a: any[]) => any, deriveMatchTruth: (...a: any[]) => any, recordOutput: boolean) => {
     const cases = JSON.parse(readFileSync(path.join(OUT, "mi-017-e2e-cases.json"), "utf8")) as {
       id: string;
       canonical_product: unknown;
@@ -210,7 +218,13 @@ describe("WU-068 — 통합 GT 재계산 (GT 캐시 필요)", () => {
       console.log(`   ${id} CEO=${r.gt} base=${r.base.tier} cf2=${r.cf2.tier}`);
     }
 
-    writeFileSync(path.join(OUT, "wu-068.json"), JSON.stringify(rows.map((r) => ({ id: r.id, src: r.src, gt: r.gt, base: r.base.tier, cf2: r.cf2.tier })), null, 1));
+    /** 🟢 측정 기록 파일은 Historical CONTROL 실행만 쓴다(과거 측정값의 기록이다). */
+    if (recordOutput) writeFileSync(path.join(OUT, "wu-068.json"), JSON.stringify(rows.map((r) => ({ id: r.id, src: r.src, gt: r.gt, base: r.base.tier, cf2: r.cf2.tier })), null, 1));
+    return { rows, nwRows, scored, derived, promoted, b, c };
+  };
+
+  (READY ? it : it.skip)("🟢 Historical CONTROL — 51 + 19 통합 · Baseline / CF-2 · 파생 135 회귀", () => {
+    const { rows, nwRows, scored, derived, promoted, b, c } = measure(crossHistorical, truthHistorical, true);
 
     /* ══════ 🔴 계약 ══════ */
     expect(nwRows.filter((r) => r.gt === "SAME")).toHaveLength(10);
@@ -230,5 +244,28 @@ describe("WU-068 — 통합 GT 재계산 (GT 캐시 필요)", () => {
     /** 🟢 anchor. */
     expect(rows.find((x) => x.id === "C06" && x.src === "OLD")!.base.tier).toBe("EXACT");
     expect(rows.find((x) => x.id === "C08" && x.src === "OLD")!.base.tier).not.toBe("EXACT");
+  });
+
+  (READY ? it : it.skip)("🔵 현재 판정기 — 오판 EXACT 는 C06·S1-6 둘 그대로 · 새로 EXACT 가 된 후보는 전부 사람 SAME", () => {
+    const h = measure(crossHistorical, truthHistorical, false);
+    const cur = measure(crossCurrent, truthCurrent, false);
+    expect(cur.scored).toHaveLength(63);
+    expect(cur.derived).toHaveLength(135);
+    const exactOf = (rows: typeof cur.scored) => rows.filter((r) => r.base.tier === "EXACT");
+    /** 🔴 오판(사람 DIFFERENT 인데 EXACT)이 늘면 FAIL. */
+    expect(exactOf(cur.scored).filter((r) => r.gt === "DIFFERENT").map((r) => r.id).sort()).toEqual(["C06", "S1-6"]);
+    /** 🔴 파생 135(정의상 DIFFERENT)는 EXACT 로 들어오지 않는다. */
+    expect(exactOf(cur.derived)).toHaveLength(0);
+    /** 🟢 과거 EXACT 는 그대로 EXACT · 새로 EXACT 가 된 것은 전부 사람 SAME. */
+    const before = new Set(exactOf(h.scored).map((r) => `${r.src}:${r.id}`));
+    const after = exactOf(cur.scored);
+    for (const k of before) expect(after.map((r) => `${r.src}:${r.id}`), k).toContain(k);
+    for (const r of after.filter((x) => !before.has(`${x.src}:${x.id}`))) expect(r.gt, r.id).toBe("SAME");
+    expect(cur.b.ex).toBe(18);
+    expect(cur.b.s).toBe(16);
+    expect(cur.b.d).toBe(2);
+    /** 🔴 CF-2 도 오판을 늘리지 않는다. */
+    expect(cur.c.d - cur.b.d).toBe(0);
+    expect(cur.promoted.filter((r) => r.src === "DERIVED")).toHaveLength(0);
   });
 });

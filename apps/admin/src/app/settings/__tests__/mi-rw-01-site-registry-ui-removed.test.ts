@@ -70,7 +70,8 @@ describe("W. 사용자 쓰기 경로 제거(MI-RW-01 후속 · 운영 호출자 
     for (const file of walk(APP)) {
       const src = readFileSync(file, "utf8");
       const re = /from\("(domestic_price_sources|comparison_shops|workspace_domestic_shop_settings)"\)\s*\.(insert|update|upsert|delete)\(/g;
-      for (const m of src.matchAll(re)) hits.push(`${file.slice(APP.length)}:${m[1]}.${m[2]}`);
+      /** 🟢 REGRESSION-BASELINE-CLEANUP-01 — Windows 경로 구분자를 `/` 로 맞춘다. 기대 목록은 그대로다. */
+      for (const m of src.matchAll(re)) hits.push(`${file.slice(APP.length).replace(/\\/g, "/")}:${m[1]}.${m[2]}`);
     }
     expect(hits).toEqual(["/api/domestic-price-sources/_lib/domestic-price-source.ts:domestic_price_sources.update"]);
     const lib = readFileSync(join(APP, "api/domestic-price-sources/_lib/domestic-price-source.ts"), "utf8");
