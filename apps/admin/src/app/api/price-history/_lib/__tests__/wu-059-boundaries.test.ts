@@ -9,6 +9,9 @@ import {
   deriveMatchTruth,
   isColorUnverified,
 } from "@commerce/crawler";
+/** 🔵 REGRESSION-BASELINE-CLEANUP-01 — Historical CONTROL(측정 시점 판정기 · 테스트 전용 고정 사본). 운영 import 금지. */
+import { compareCrossSellerProducts as compareCrossSellerProductsHistorical } from "./historical/cross-seller-db00dee4";
+import { deriveMatchTruth as deriveMatchTruthHistorical } from "./historical/match-truth-a732fe50";
 import { backfillCanonicalProduct, buildProductIdentityDna, productFactsFromIdentityDna } from "@commerce/shared";
 import { priceTierFromLink } from "../../../domestic-price-sources/_lib/domestic-product-link";
 import { summarizeCandidateOverseasPrices } from "../candidate-market";
@@ -269,7 +272,17 @@ const sweep = canSweep ? it : it.skip;
 
 describe("전수 재현 (GT 캐시 필요 · 없으면 skip)", () => {
   /** 🔴 분모를 숫자로 고정한다. 위 §1 주석의 표가 이 테스트에서 나온 값이다. */
-  sweep("GT 51 — 현행 EXACT 12(SAME 11 · DIFFERENT 1)", () => {
+  /**
+   * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 승인 2026-12-25) — **과거 측정과 현재 판정을 나눠 본다.**
+   *    🟢 Historical CONTROL — WU-059 측정 시점의 판정기(고정 사본 `historical/`)로 EXACT 12 를 그대로 재현한다.
+   *    🟢 현재 판정기 — CPO 12-16 결정 ①(색상 차이만으로 SAME 을 막지 않는다) 뒤의 값을 따로 단언하고,
+   *       🔴 오판 EXACT 가 늘지 않았는지(C06 하나) · 새로 EXACT 가 된 후보가 전부 사람 SAME 인지를 계속 보호한다.
+   */
+  type Judges = {
+    cross: (a: never, b: never) => unknown;
+    truth: (...args: never[]) => unknown;
+  };
+  const measure = (j: Judges) => {
     const rows = (JSON.parse(readFileSync(GT, "utf8")) as { rows: Record<string, string>[] }).rows;
     const cases = JSON.parse(readFileSync(path.join(OUT, "mi-017-e2e-cases.json"), "utf8")) as {
       id: string;
@@ -293,6 +306,8 @@ describe("전수 재현 (GT 캐시 필요 · 없으면 skip)", () => {
     let exactSame = 0;
     let exactDiff = 0;
     let n = 0;
+    const exactIds: string[] = [];
+    const falseExactIds: string[] = [];
     for (const r of rows) {
       const o = origins[r.searchId];
       const f = path.join(CACHE, `${key(r.candidateUrl)}.facts.json`);
@@ -304,20 +319,47 @@ describe("전수 재현 (GT 캐시 필요 · 없으면 skip)", () => {
       const oo = o;
       const oCode = oo.brandModelCode ?? null;
       const cc = cand as Record<string, unknown>;
-      const cross = compareCrossSellerProducts(oo as never, cc as never) as { verdict: string; blockers?: { blocker: string }[]; conflicts?: unknown[] };
+      const cross = j.cross(oo as never, cc as never) as { verdict: string; blockers?: { blocker: string }[]; conflicts?: unknown[] };
       const dCode = (cc.brandModelCode as string | null) ?? confirmBrandCodeInEvidence(oCode, { title: cached.candidate?.title ?? "", url: r.candidateUrl });
-      const truth = deriveMatchTruth("very_high", compareModelCode(oCode, dCode ?? null) as never, cross.verdict as never, (cross.blockers ?? []) as never, (cross.conflicts ?? []) as never, isColorUnverified(oo.colorText ?? null, (cc.colorText as string | null) ?? null));
+      const truth = (j.truth as (...a: unknown[]) => unknown)("very_high", compareModelCode(oCode, dCode ?? null), cross.verdict, cross.blockers ?? [], cross.conflicts ?? [], isColorUnverified(oo.colorText ?? null, (cc.colorText as string | null) ?? null));
       const t = { tier: /* 🔵 CORE SPRINT 3 후속 — 운영처럼 verdict 를 함께 넘긴다(Price Tier = 증거 등급) */ priceTierFromLink({ matchTruth: truth, verified: false, crossSellerVerdict: cross.verdict } as never) };
       if (t.tier === "EXACT") {
         exact++;
+        exactIds.push(r.id);
         if (r.humanGt === "SAME") exactSame++;
-        if (r.humanGt === "DIFFERENT") exactDiff++;
+        if (r.humanGt === "DIFFERENT") {
+          exactDiff++;
+          falseExactIds.push(r.id);
+        }
       }
     }
-    expect(n).toBe(51);
-    expect(exact).toBe(12);
-    expect(exactSame).toBe(11);
+    return { n, exact, exactSame, exactDiff, exactIds, falseExactIds, humanOf: new Map(rows.map((r) => [r.id, r.humanGt])) };
+  };
+
+  sweep("GT 51 — 🟢 Historical CONTROL: 측정 시점 판정기로 EXACT 12(SAME 11 · DIFFERENT 1) 재현", () => {
+    const h = measure({ cross: compareCrossSellerProductsHistorical as never, truth: deriveMatchTruthHistorical as never });
+    expect(h.n).toBe(51);
+    expect(h.exact).toBe(12);
+    expect(h.exactSame).toBe(11);
     /** 🔴 **기존 False EXACT 1건(C06 global.trenbe.com)** — 이 WU 에서 고치지 않았다. */
-    expect(exactDiff).toBe(1);
+    expect(h.exactDiff).toBe(1);
+    expect(h.falseExactIds).toEqual(["C06"]);
+  });
+
+  sweep("GT 51 — 🔵 현재 판정기: 오판 EXACT 는 C06 하나 그대로 · 새로 EXACT 가 된 후보는 전부 사람 SAME", () => {
+    const h = measure({ cross: compareCrossSellerProductsHistorical as never, truth: deriveMatchTruthHistorical as never });
+    const c = measure({ cross: compareCrossSellerProducts as never, truth: deriveMatchTruth as never });
+    expect(c.n).toBe(51);
+    /** 🔴 오판(사람 DIFFERENT 인데 EXACT)이 늘면 FAIL — 정책 변경이 정밀도를 깎지 않았다는 보호. */
+    expect(c.falseExactIds).toEqual(["C06"]);
+    /** 🟢 과거에 EXACT 였던 것은 그대로 EXACT 다(잃은 것 0). */
+    for (const id of h.exactIds) expect(c.exactIds, id).toContain(id);
+    /** 🟢 새로 EXACT 가 된 것은 전부 사람 SAME 이다(현재 관측: C10 · C34). */
+    const added = c.exactIds.filter((id) => !h.exactIds.includes(id));
+    for (const id of added) expect(c.humanOf.get(id), id).toBe("SAME");
+    expect(added).toEqual(["C10", "C34"]);
+    expect(c.exact).toBe(14);
+    expect(c.exactSame).toBe(13);
+    expect(c.exactDiff).toBe(1);
   });
 });

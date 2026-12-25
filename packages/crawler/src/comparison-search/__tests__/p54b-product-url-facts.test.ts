@@ -128,7 +128,13 @@ describe("P5.4-B.3 ① AI 후보 URL 하나가 MI 까지 닿는다", () => {
     expect(IS_SAME(judge(origin, facts, r.candidate!.title))).toBe(true);
   });
 
-  it("🔴 Graystone · Rose Shadow · Chocolate Brown 은 SAME 으로 부활하지 않는다", async () => {
+  /**
+   * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 판정 2026-12-25 · D #15) — **옛 기대값(「다른 색상은 SAME 으로 부활하지 않는다」)은 폐기됐다.**
+   *    CPO 12-16 결정 ① — 색상 차이만으로 Identity 를 차단하지 않는다 · 브랜드+품번이 일치하면 SAME 을 인정한다.
+   *    ⟹ 상품 URL 경로(factsFromProductUrl)로 들어온 같은 품번의 다른 색상 셋도 **동일상품(품번 근거)** 이다.
+   *    🔴 다른 MI 정책(판매처 적격성·사람 DIFFERENT 차단)은 그대로다 — 이 단언은 Identity 만 본다.
+   */
+  it("🟢 같은 품번(AW26MS185)의 Graystone · Rose Shadow · Chocolate Brown 도 상품 URL 경로에서 동일상품이다(CPO 12-16 ①)", async () => {
     stubFixtures();
     const origin = foreignOrigin();
     for (const u of AI_URLS.slice(1)) {
@@ -138,9 +144,16 @@ describe("P5.4-B.3 ① AI 후보 URL 하나가 MI 까지 닿는다", () => {
         ...r.candidate!.facts!,
         brandModelCode: confirmBrandCodeInTitle(origin.brandModelCode, r.candidate!.title),
       };
-      // 품번은 네 건 모두 exact 다 — 그래도 SAME 이 되면 안 된다.
+      // 품번은 네 건 모두 exact 다 — 색상 차이만으로는 막지 않는다.
       expect(compareModelCode(origin.brandModelCode, facts.brandModelCode), u.color).toBe("exact");
-      expect(IS_SAME(judge(origin, facts, r.candidate!.title)), `${u.color} 가 동일상품으로 올라갔다`).toBe(false);
+      /**
+       * 🟢 Identity 판정만 본다 — 운영과 같은 `withConfidence` 경로의 교차판매처 판정이 SAME 인가.
+       * 🔴 CPO 판정(2026-12-25) — 다른 색상 후보의 **가격 근거 등급**(matchTruth EXACT/STRONG)은 여기서 고정하지 않는다.
+       */
+      const [scored] = withConfidence({ title: origin.title, facts: origin } as never, [
+        { title: r.candidate!.title, url: facts.sourceUrl, price: null, regularPrice: null, imageUrl: null, confidence: 0, facts } as never,
+      ]);
+      expect(scored.crossSellerVerdict, `${u.color} 가 동일상품이 아니다`).toBe("SAME");
     }
   });
 
@@ -319,7 +332,13 @@ describe("P5.4-B.2 STOP — 후보가 나와도 SAME 이 아니면 다음 칸을
     );
   }
 
-  it("🔴 ①칸이 「다른 색상」만 내면 멈추지 않고 ②칸까지 간다", async () => {
+  /**
+   * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 판정 2026-12-25 · D #16) — **옛 기대값(「①칸의 다른 색상은 SAME 이 아니라 ②칸까지 간다」)은 폐기됐다.**
+   *    CPO 12-16 결정 ① 뒤로 같은 품번 · 다른 색상(Chocolate Brown)은 **동일상품** 이다 ⟹ §5-D-2 조기 종료대로 ①칸에서 멈춘다.
+   *    🔴 「SAME 이 아니면 다음 칸을 본다」는 규칙 자체는 그대로다 — 바로 아래 테스트가 같은 fixture 로 그 방향을 본다.
+   *    🔴 검색 횟수를 늘리지 않는다 — 이 변경으로 검색은 2회 → 1회로 «줄었다».
+   */
+  it("🟢 ①칸이 「같은 품번 · 다른 색상」을 내면 그것이 동일상품이므로 ①칸에서 멈춘다(§5-D-2 · CPO 12-16 ①)", async () => {
     const terms: string[] = [];
     stubLadder((t) => terms.push(t));
     const origin = foreignOrigin();
@@ -333,13 +352,31 @@ describe("P5.4-B.2 STOP — 후보가 나와도 SAME 이 아니면 다음 칸을
       } as never,
       SOURCES,
     );
-    // 🔴 두 칸 모두 실행됐다 — 예전 `length > 0 → break` 라면 ①에서 멈췄다.
-    expect(terms).toEqual(["AW26MS185", "Main Story bubble sweatshirt"]);
-    const titles = results[0].candidates.map((c) => c.title);
-    expect(titles.some((t) => t.includes("Grey Melange")), "정답이 수집되지 않았다").toBe(true);
-    expect(titles.some((t) => t.includes("Chocolate Brown")), "①칸 후보가 버려졌다").toBe(true);
-    // 🔴 같은 상품을 두 칸에서 다시 집어도 한 건이다.
+    // 🟢 ①칸만 실행됐다 — 동일상품(SAME)이 확정되면 뒤 칸을 부르지 않는다.
+    expect(terms).toEqual(["AW26MS185"]);
+    const chocolate = results[0].candidates.find((c) => c.title.includes("Chocolate Brown"));
+    expect(chocolate, "①칸 후보가 버려졌다").toBeDefined();
+    expect(chocolate!.crossSellerVerdict).toBe("SAME");
+    // 🔴 같은 상품을 두 번 집지 않는다.
     expect(new Set(results[0].candidates.map((c) => c.url)).size).toBe(results[0].candidates.length);
+  });
+
+  it("🔴 ①칸 후보가 SAME 이 아니면(품번도 색상도 다르다) 멈추지 않고 ②칸까지 간다 — SAME 0 일 때만 다음 칸", async () => {
+    const terms: string[] = [];
+    stubLadder((t) => terms.push(t));
+    /** 원상품 품번만 다른 값으로 둔다 — ①칸의 Chocolate Brown(AW26MS185)은 품번도 색상도 달라 동일상품이 아니다. */
+    const origin = { ...foreignOrigin(), brandModelCode: "AW26MS999" };
+    await searchDomesticShops(
+      {
+        title: origin.title,
+        brand: origin.brand ?? undefined,
+        sourceUrl: origin.sourceUrl,
+        facts: origin,
+        searchTerms: ["AW26MS185", "Main Story bubble sweatshirt"],
+      } as never,
+      SOURCES,
+    );
+    expect(terms).toEqual(["AW26MS185", "Main Story bubble sweatshirt"]);
   });
 
   it("🟢 외부 SAME 이 확정되면 그 자리에서 멈춘다 — 뒤 칸은 실행되지 않는다", async () => {

@@ -2,11 +2,18 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+/**
+ * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 승인 2026-12-25) — 아래 측정은 **두 판정기로** 돈다.
+ *    🟢 Historical CONTROL — WU-064 측정 시점 판정기(테스트 전용 고정 사본 · 운영 import 금지)로 과거 숫자를 그대로 재현한다.
+ *    🔵 현재 판정기 — CPO 12-16 결정 ① 뒤의 값을 따로 단언하고 오판(사람 DIFFERENT → EXACT) 증가가 없는지 계속 본다.
+ */
+import { compareCrossSellerProducts as crossHistorical } from "./historical/cross-seller-db00dee4";
+import { deriveMatchTruth as truthHistorical } from "./historical/match-truth-a732fe50";
 import {
-  compareCrossSellerProducts,
+  compareCrossSellerProducts as crossCurrent,
+  deriveMatchTruth as truthCurrent,
   compareModelCode,
   confirmBrandCodeInEvidence,
-  deriveMatchTruth,
   isColorUnverified,
   productFactsFromListing,
 } from "@commerce/crawler";
@@ -101,7 +108,8 @@ const READY =
 const t = READY ? it : it.skip;
 
 describe("WU-064 — 색상 evidence 복구 counterfactual", () => {
-  t("색상을 «완벽히» 복구해도 tier 가 하나도 바뀌지 않는다 · 결합 CF 는 +1 SAME / FP 0", () => {
+  /** 🟢 측정 본문은 그대로다 — 두 판정기 이름을 매개변수로 «가려서» 같은 본문을 두 번 돌린다. */
+  const measure = (compareCrossSellerProducts: (...a: any[]) => any, deriveMatchTruth: (...a: any[]) => any) => {
     const rows = JSON.parse(readFileSync(path.join(OUT, "wu-036-3way.json"), "utf8")).rows as any[];
     const cases = JSON.parse(readFileSync(path.join(OUT, "mi-017-e2e-cases.json"), "utf8")) as any[];
     const of: Record<string, any> = {};
@@ -168,6 +176,11 @@ describe("WU-064 — 색상 evidence 복구 counterfactual", () => {
     console.log(` 🔴 Human SAME 회복 ${comb.filter((x) => x.r.humanGt === "SAME" && x.b!.tier !== "EXACT" && x.c!.tier === "EXACT").length} · False SAME 증가 ${comb.filter((x) => x.r.humanGt === "DIFFERENT" && x.b!.tier !== "EXACT" && x.c!.tier === "EXACT").length}`);
     const prec = (sel: "b" | "c") => (ce(sel) ? ((ce(sel, "SAME") / ce(sel)) * 100).toFixed(1) : "-");
     console.log(` precision ${prec("b")}% → ${prec("c")}%`);
+    return { all, changed, cnt, comb, ch, ce };
+  };
+
+  t("🟢 Historical CONTROL — 색상을 «완벽히» 복구해도 tier 가 하나도 바뀌지 않는다 · 결합 CF 는 +1 SAME / FP 0", () => {
+    const { all, changed, cnt, ch, ce } = measure(crossHistorical, truthHistorical);
 
     /* ══════ 🔴 계약 — 이 숫자들이 바뀌면 여기서 깨진다 ══════ */
     expect(all.length).toBe(51);
@@ -185,6 +198,23 @@ describe("WU-064 — 색상 evidence 복구 counterfactual", () => {
       expect(x.a!.blockers, id).toContain("COLOR_VARIANT");
       expect(x.a!.tier, id).toBe("COMPARISON");
     }
+  });
+
+  t("🔵 현재 판정기 — 색상 단독 복구가 EXACT 를 만들지 않는다 · 바뀌는 것은 사람 DIFFERENT 의 하향뿐 · 결합 CF 오판 0", () => {
+    const { all, changed, cnt, comb, ch, ce } = measure(crossCurrent, truthCurrent);
+    expect(all.length).toBe(51);
+    /** 🟢 EXACT 는 색상 복구 전후 같다(색상 축이 EXACT 를 새로 열지 않는다). */
+    expect(cnt("a", "EXACT")).toBe(cnt("b", "EXACT"));
+    /** 🔵 현재 관측 — 색상을 읽으면 사람 DIFFERENT 셋이 COMPARISON → REFERENCE 로 «내려간다»(안전 방향). */
+    expect(changed.map((x) => x.r.id)).toEqual(["C08", "C23", "C24"]);
+    for (const x of changed) {
+      expect(x.r.humanGt, x.r.id).toBe("DIFFERENT");
+      expect([x.b!.tier, x.a!.tier], x.r.id).toEqual(["COMPARISON", "REFERENCE"]);
+    }
+    /** 🔴 결합 CF 가 사람 DIFFERENT 를 EXACT 로 올리면 FAIL(오판 증가 0). C47(사람 SAME) 회복은 그대로다. */
+    expect(comb.filter((x) => x.r.humanGt === "DIFFERENT" && x.b!.tier !== "EXACT" && x.c!.tier === "EXACT")).toHaveLength(0);
+    expect(ce("c", "DIFFERENT")).toBe(ce("b", "DIFFERENT"));
+    expect(ch.filter((x) => x.c!.tier === "EXACT").map((x) => x.r.id)).toEqual(["C47"]);
   });
 });
 

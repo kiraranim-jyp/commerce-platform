@@ -86,7 +86,14 @@ const IS_SAME_PRODUCT = (t: string) => t === "EXACT_IDENTIFIER" || t === "STRONG
 describe("🔴🔴 P5.3 ① 네 색상이 운영 경로에서 갈린다", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("Grey Melange 만 동일상품이고 나머지 셋은 아니다", async () => {
+  /**
+   * 🔵 REGRESSION-BASELINE-CLEANUP-01(CPO 판정 2026-12-25 · D #14) — **옛 기대값(「Grey Melange 만 동일상품」)은 폐기됐다.**
+   *    CPO 12-16 결정 ①(`5c386ea9`) — 색상 차이만으로 Identity 를 차단하지 않는다 · 브랜드+품번이 일치하면 SAME 을 인정한다.
+   *    ⟹ 같은 품번(AW26MS185)의 네 색상은 **전부 동일상품(품번 근거)** 이다. 색상을 못 읽은 둘도, 다른 색으로 읽힌 하나도 같다.
+   *    🟢 다른 색상이라는 «관측» 은 지우지 않는다 — 읽힌 색상이 어긋나면 COLOR 충돌이 판정 산출에 그대로 남는다.
+   *    🔴 이것이 「다른 색상 가격을 무조건 합산」을 뜻하지 않는다 — 판매처 적격성·사람 DIFFERENT 차단 등 다른 MI 정책은 그대로다(CPO).
+   */
+  it("같은 품번의 네 색상은 모두 동일상품(품번 근거)이다 — 색상 차이만으로 막지 않는다(CPO 12-16 ①)", async () => {
     const foreign = registered("bubble-sweatshirt-in-grey-melange-by-main-story", "kids-clothing");
     expect(foreign.brandModelCode).toBe("AW26MS185");
     expect(foreign.colorText).toBe("Grey Melange");
@@ -94,21 +101,37 @@ describe("🔴🔴 P5.3 ① 네 색상이 운영 경로에서 갈린다", () => 
     const got = await littlelunaThroughPipeline(foreign);
     const by = (needle: string) => got.find((g) => g.title.includes(needle))!;
 
-    // 🟢 품번 exact + 색상 양쪽 읽힘 + 일치 → SAME → 동일상품
+    // 🟢 품번 exact + 색상 일치 → SAME → 동일상품
     expect(by("Grey Melange").verdict).toBe("SAME");
     expect(IS_SAME_PRODUCT(by("Grey Melange").truth)).toBe(true);
 
-    // 🔴 색상을 못 읽었다 → PRESUMED_SAME → 확정하지 않는다
+    // 🟢 같은 품번 · 색상을 못 읽었다 → 색상 미확인만으로 막지 않는다 → SAME
     for (const needle of ["Graystone", "Rose Shadow"]) {
       expect(by(needle).facts?.colorText).toBeNull();
-      expect(by(needle).verdict).toBe("PRESUMED_SAME");
-      expect(IS_SAME_PRODUCT(by(needle).truth)).toBe(false);
+      expect(by(needle).verdict, needle).toBe("SAME");
     }
 
-    // 🔴 색상이 읽혔고 어긋났다 → CONFLICT → P4 변경 B → SIMILAR
+    // 🟢 같은 품번 · 색상이 읽혔고 다르다 → 색상 차이만으로 막지 않는다 → SAME
     expect(by("Chocolate Brown").facts?.colorText).toBe("Brown");
-    expect(by("Chocolate Brown").verdict).toBe("CONFLICT");
-    expect(by("Chocolate Brown").truth).toBe("SIMILAR");
+    expect(by("Chocolate Brown").verdict).toBe("SAME");
+    /**
+     * 🔴 CPO 판정(2026-12-25) — 다른 색상 후보의 **가격 근거 등급**(matchTruth EXACT/STRONG → 가격 EXACT)은
+     *    이 테스트에서 고정하지 않는다. Identity SAME 과 가격 근거 자격은 서로 다른 판단이고, 후자는 미결정이다.
+     */
+  });
+
+  it("🔴 다른 색상 «관측» 은 지워지지 않는다 — 같은 품번 · 다른 색상이면 COLOR 충돌이 산출에 남는다", async () => {
+    const foreign = registered("bubble-sweatshirt-in-grey-melange-by-main-story", "kids-clothing");
+    const html = readFileSync(path.join(FIXTURES, "littleluna-mainstory-aw26ms185-search.html"), "utf8");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(html, { status: 200 })));
+    const raw = await searchLittleluna("메인스토리");
+    vi.unstubAllGlobals();
+    const scored = withConfidence({ title: foreign.title, brand: foreign.brand ?? undefined, facts: foreign } as never, raw);
+    const conflictsOf = (needle: string) =>
+      (scored.find((c) => c.title.includes(needle))!.crossSellerConflicts ?? []).map((c) => c.conflict);
+    expect(conflictsOf("Chocolate Brown")).toContain("COLOR");
+    // 색상이 같거나 못 읽은 경우는 충돌이 없다(지어내지 않는다).
+    for (const needle of ["Grey Melange", "Graystone", "Rose Shadow"]) expect(conflictsOf(needle), needle).not.toContain("COLOR");
   });
 
   it("🔴 확인된 품번이 facts 에 실린다 — 네 건 모두", async () => {

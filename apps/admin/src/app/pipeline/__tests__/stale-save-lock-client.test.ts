@@ -13,7 +13,8 @@ import { isUnchangedSincePersisted, revisionFromWorkspace, snapshotPayloadSignat
 function codeOnly(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
 }
-const PAGE = codeOnly(readFileSync(join(__dirname, "../page.tsx"), "utf8"));
+/** 🟢 REGRESSION-BASELINE-CLEANUP-01 — 체크아웃 줄바꿈(CRLF/LF)과 무관하게 같은 문자열을 본다. 단언은 그대로다. */
+const PAGE = codeOnly(readFileSync(join(__dirname, "../page.tsx"), "utf8").replace(/\r\n/g, "\n"));
 const fn = (start: string, end: string) => {
   const a = PAGE.indexOf(start);
   expect(a, start).toBeGreaterThan(-1);
