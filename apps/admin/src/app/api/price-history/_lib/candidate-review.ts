@@ -692,6 +692,23 @@ function candidateContextColumns(c?: CandidateContextInput): Record<string, unkn
 }
 
 /**
+ * 🔵 LAST-SEEN-AT-VERDICT-GUARD v2(CPO 보완 지시 2026-12-25) — **판정 클릭은 «가격 관측 행» 을 만들지 않는다.**
+ *
+ * 🔴 행이 없을 때 판정이 새 행을 만들면 `last_seen_at`(NOT NULL)이 DB 기본값 `now()` 로 채워진다.
+ *    그 행에 화면이 보낸 가격을 실으면 «확인하지 않은 가격이 방금 관측된 것» 이 된다(30일 기준 우회).
+ * 🟢 그래서 새 행에는 **가격 칸을 싣지 않는다** — 그 행의 `last_seen_at` 은 «가격 없는 행» 의 시각이 되어
+ *    가격 근거로 쓰이지 않는다. 가격·관측 시각은 실제 재관측 경로(`recordSeenCandidates`)만 채운다.
+ * 🟢 후보 식별 맥락(도메인·제목·시장·이미지 등)은 그대로 싣는다 — 맨몸 행 방지(D3)는 유지된다.
+ */
+const PRICE_OBSERVATION_COLUMNS = ["price_amount", "price_currency", "price_status"] as const;
+
+export function verdictInsertContextColumns(c?: CandidateContextInput): Record<string, unknown> {
+  const cols = candidateContextColumns(c);
+  for (const k of PRICE_OBSERVATION_COLUMNS) delete cols[k];
+  return cols;
+}
+
+/**
  * 셀러 판단을 저장한다.
  *
  * 🔴🔴 **기존 행의 `system_*` 를 쓰지 않는다** — MI 산출을 사람 판단으로 덮지 않는 것이
@@ -736,7 +753,12 @@ export async function saveHumanVerdict(input: {
     human_verdict: input.humanVerdict,
     human_note: input.humanNote ?? null,
     reviewed_at: now,
-    last_seen_at: now,
+    /**
+     * 🔵 LAST-SEEN-AT-VERDICT-GUARD(CPO 승인 2026-12-25) — 🔴 **`last_seen_at` 을 쓰지 않는다.**
+     *    이 칸은 국내 가격 30일 신선도의 입력(관측 시각)이다. 판정 클릭은 가격을 다시 보지 않으므로
+     *    여기서 갱신하면 오래된 가격이 «방금 관측» 처럼 신선해진다(30일 기준 우회). 판정 시각은 `reviewed_at` 하나다.
+     *    관측 시각은 가격을 실제로 다시 본 경로(`recordSeenCandidates`)만 바꾼다.
+     */
   };
 
   const existingId = await findReviewId(supabase, input.snapshotId, key);
@@ -766,7 +788,7 @@ export async function saveHumanVerdict(input: {
        * 🔵 D3 — **INSERT 에서만** 맥락을 심는다(위 주석). 🔴 `undefined` 인 칸은
        *    객체에 **실리지 않으므로** 기존 기본값/`null` 을 덮지 않는다.
        */
-      ...candidateContextColumns(input.candidate),
+      ...verdictInsertContextColumns(input.candidate),
       ...verdictFields,
     })
     .select("*")
