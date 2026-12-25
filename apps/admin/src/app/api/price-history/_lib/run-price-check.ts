@@ -64,6 +64,18 @@ export interface PriceCheckInput {
    * (cron trigger 등)는 **한 글자도 동작이 바뀌지 않는다.**
    */
   skipOriginFxObservation?: boolean;
+  /**
+   * 🔵 MI-ORIGIN-ONLY-RECHECK-01 — 원본 확인에 쓰는 네트워크 함수를 바꿔 끼운다(같은 URL 을 한 번만 부르기 위해).
+   *    🔴 보내지 않으면(undefined) 기존 import 를 그대로 쓴다 ⟹ `/check` 등 기존 호출부 동작 변경 0.
+   */
+  network?: OriginCheckNetwork;
+}
+
+/** 🔵 MI-ORIGIN-ONLY-RECHECK-01 — runPriceCheck 가 쓰는 외부 호출 셋(원본 URL 조회 둘 + 환율). */
+export interface OriginCheckNetwork {
+  probeOriginAndKrMarkets: typeof probeOriginAndKrMarkets;
+  probeAdditionalMarkets: typeof probeAdditionalMarkets;
+  fetchLiveExchangeRates: typeof fetchLiveExchangeRates;
 }
 
 export type PriceCheckPipelineStatus = "SUCCESS" | "NO_RESULT" | "ERROR";
@@ -337,8 +349,8 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
      * 읽을지는 저장이 아니라 조회가 정한다(selectCostBasisOriginObservations).
      * N-4.18-Q3 P0-2가 남긴 KR_MARKET 행 자체는 그대로다 — 삭제도 수정도 없다.
      */
-    const marketProbe = await probeOriginAndKrMarkets(input.sourceUrl).catch(() => null);
-    const exchangeRates = await fetchLiveExchangeRates();
+    const marketProbe = await (input.network?.probeOriginAndKrMarkets ?? probeOriginAndKrMarkets)(input.sourceUrl).catch(() => null);
+    const exchangeRates = await (input.network?.fetchLiveExchangeRates ?? fetchLiveExchangeRates)();
 
     /**
      * ① 원본가(ORIGIN_FX) — **사이트 기준 시장에서 관측한 값**.
@@ -423,7 +435,7 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
     // originAlreadyChecked(cron 재실행)일 때는 이 블록 자체에 도달하지 않는다 —
     // 기존 "오늘 이미 확인했으면 아무것도 하지 않는다" 동작을 그대로 둔다.
     if (marketProbe || supportsSiteMarketProbe(input.sourceUrl)) {
-      const extraProbes = await probeAdditionalMarkets(input.sourceUrl, BASIC_PROBE_MARKET_CODES).catch(() => []);
+      const extraProbes = await (input.network?.probeAdditionalMarkets ?? probeAdditionalMarkets)(input.sourceUrl, BASIC_PROBE_MARKET_CODES).catch(() => []);
       if (extraProbes.length > 0) {
         // 멱등성은 이제 시장까지 본다 — 같은 날 같은 snapshot+SELLER_ORIGIN에
         // 이미 저장된 market_code는 다시 쌓지 않는다(snapshot+source+
