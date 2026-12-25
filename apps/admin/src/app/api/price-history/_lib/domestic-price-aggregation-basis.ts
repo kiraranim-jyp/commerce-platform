@@ -329,10 +329,15 @@ export function storableAggregationBasis(basis: DomesticAggregationBasis): Domes
  *       D2 제외 등으로 최종이 HOLD/EXCLUDE 면 품번이 맞아도 링크를 만들지 않는다.
  *    🔴 HOLD(PRESUMED_SAME · SIMILAR · UNKNOWN · 판정 없음)·EXCLUDE(CONFLICT) ⟹ 거짓 — 셀러 확인이 있어도 같다
  *       (셀러 확인은 «재판정 SAME» 뒤의 집계 자격을 연다 · 링크 생성 근거가 아니다).
- *    🔴 `matchTruth` 는 이 술어의 입력이 아니다(집계 근거 계산에서만 쓴다).
  *    🔴 입력은 **서버가 계산한 값** 만 받는다(클라이언트 판정·근거 위조 경로 없음).
+ *
+ * 🔵🔵 PERMANENT-LINK-TRUTH-GATE-01(CPO 승인 2026-12-25) — **최종 `matchTruth` 는 «막는 방향» 으로만** 입력이다.
+ *    🔴 `crossSellerVerdict` 는 중간 판정이고 최종 Identity 는 `matchTruth` 다 — 품번 충돌이 있으면
+ *       판정이 SAME 이어도 최종은 `CONFLICT` 다(S2-3 유형). 그 후보를 정식 링크로 저장하지 않는다.
+ *    🔴 `matchTruth` 는 링크를 «열지» 못한다 — EXACT/STRONG 이어도 판정이 SAME 이 아니면 그대로 거짓이다(4-G 검수 유지).
  */
-export function isPermanentLinkAllowed(input: { crossSellerVerdict: string | null }): boolean {
+export function isPermanentLinkAllowed(input: { crossSellerVerdict: string | null; matchTruth?: string | null }): boolean {
+  if (input.matchTruth === "CONFLICT") return false;
   return input.crossSellerVerdict === "SAME";
 }
 
