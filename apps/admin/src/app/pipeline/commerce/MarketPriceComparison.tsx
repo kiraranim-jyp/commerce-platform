@@ -30,6 +30,7 @@ import {
   type OverseasPriceSummary,
   /** 🔵 MI-CODE-04 — 셀러 판단 「다른 상품」 제외 문구 owner. */
   sellerDifferentNoteText,
+  presumedSameNoteText,
   SELLER_DIFFERENT_CANDIDATE_NOTE,
 } from "./overseas-reference";
 import {
@@ -2121,7 +2122,8 @@ function MarketBlock({
                */
               (reference?.unverifiedCount ?? 0) +
                 (reference?.observedDifferenceCount ?? 0) +
-                (reference?.sellerDifferentCount ?? 0),
+                (reference?.sellerDifferentCount ?? 0) +
+                (reference?.presumedSameExcludedCount ?? 0),
             )}
           </p>
             </>
@@ -2367,6 +2369,13 @@ function MarketBlock({
         sellerDifferentNoteText(reference?.sellerDifferentCount) && (
           <p data-testid={`market-seller-different-${suffix}`} className="mt-1 text-[11px] text-text-tertiary">
             {sellerDifferentNoteText(reference?.sellerDifferentCount)}
+          </p>
+        )}
+      {/** 🔵 MI-QUALITY-STEP4-A — 추정 동일 제외도 같은 자리에서 한 줄로 말한다(금액 0 · 후보는 그대로). */}
+      {isSummary &&
+        presumedSameNoteText(reference?.presumedSameExcludedCount) && (
+          <p data-testid={`market-presumed-same-${suffix}`} className="mt-1 text-[11px] text-text-tertiary">
+            {presumedSameNoteText(reference?.presumedSameExcludedCount)}
           </p>
         )}
       {/**

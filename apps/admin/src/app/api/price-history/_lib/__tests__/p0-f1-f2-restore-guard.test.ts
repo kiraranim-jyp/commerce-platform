@@ -45,7 +45,7 @@ function reviewRow(over: Partial<CandidateReviewRow>): CandidateReviewRow {
     priceAmount: 8800,
     priceCurrency: "GBP",
     market: "OVERSEAS",
-    systemVerdict: "PRESUMED_SAME",
+    systemVerdict: /* 🔵 MI-QUALITY-STEP4-A — 기본 verdict SAME(대표 금액 자격). 이 파일의 축은 verdict 가 아니다. */ "SAME",
     matchTruth: "TEXT_CONFIRMED",
     priceTier: "COMPARISON",
     blockers: [],

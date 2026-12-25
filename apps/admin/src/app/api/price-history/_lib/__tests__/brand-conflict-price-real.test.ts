@@ -127,7 +127,8 @@ describe("BRAND-CONFLICT-PRICE — 운영 저장분 전수", () => {
     expect(rs.length, "🔴 BRAND_UNCONFIRMED 단독 표본이 없다 — 측정불가").toBeGreaterThan(0);
     const priced = rs.filter(
       (r) =>
-        (r.verdict === "SAME" || r.verdict === "PRESUMED_SAME" || r.verdict == null) &&
+        /* 🔵 MI-QUALITY-STEP4-A — PRESUMED_SAME 은 대표 금액 자격이 없다(후보로만 보존). */
+        (r.verdict === "SAME" || r.verdict == null) &&
         r.amount != null &&
         r.priceTier !== "EXCLUDED" &&
         r.priceStatus !== "UNVERIFIED_SEARCH",
@@ -140,7 +141,8 @@ describe("BRAND-CONFLICT-PRICE — 운영 저장분 전수", () => {
     const rs = load().filter(
       (r) =>
         !disqualified(r) &&
-        (r.verdict === "SAME" || r.verdict === "PRESUMED_SAME") &&
+        /* 🔵 MI-QUALITY-STEP4-A — 대표 금액 자격은 SAME 만. */
+        r.verdict === "SAME" &&
         r.amount != null &&
         r.priceTier !== "EXCLUDED" &&
         r.priceStatus === "VERIFIED_CURRENT",

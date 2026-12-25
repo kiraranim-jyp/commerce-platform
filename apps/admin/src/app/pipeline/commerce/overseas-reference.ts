@@ -57,6 +57,8 @@ export interface OverseasPriceSummary {
   observedDifferenceCount?: number;
   /** 🔵 MI-CODE-04 — 셀러가 「다른 상품」으로 확정해 금액에서 빠진 수(서버 집계값 · 없으면 0). */
   sellerDifferentCount?: number;
+  /** 🔵 MI-QUALITY-STEP4-A — 추정 동일이라 대표 금액에서 빠진 수(서버 집계값 · 없으면 0). */
+  presumedSameExcludedCount?: number;
 }
 
 /**
@@ -65,6 +67,16 @@ export interface OverseasPriceSummary {
  */
 /** 🔵 MI-CODE-04 — 후보 카드 한 줄 = **사람 판정 그대로**(시장 무관 · 집계 주장 0 — 그 문장은 시장 블록이 실제 수로 말한다). */
 export const SELLER_DIFFERENT_CANDIDATE_NOTE = "셀러 판단: 다른 상품";
+
+/**
+ * 🔵 MI-QUALITY-STEP4-A — 🔴 「다른 상품」이라 적지 않는다(차이가 관측된 것이 아니다).
+ *    동일상품 «확정 전» 이라는 사실만 적는다 · 후보는 그대로 보인다.
+ */
+export function presumedSameNoteText(count: number | null | undefined): string | null {
+  return (count ?? 0) > 0
+    ? `${count}곳은 아직 동일상품 추정 단계라 해외 동일상품 가격에 넣지 않았습니다.`
+    : null;
+}
 
 export function sellerDifferentNoteText(count: number | null | undefined): string | null {
   return (count ?? 0) > 0

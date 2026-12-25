@@ -171,11 +171,12 @@ describe("2 · 가격 집계 오염 — 운영 판정 기록 381행 × 현재 �
     const wrong = entering.filter((r) => r.human_verdict === "DIFFERENT").map((r) => `${r.candidate_domain}:${r.system_verdict}:${(r.blockers ?? []).join("+") || "-"}`);
     const blockedDiff = os.filter((r) => r.human_verdict === "DIFFERENT" && !enters(r)).length;
     console.log("[KIDS-2] 해외 가격 행", os.length, "· 금액 진입", entering.length, "· 진입 중 사람 라벨", labeled.length, "· 사람 DIFFERENT 진입", wrong.length, JSON.stringify(wrong), "· 사람 DIFFERENT 차단", blockedDiff);
+    /** 🔵 MI-QUALITY-STEP4-A — 진입 86→62(추정 동일 24행이 대표 금액에서 빠짐) · 사람 DIFFERENT 진입은 그대로 0. */
     expect({ rows: os.length, entering: entering.length, labeledEntering: labeled.length, wrongEntering: wrong.length, blockedDiff }).toMatchInlineSnapshot(`
       {
         "blockedDiff": 11,
-        "entering": 86,
-        "labeledEntering": 4,
+        "entering": 62,
+        "labeledEntering": 0,
         "rows": 300,
         "wrongEntering": 0,
       }
