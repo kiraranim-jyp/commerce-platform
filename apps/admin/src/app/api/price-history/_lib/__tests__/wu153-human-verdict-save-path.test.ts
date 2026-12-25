@@ -205,11 +205,13 @@ describe("A. 🔴 사람 판정 저장(비파괴 · stub)", () => {
 
     const up = lastOp("update");
     expect(up?.table).toBe("candidate_reviews");
-    /** 🔴🔴 **정확히 넷** — 하나라도 더 실리면 WU-131 양방향 계약이 깨진다. */
+    /**
+     * 🔴🔴 **정확히 셋** — 하나라도 더 실리면 WU-131 양방향 계약이 깨진다.
+     * 🔵 LAST-SEEN-AT-VERDICT-GUARD(#72) — `last_seen_at`(가격 관측 시각)은 판정이 쓰지 않는다(넷 → 셋).
+     */
     expect(Object.keys(up?.payload as object).sort()).toEqual([
       "human_note",
       "human_verdict",
-      "last_seen_at",
       "reviewed_at",
     ]);
     /** 🔴 UPDATE 경로에는 **맥락을 쓰지 않는다** — 기존 행의 운영 산출이 정답이다. */

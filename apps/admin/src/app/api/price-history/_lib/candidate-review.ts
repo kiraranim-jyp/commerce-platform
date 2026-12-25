@@ -736,7 +736,12 @@ export async function saveHumanVerdict(input: {
     human_verdict: input.humanVerdict,
     human_note: input.humanNote ?? null,
     reviewed_at: now,
-    last_seen_at: now,
+    /**
+     * 🔵 LAST-SEEN-AT-VERDICT-GUARD(CPO 승인 2026-12-25) — 🔴 **`last_seen_at` 을 쓰지 않는다.**
+     *    이 칸은 국내 가격 30일 신선도의 입력(관측 시각)이다. 판정 클릭은 가격을 다시 보지 않으므로
+     *    여기서 갱신하면 오래된 가격이 «방금 관측» 처럼 신선해진다(30일 기준 우회). 판정 시각은 `reviewed_at` 하나다.
+     *    관측 시각은 가격을 실제로 다시 본 경로(`recordSeenCandidates`)만 바꾼다.
+     */
   };
 
   const existingId = await findReviewId(supabase, input.snapshotId, key);
