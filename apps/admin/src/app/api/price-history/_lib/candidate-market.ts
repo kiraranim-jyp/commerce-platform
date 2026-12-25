@@ -301,7 +301,7 @@ export interface CandidateOverseasPriceRecord {
  * 🔴 그리고 그 게이트는 **해외 축에서만 발화한다** — 국내 생산자가 `verdict` 를 싣지
  *    않기 때문이다(계약 `sprint3-p1 D-2`). 🟢 화면도 그 비대칭을 그대로 따른다.
  */
-import { PRICE_ELIGIBLE_VERDICTS } from "@/lib/price-eligible-verdicts";
+import { PRICE_ELIGIBLE_VERDICTS, isExcludedFromRepresentativeOverseasPrice } from "@/lib/price-eligible-verdicts";
 
 /**
  * 🟢 **확인가의 단일 술어**(STAGE 7-1). 🔴 owner 는 `derivePriceStatus` 이고 이 파일은
@@ -422,6 +422,12 @@ export interface CandidateOverseasPriceSummary {
    *    (기존 응답 모양 불변) · 후보는 그대로 보인다.
    */
   sellerDifferentCount?: number;
+  /**
+   * 🔵 MI-QUALITY-STEP4-A(CPO 승인) — **추정 동일(`PRESUMED_SAME`)이라 대표 금액에서 빠진 수.**
+   * 🔴 자격·금액·확인이 전부 있었던 행만 센다(= 이 변경으로 «새로» 빠진 수) · 0 이면 칸이 없다.
+   * 🔴 후보는 그대로 보인다 — 빠지는 것은 `byCurrency`·`lowestKrw` 둘이다.
+   */
+  presumedSameExcludedCount?: number;
   /**
    * ════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MI-UNIFIED-MARKET-PRICE-COMPARISON-1 §3-3 — **통화를 넘어선 최저 «1건»**
@@ -550,6 +556,7 @@ export function summarizeCandidateOverseasPrices(
   let observedDifferenceCount = 0;
   /** 🔵 MI-CODE-04 — 셀러 판단 「다른 상품」으로 금액에서 빠진 수(관측용). */
   let sellerDifferentCount = 0;
+  let presumedSameExcludedCount = 0;
   /**
    * 🔵🔵 §3-3 — **통화를 넘은 최저 후보 1건.** 🔴 `byCurrency` 와 **다른 변수** 다 —
    *    같은 변수에 담으면 「통화별」과 「통화 넘어」가 한 칸을 다투게 된다.
@@ -637,6 +644,19 @@ export function summarizeCandidateOverseasPrices(
       continue;
     }
     /**
+     * 🔵🔵 MI-QUALITY-STEP4-A(CPO 승인 2026-12-25) — **대표 해외 참고가격은 SAME 만으로 만든다.**
+     *
+     * 🔴 근거(Production 사람 판정 표본): 해외 `PRESUMED_SAME` 36건 중 **30건이 사람 DIFFERENT**.
+     * 🔴 **순서가 의미다** — 자격·차이·금액·확인을 전부 통과한 «뒤» 라서 이 수는 「이 변경이
+     *    아니었으면 금액에 들어갔을」 행만 가리킨다(`unverifiedCount` 등 기존 칸은 불변).
+     * 🔴 관측은 지우지 않는다 — `byMarket`·`byPriceTier`·후보 행은 그대로 남는다.
+     * 🟢 국내 축은 verdict 를 싣지 않으므로(`undefined`) 이 줄은 국내에서 발화하지 않는다.
+     */
+    if (isExcludedFromRepresentativeOverseasPrice(r.verdict)) {
+      presumedSameExcludedCount += 1;
+      continue;
+    }
+    /**
      * ══════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 §3-3 — **통화를 넘은 최저 후보.** 🔴 이 줄의 «자리» 가 계약이다.
      * ══════════════════════════════════════════════════════════════════════
@@ -716,6 +736,7 @@ export function summarizeCandidateOverseasPrices(
     unverifiedCount,
     observedDifferenceCount,
     ...(sellerDifferentCount > 0 ? { sellerDifferentCount } : {}),
+    ...(presumedSameExcludedCount > 0 ? { presumedSameExcludedCount } : {}),
     lowestKrw,
   };
 }
