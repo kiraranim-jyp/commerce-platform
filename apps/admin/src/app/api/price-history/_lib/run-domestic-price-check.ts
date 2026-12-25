@@ -2780,7 +2780,11 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       sellerConfirmedSame: ceoConfirmedSameForShop,
       verifiedAt: new Date().toISOString(),
     });
-    if (!isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null })) {
+    /**
+     * 🔵 PERMANENT-LINK-TRUTH-GATE-01 — 최종 `matchTruth` 를 함께 넘긴다(막는 방향만).
+     *    판정 SAME + 최종 CONFLICT 는 아래 첫 갈래(EXCLUDE · 링크 없음 · 확인 대기 행 없음)로 간다.
+     */
+    if (!isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null, matchTruth: finalMatchTruth })) {
       if (best.crossSellerVerdict === "CONFLICT" || finalMatchTruth === "CONFLICT") {
         /** 🔴 진단 행은 WeakCandidateEvidence 칸만 싣는다 — 셀러 확인 칸(linkStatus 등)은 넣지 않는다. */
         const { linkStatus: _l, identityStatus: _i, exclusionReason: _e, brand: _b, modelCode: _m, sellerConfirmedSame: _s, verifiedAt: _v, ...weakOnly } =

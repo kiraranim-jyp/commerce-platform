@@ -407,11 +407,25 @@ describe("4-G ⑥ CPO 검수 — 정식 링크 = 서버 최종 verdict SAME «�
       expect(basisMod.isPermanentLinkAllowed({ crossSellerVerdict: "SAME", matchTruth } as never)).toBe(true);
     }
   });
-  it("V-3 🔴 runner 저장 게이트는 matchTruth 를 입력으로 넘기지 않는다", () => {
+  /**
+   * 🔵 PERMANENT-LINK-TRUTH-GATE-01(CPO 승인 2026-12-25) — 옛 V-3(「runner 게이트는 matchTruth 를 넘기지 않는다」)을 갱신한다.
+   *    12-16 의 목적(품번 근거로 HOLD/EXCLUDE 우회 금지)은 그대로 V-1 이 지킨다 — matchTruth 는 링크를 «열지» 못한다.
+   *    바뀐 것은 하나 — **최종 matchTruth=CONFLICT 는 링크를 «막는다»**(판정 SAME 이어도).
+   */
+  it("V-3 🔴 runner 저장 게이트는 최종 matchTruth 를 «막는 방향» 으로만 넘긴다", () => {
     const src = readFileSync(join(__dirname, "../run-domestic-price-check.ts"), "utf8");
     const at = src.indexOf("isPermanentLinkAllowed({");
     const call = src.slice(at, src.indexOf("})", at) + 2);
-    expect(call).toContain("crossSellerVerdict");
-    expect(call).not.toContain("matchTruth");
+    expect(call).toContain("crossSellerVerdict: best.crossSellerVerdict ?? null");
+    expect(call).toContain("matchTruth: finalMatchTruth");
+  });
+  it("V-4 🔴 판정 SAME 이어도 최종 matchTruth CONFLICT 면 정식 링크 자격이 없다 · 다른 최종 등급은 기존 그대로", () => {
+    expect(basisMod.isPermanentLinkAllowed({ crossSellerVerdict: "SAME", matchTruth: "CONFLICT" })).toBe(false);
+    for (const matchTruth of ["EXACT_IDENTIFIER", "STRONG_IDENTIFIER", "TEXT_CONFIRMED", "SIMILAR", "INSUFFICIENT_EVIDENCE", null, undefined]) {
+      expect(basisMod.isPermanentLinkAllowed({ crossSellerVerdict: "SAME", matchTruth }), String(matchTruth)).toBe(true);
+    }
+    for (const verdict of ["PRESUMED_SAME", "SIMILAR", "UNKNOWN", "CONFLICT", null]) {
+      expect(basisMod.isPermanentLinkAllowed({ crossSellerVerdict: verdict, matchTruth: "CONFLICT" }), String(verdict)).toBe(false);
+    }
   });
 });

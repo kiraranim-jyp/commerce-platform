@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -83,6 +83,11 @@ const hoisted = vi.hoisted(() => ({
   observationBatches: [] as Array<Array<Record<string, unknown>>>,
   listDomesticPriceSources: vi.fn(),
   recordDomesticSourceCheckAttempt: vi.fn(),
+  /**
+   * 🔵 PERMANENT-LINK-TRUTH-GATE-01 — 국내 상세 품번 추출기(`fetchDomesticModelCode`)의 응답만 대신한다.
+   *    `null` 이면 운영 함수 그대로다(기존 테스트 동작 불변). 판정·관문·저장은 운영 함수다.
+   */
+  domesticModelCodeOverride: null as string | null,
 }));
 
 vi.mock("@commerce/crawler", async (importOriginal) => {
@@ -102,6 +107,9 @@ vi.mock("@commerce/crawler", async (importOriginal) => {
         },
       ];
     }),
+    fetchDomesticModelCode: vi.fn(async (domain: string, url: string) =>
+      hoisted.domesticModelCodeOverride ?? actual.fetchDomesticModelCode(domain, url),
+    ),
     refreshDomesticProductPrice: vi.fn(async () => ({
       status: "OK" as const,
       price: { amount: BOBO_KRW, currency: "KRW" },
@@ -323,6 +331,7 @@ beforeEach(() => {
   hoisted.storedLinks.length = 0;
   hoisted.observationBatches.length = 0;
   hoisted.candidatesForSearch = [];
+  hoisted.domesticModelCodeOverride = null;
   hoisted.listDomesticPriceSources.mockReset();
   hoisted.recordDomesticSourceCheckAttempt.mockReset();
   hoisted.listDomesticPriceSources.mockResolvedValue([boboSource()]);
@@ -563,5 +572,154 @@ describe("MATCHING-FIX-01 ④: 셀러가 고친 값(USER_EDITED)이 저장 경�
     const link = hoisted.storedLinks[0]!;
     expect(link.matchedColor).toBeTruthy();
     expect(priceTierFromLink(link)).toBe("EXACT");
+  });
+});
+
+/* ═════════ ③ 🔵 PERMANENT-LINK-TRUTH-GATE-01(CPO 승인 2026-12-25) — 판정 SAME + 최종 CONFLICT ═════════ */
+
+/**
+ * 🔴 `crossSellerVerdict` 는 중간 판정이고 최종 Identity 는 `matchTruth` 다. 판정이 SAME 이어도 최종이 CONFLICT 인
+ *    후보는 ① 정식 링크로 저장되지 않고 ② 셀러에게 「동일상품 확인」을 요청하는 「확인 대기」 행도 만들지 않는다 —
+ *    EXCLUDE(약한 후보) 행으로만 남는다.
+ * 🟢 실제 호출 경로 — 검색 «응답» 과 국내 상세 품번 추출기의 «응답» 만 대신하고, 점수·판정·관문·저장 호출은 운영 함수다.
+ * 🔵 운영 runner 에서 이 조합이 생기는 경로(실측): 판정기는 후보 품번이 원상품과 «같다» 고 보았는데(BRAND_CODE 계열 SAME)
+ *    국내 상세 품번 추출기가 «다른» 품번을 읽은 경우 → `deriveMatchTruth` 가 품번 충돌로 CONFLICT 를 낸다.
+ *    🔴 「브랜드+상품명」 SAME(S2-3 유형)은 운영 runner 에서 CONFLICT 가 아니라 TEXT_CONFIRMED 다(아래 마지막 테스트).
+ */
+describe("PERMANENT-LINK-TRUTH-GATE-01: 판정 SAME + 최종 CONFLICT 는 정식 링크도 확인 대기도 만들지 않는다", () => {
+  /** 원상품 — 다른 판매처(리테일러) 페이지 · 품번 B226AC043(URL). 같은 판매처 두 리스팅 보류를 피한다. */
+  const retailerOrigin = () =>
+    ({
+      ...boboProduct("B226AC043"),
+      sourceUrl: "https://www.junioredition.com/en-kr/products/b226ac043-mystery-bc-half-zipped-sweatshirt",
+    }) as unknown as CanonicalProduct;
+  const conflictCase = () => {
+    /** 후보 — 공식몰 리스팅(품번 B226AC043 · 판정기는 원상품과 같은 품번으로 본다). */
+    hoisted.candidatesForSearch = [boboCandidate("B226AC043")];
+    /** 국내 상세 품번 추출기가 «다른» 품번을 읽는다 ⟹ 품번 충돌 ⟹ 최종 matchTruth CONFLICT. */
+    hoisted.domesticModelCodeOverride = "B226AB043";
+    return retailerOrigin();
+  };
+  const ofCandidate = <T extends { discoveredUrl: string }>(rows: readonly T[] | null | undefined) =>
+    (rows ?? []).filter((r) => r.discoveredUrl.includes("b226ac043"));
+
+  it("🔴 SAME + 최종 CONFLICT — 판정은 SAME 인데 링크 0 · 확인 대기 0 · EXCLUDE 행 1", async () => {
+    const result = await runCheck(conflictCase());
+    const weak = ofCandidate(result.weakCandidateEvidence);
+    /** 🟢 이 경로를 «실제로» 탔다는 증거 — 중간 판정은 SAME 이다(그래서 예전 관문은 통과시켰다). */
+    expect(weak.map((w) => w.crossSellerVerdict)).toEqual(["SAME"]);
+    expect(weak[0]!.dropGate).toBe("EXCLUDE_NOT_LINKED");
+    expect(result.linksCreatedOrUpdated).toBe(0);
+    expect(hoisted.storedLinks).toHaveLength(0);
+    expect(ofCandidate(result.sellerConfirmationEvidence)).toHaveLength(0);
+    expect(result.pricesRecorded).toBe(0);
+  });
+
+  it("🔴 사람이 SAME 으로 확인한 후보여도(스냅샷·상품코드 둘 다) 최종 CONFLICT 면 링크·확인 대기를 만들지 않는다 — 기존 우선순위 유지", async () => {
+    const { reviewKey } = await import("../candidate-review");
+    const product = conflictCase();
+    const key = reviewKey(hoisted.candidatesForSearch[0]!.url);
+    const result = await runDomesticPriceCheck({
+      snapshotId: SNAPSHOT_ID,
+      workspaceId: WORKSPACE_ID,
+      dna: buildProductIdentityDna(product),
+      description: product.description?.value || undefined,
+      verifiedSameUrlKeys: [key],
+      ceoSameUrlKeys: [key],
+    });
+    expect(hoisted.storedLinks).toHaveLength(0);
+    expect(ofCandidate(result.sellerConfirmationEvidence)).toHaveLength(0);
+    expect(ofCandidate(result.weakCandidateEvidence).map((w) => w.dropGate)).toEqual(["EXCLUDE_NOT_LINKED"]);
+  });
+
+  it("🟢 SAME + 최종 SAME(같은 품번 다른 listing) — 기존 동작 그대로: 링크 1 · EXACT · 확인 대기/EXCLUDE 행 없음", async () => {
+    hoisted.candidatesForSearch = [boboCandidate("B226AC043")];
+    const result = await runCheck(boboProduct("B226AC043", { marketPath: BOBO_ORIGIN_MARKET_PATH }));
+    expect(result.linksCreatedOrUpdated).toBe(1);
+    expect(hoisted.storedLinks[0]!.crossSellerVerdict).toBe("SAME");
+    expect(priceTierFromLink(hoisted.storedLinks[0]!)).toBe("EXACT");
+    expect(result.weakCandidateEvidence ?? []).toHaveLength(0);
+    expect((result.sellerConfirmationEvidence ?? []).filter((c) => c.linkStatus === "NOT_LINKED")).toHaveLength(0);
+  });
+
+  it("🟢 사람 DIFFERENT — 기존 동작 그대로: 링크는 SELLER_DIFFERENT 근거로 남고 가격 관측은 0", async () => {
+    const { reviewKey } = await import("../candidate-review");
+    hoisted.candidatesForSearch = [boboCandidate("B226AC043")];
+    const product = boboProduct("B226AC043", { marketPath: BOBO_ORIGIN_MARKET_PATH });
+    await runDomesticPriceCheck({
+      snapshotId: SNAPSHOT_ID,
+      workspaceId: WORKSPACE_ID,
+      dna: buildProductIdentityDna(product),
+      description: product.description?.value || undefined,
+      ceoDifferentUrlKeys: [reviewKey(hoisted.candidatesForSearch[0]!.url)],
+    });
+    expect(hoisted.storedLinks.map((l) => l.aggregationBasis)).toEqual(["SELLER_DIFFERENT"]);
+  });
+
+  it("🟢 「브랜드+상품명」 SAME + 품번 충돌(S2-3 유형) — 운영 runner 에서는 최종 TEXT_CONFIRMED · 기존 동작 그대로(링크 + 확인 대기)", async () => {
+    /** 실측 fixture(B226AC043)에서 품번만 같은 일련번호의 baby 라인(B226AB043)으로 옮긴 후보 — 상품명·설명·옵션 동일. */
+    const p = boboFixture("B226AC043");
+    const swap = (s: string) => s.replace(/b226ac043/gi, (m) => (m === m.toUpperCase() ? "B226AB043" : "b226ab043"));
+    hoisted.candidatesForSearch = [
+      {
+        title: p.title,
+        url: `https://${BOBO_DOMAIN}${swap(p.url)}?variant=${BOBO_CANDIDATE_VARIANT}`,
+        price: { amount: BOBO_KRW, currency: "KRW" },
+        imageUrl: null,
+        confidence: 0,
+        priceSource: "detail",
+        facts: productFactsFromShopifyProduct(
+          { title: p.title, handle: swap(p.handle), url: swap(p.url), body: swap(p.description), vendor: p.vendor, type: p.type, tags: p.tags, options: p.options },
+          BOBO_DOMAIN,
+        ),
+      },
+    ];
+    const result = await runCheck(retailerOrigin());
+    /** 🔴 CONFLICT 가 아니다 — `deriveMatchTruth` 가 identityBasis BRAND_NAME 을 품번 충돌보다 먼저 본다(CORE SPRINT 3). */
+    expect(hoisted.storedLinks.map((l) => [l.crossSellerVerdict, l.matchTruth])).toEqual([["SAME", "TEXT_CONFIRMED"]]);
+    expect(priceTierFromLink(hoisted.storedLinks[0]!)).not.toBe("EXACT");
+    /** 🟢 셀러 확인 전에는 가격 근거가 아니다 — 확인 대기(SAME) 행이 선다(기존 동작). */
+    expect((result.sellerConfirmationEvidence ?? []).map((c) => [c.linkStatus, c.identityStatus])).toEqual([["LINKED_PENDING_CONFIRMATION", "SAME"]]);
+    expect(result.weakCandidateEvidence ?? []).toHaveLength(0);
+  });
+});
+
+describe("PERMANENT-LINK-TRUTH-GATE-01: 두 POST 생성 경로가 같은 관문을 지난다", () => {
+  const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
+  const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+  const read = (rel: string) => strip(readFileSync(path.join(APP, rel), "utf8"));
+  const walk = (d: string): string[] =>
+    readdirSync(d).flatMap((n) => {
+      const p = path.join(d, n);
+      if (n === "__tests__" || n === "node_modules") return [];
+      return statSync(p).isDirectory() ? walk(p) : /\.(ts|tsx)$/.test(n) ? [p] : [];
+    });
+
+  it("정식 링크 저장(upsertDomesticProductLink 호출)은 runner 한 곳뿐이다", () => {
+    const callers = walk(APP)
+      .filter((f) => /upsertDomesticProductLink\(/.test(strip(readFileSync(f, "utf8"))))
+      .map((f) => path.relative(APP, f).replace(/\\/g, "/"));
+    expect(callers.sort()).toEqual([
+      "api/domestic-price-sources/_lib/domestic-product-link.ts",
+      "api/price-history/_lib/run-domestic-price-check.ts",
+    ]);
+  });
+  it("POST /api/price-history/check 와 POST /api/snapshots(새 분석 트리거) 둘 다 runDomesticPriceCheck 를 부른다", () => {
+    expect(read("api/price-history/check/route.ts")).toContain("await runDomesticPriceCheck({");
+    expect(read("api/snapshots/route.ts")).toContain("runDomesticPriceCheckForNewSnapshot({");
+    expect(read("api/price-history/_lib/trigger-domestic-price-check.ts")).toContain("await runDomesticPriceCheck({");
+  });
+  it("runner 의 관문은 upsert «앞» 이고 최종 matchTruth 를 함께 넘긴다", () => {
+    const runner = read("api/price-history/_lib/run-domestic-price-check.ts");
+    const gate = runner.indexOf("isPermanentLinkAllowed({ crossSellerVerdict: best.crossSellerVerdict ?? null, matchTruth: finalMatchTruth })");
+    expect(gate).toBeGreaterThan(0);
+    expect(runner.indexOf("upsertDomesticProductLink({")).toBeGreaterThan(gate);
+  });
+  it("PATCH links/[id] 는 링크를 만들지 않는다(verified 만 바꾼다) · GET links 는 쓰지 않는다", () => {
+    const patch = read("api/domestic-price-sources/links/[id]/route.ts");
+    expect(patch).toContain("updateDomesticProductLink(id, { verified: body.verified })");
+    expect(patch).not.toContain("upsertDomesticProductLink");
+    const get = read("api/domestic-price-sources/links/route.ts");
+    expect(get).not.toMatch(/upsertDomesticProductLink|updateDomesticProductLink/);
   });
 });
