@@ -752,6 +752,8 @@ export interface PriceHistoryResponse {
     costBasis: "KR_MARKET" | "ORIGIN_FX" | null;
     /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유. 구버전 응답에는 없다(undefined). */
     costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING" | null;
+    /** 🔵 MI-QUALITY-STEP4-B — 원가 미확정의 모든 사실(표시 전용 · 첫 원소 = 대표 사유). 구버전 응답에는 없다. */
+    costUnresolvedFacts?: ("SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING")[] | null;
     /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
     costInput?: MarketCostInput | null;
   };
@@ -2110,6 +2112,8 @@ export interface MarketComparisonInput {
   domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(서버 값 그대로 · 계산 0). */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING" | null;
+  /** 🔵 MI-QUALITY-STEP4-B — 원가 미확정의 모든 사실(서버 값 그대로 · 표시 전용). */
+  costUnresolvedFacts?: ("SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING")[] | null;
   /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
   costInput?: MarketCostInput | null;
   /**
@@ -2837,6 +2841,7 @@ export function DomesticPriceIntelligencePanel({
        */
       costPriceKrw: data?.currentPrice?.costPriceKrw ?? null,
       costUnresolvedReason: data?.currentPrice?.costUnresolvedReason ?? null,
+      costUnresolvedFacts: data?.currentPrice?.costUnresolvedFacts ?? null,
       costInput: data?.currentPrice?.costInput ?? null,
       /** 🔵 MI-CODE-03 C — 요약 국내 가격(`domesticCompetition`)과 같은 GET 응답의 근거 목록(가공 0). */
       domesticPriceEvidence: data?.domesticPriceEvidence ?? null,

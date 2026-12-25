@@ -98,7 +98,8 @@ describe("운영 배선(소스 앵커 · 주석 제외)", () => {
     /** 🔵 MI-CODE-01 — 원본 품절(`SOURCE_SOLD_OUT`)도 같은 자리에서 원가 계산을 막는다. 미검증 차단은 그대로다. */
     /** 🔵 MI-CODE-02 — 가격·환율 누락(`SOURCE_PRICE_UNRESOLVED`)도 같은 자리다. */
     expect(mi).toMatch(/costSource === "UNVERIFIED_SOURCE_PRICE"(\s*\|\|\s*costSource === "[A-Z_]+")*\s*\?\s*false/);
-    expect(mi).toMatch(/costUnresolvedReason: originCostUnverified\s*\?\s*\("SOURCE_PRICE_NOT_VERIFIED" as const\)\s*:/);
+    /** 🔵 MI-QUALITY-STEP4-B — 대표 사유를 변수로 올렸다(사실 목록의 첫 원소로 같이 쓰기 위해서) · 순서·값은 그대로다. */
+    expect(mi).toMatch(/const costUnresolvedReason = originCostUnverified\s*\?\s*\("SOURCE_PRICE_NOT_VERIFIED" as const\)\s*:/);
   });
   it("준비도(readiness)도 같은 규칙", () => {
     expect(rd).toMatch(/isLatestOriginCheckUnverified\(originRecords\) \? \[\] : selectCostBasisOriginObservations/);

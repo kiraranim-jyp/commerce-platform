@@ -3912,6 +3912,7 @@ export function CommerceWorkspace({
              */
             costPriceKrw={marketComparison?.costPriceKrw ?? null}
             costUnresolvedReason={marketComparison?.costUnresolvedReason ?? null}
+            costUnresolvedFacts={marketComparison?.costUnresolvedFacts ?? null}
             domesticPriceEvidence={marketComparison?.domesticPriceEvidence ?? null}
             /**
              * ══════════════════════════════════════════════════════════════
