@@ -49,3 +49,13 @@ export function isPriceIneligibleByVerdict(verdict: string | null | undefined): 
   if (verdict == null) return false;
   return !PRICE_ELIGIBLE_VERDICTS.has(verdict);
 }
+
+/**
+ * 🔵 MI-QUALITY-STEP4-A(CPO 승인 2026-12-25) — **대표 해외 참고가격에서 빠지는 verdict.**
+ * 🔴 위 자격 집합과 «다른» 사실이다 — 추정 동일은 «자격이 있고 후보로 보존» 되지만, 대표 금액(최저가)은
+ *    SAME 만으로 만든다(사람 판정 표본: 해외 PRESUMED_SAME 36건 중 30건 DIFFERENT).
+ * 🟢 owner 는 여기 하나 — 집계기(candidate-market)와 카드(mi-same-candidates)가 같은 술어를 부른다.
+ */
+export function isExcludedFromRepresentativeOverseasPrice(verdict: string | null | undefined): boolean {
+  return verdict === "PRESUMED_SAME";
+}

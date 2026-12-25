@@ -34,7 +34,8 @@ const rec = (o: Partial<CandidateOverseasPriceRecord>): CandidateOverseasPriceRe
   currency: "GBP",
   amount: 37,
   priceTier: "COMPARISON",
-  verdict: "PRESUMED_SAME",
+  /** 🔵 MI-QUALITY-STEP4-A — 이 파일은 «차이» 게이트를 본다. 대표 금액 자격이 있는 SAME 을 기본으로 둔다(이전: PRESUMED_SAME). */
+  verdict: "SAME",
   ...o,
 });
 

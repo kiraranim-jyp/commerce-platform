@@ -120,7 +120,12 @@ describe("MDC-01 A. 금액 오염 — GT 라벨 축(운영 저장분 39행)", ()
   it("A-3 🔴 반사실 — `blockers` 만 비우면 **11건이 그대로 유입된다**(차단 owner 확정)", () => {
     const comparison = gt("DIFFERENT").filter((r) => r.storedPriceTier === "COMPARISON");
     const stripped = comparison.map((r) => ({ ...r, storedBlockers: null }));
-    expect(admitted(stripped)).toBe(11);
+    /**
+     * 🔵 MI-QUALITY-STEP4-A — 그 11건은 verdict 가 PRESUMED_SAME 이라 이제 «대표 금액» 에서도 빠진다
+     *    (차단 owner 가 둘이 됐다). blocker 축만 보려면 verdict 도 SAME 으로 둔 반사실을 본다.
+     */
+    expect(admitted(stripped)).toBe(0);
+    expect(admitted(stripped.map((r) => ({ ...r, storedVerdict: "SAME" })))).toBe(11);
   });
 
   it("A-4 🟢 반대쪽도 본다 — 자격을 통과한 집합에 **DIFFERENT 는 0건** 이다", () => {

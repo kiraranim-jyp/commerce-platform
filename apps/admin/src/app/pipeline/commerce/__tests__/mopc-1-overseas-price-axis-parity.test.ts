@@ -130,9 +130,10 @@ describe("MOPC-1 A — 🔴 카드는 **화면에 실제로 선 숫자** 와 맞
     expect(g.sameCount, "🔴 분기 전제가 바뀌었다").toBe(1);
     /** ③ 🔴 그 화면 숫자에는 **GBP 축이 없다** — 추정 후보의 통화가 사라진다. */
     expect(screenCurrencies(rows, "OVERSEAS")).toEqual(["EUR"]);
-    /** ④ 🟢 그런데 **서버 집계는 그 금액을 담는다** — 그래서 카드가 「반영」이라 적었다. */
+    /** ④ 🔵 MI-QUALITY-STEP4-A 이후 — 서버 집계도 추정 금액을 대표값에 «담지 않는다»(카드와 집계가 같은 말). */
     const agg = summarizeCandidateOverseasPrices(rows.map(toRecord));
-    expect(agg.byCurrency.GBP?.lowestAmount, "🔴 집계 전제가 바뀌었다").toBe(58);
+    expect(agg.byCurrency.GBP).toBeUndefined();
+    expect(agg.presumedSameExcludedCount).toBe(1);
 
     /** ⑤ 🔴🔴 그러므로 카드는 「반영」이라 적을 수 없다. */
     expect(
@@ -183,16 +184,16 @@ describe("MOPC-1 A — 🔴 카드는 **화면에 실제로 선 숫자** 와 맞
     expect(lies, `🔴🔴 화면에 없는 금액을 「반영」이라 적는다:\n${lies.join("\n")}`).toEqual([]);
   });
 
-  it("A-3 🟢 **SAME 이 없으면** 추정 후보는 여전히 「반영」이다(서버 집계가 그리는 분기)", () => {
+  it("A-3 🔵 STEP4-A — **SAME 이 없어도** 해외 추정 후보는 대표 금액에 없다 ⟹ 카드도 「미반영」이다(같은 말)", () => {
     const rows = [presumedRow("OVERSEAS")];
     const g = buildPriceGuide(buildMarketJudgement(rows), "OVERSEAS");
     expect(g.sameCount, "전제 — SAME 이 없다").toBe(0);
-    /** 🔴 그 분기의 화면 숫자는 **서버 집계** 다 ⟹ GBP 58 이 실제로 선다. */
-    expect(summarizeCandidateOverseasPrices(rows.map(toRecord)).byCurrency.GBP?.lowestAmount).toBe(58);
+    /** 🔴 그 분기의 화면 숫자는 **서버 집계** 다 ⟹ 이제 GBP 축이 서지 않는다. */
+    expect(summarizeCandidateOverseasPrices(rows.map(toRecord)).byCurrency.GBP).toBeUndefined();
     expect(
       candidatePriceUse(rows[0], { sameOnlyPriceAxis: g.sameCount > 0 }),
-      "🔴 화면에 서는 금액을 「미반영」이라 적었다 — 반대 방향 거짓이다",
-    ).toBe("USED");
+      "🔴 화면에 없는 금액을 카드가 「반영」이라 적는다",
+    ).toBe("SAME_AXIS_ONLY");
   });
 
   it("A-4 🔴 **국내도 같은 분기** 다 — 한쪽만 고치지 않았다", () => {
@@ -204,10 +205,12 @@ describe("MOPC-1 A — 🔴 카드는 **화면에 실제로 선 숫자** 와 맞
     );
   });
 
-  it("A-5 🟢 **opts 를 넘기지 않으면 동작이 불변** 이다(기존 호출부 보호)", () => {
-    expect(candidatePriceUse(presumedRow("OVERSEAS"))).toBe("USED");
-    expect(candidatePriceUse(presumedRow("OVERSEAS"), {})).toBe("USED");
-    expect(candidatePriceUse(presumedRow("OVERSEAS"), { sameOnlyPriceAxis: false })).toBe("USED");
+  it("A-5 🔵 STEP4-A — opts 와 무관하게 해외 추정 후보는 「미반영」 · 국내 추정은 기존 동작 그대로", () => {
+    expect(candidatePriceUse(presumedRow("OVERSEAS"))).toBe("SAME_AXIS_ONLY");
+    expect(candidatePriceUse(presumedRow("OVERSEAS"), {})).toBe("SAME_AXIS_ONLY");
+    expect(candidatePriceUse(presumedRow("OVERSEAS"), { sameOnlyPriceAxis: false })).toBe("SAME_AXIS_ONLY");
+    /** 🟢 국내는 verdict 를 집계에 싣지 않는다 — 기존 호출부 보호(opts 없으면 USED). */
+    expect(candidatePriceUse(presumedRow("KR"))).toBe("USED");
   });
 
   it("A-6 🔴 **순서** — 가격이 없거나 상품 차이가 관측되면 그 사유가 **이긴다**", () => {
@@ -266,7 +269,7 @@ describe("MOPC-1 B — 🟢 **집계·분기·어휘를 바꾸지 않았다**", 
     expect(CANDIDATE_PRICE_USE_LABEL.EXCLUDED_OBSERVED_DIFFERENCE).toBe("참고가격 제외 — 상품 차이가 확인됨");
     expect(CANDIDATE_PRICE_USE_LABEL.NOT_PRICED).toBeNull();
     const added = CANDIDATE_PRICE_USE_LABEL.SAME_AXIS_ONLY ?? "";
-    expect(added).toBe("위 가격에는 미반영 — 동일상품 확정 후보만 집계");
+    expect(added).toBe("위 가격에는 미반영 — 동일상품으로 확인된 후보만 집계");
     /**
      * 🔴 새 라벨에 **판정 어휘·내부 토큰** 을 쓰지 않는다 — 등급은 그룹 배지가 말한다.
      * 🔴 「제외」도 쓰지 않는다 — 상품 차이가 관측된 상태와 **다른 사실** 이다.

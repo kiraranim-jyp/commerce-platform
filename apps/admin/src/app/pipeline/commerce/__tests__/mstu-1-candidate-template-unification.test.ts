@@ -311,7 +311,7 @@ describe("MSTU-1 B — 🟢 **삭제·축소 0**(CPO §9)", () => {
   it("B-2 🟢 가격·판정 어휘 owner 가 그대로다 — 이 WU 는 **문구를 만들지 않았다**", () => {
     expect(CANDIDATE_PRICE_USE_LABEL.USED).toBe("참고가격에 반영");
     expect(CANDIDATE_PRICE_USE_LABEL.EXCLUDED_OBSERVED_DIFFERENCE).toBe("참고가격 제외 — 상품 차이가 확인됨");
-    expect(CANDIDATE_PRICE_USE_LABEL.SAME_AXIS_ONLY).toBe("위 가격에는 미반영 — 동일상품 확정 후보만 집계");
+    expect(CANDIDATE_PRICE_USE_LABEL.SAME_AXIS_ONLY).toBe("위 가격에는 미반영 — 동일상품으로 확인된 후보만 집계");
     expect(CANDIDATE_PRICE_USE_LABEL.NOT_PRICED).toBeNull();
   });
 

@@ -8,7 +8,7 @@ import { PRICE_DISQUALIFYING_BLOCKERS } from "@/lib/price-disqualifying-blockers
  * 🔵 MI-DOMESTIC-PRICE-CANDIDATE-CONSISTENCY-1 — 🔴 **판정 자격 집합도 owner 가 하나다.**
  *    집계기(`candidate-market.ts`)가 읽는 **그 집합** 을 화면도 읽는다(사본 0).
  */
-import { isPriceIneligibleByVerdict } from "@/lib/price-eligible-verdicts";
+import { isExcludedFromRepresentativeOverseasPrice, isPriceIneligibleByVerdict } from "@/lib/price-eligible-verdicts";
 import {
   domesticMatchDisplay,
   identityMatchDisplay,
@@ -3269,6 +3269,11 @@ export function candidatePriceUse(
     return "EXCLUDED_OBSERVED_DIFFERENCE";
   }
   /**
+   * 🔵 MI-QUALITY-STEP4-A — 집계기의 같은 자리(차이·금액·확인 «뒤») · **해외 축만**(국내는 verdict 를 안 싣는다).
+   * 🔴 「제외 — 상품 차이」가 아니다 — 차이는 관측되지 않았고 숫자 범위가 확정 후보로 좁혀졌을 뿐이다.
+   */
+  if (row.market !== "KR" && isExcludedFromRepresentativeOverseasPrice(row.crossSellerVerdict)) return "SAME_AXIS_ONLY";
+  /**
    * 🔴🔴 **마지막이다 — 순서가 의미다.** 위 네 게이트(금액·신뢰도·tier·verdict·관측차이)를
    *    **전부 통과한 뒤** 이므로 이 상태는 「집계 자격은 있는데 **지금 화면의 숫자가
    *    SAME 전용이라 그 숫자에는 없다**」를 정확히 가리킨다.
@@ -3294,7 +3299,7 @@ export const CANDIDATE_PRICE_USE_LABEL: Record<CandidatePriceUse, string | null>
    *    후보로 좁혀져 있다는 사실이다. 🔴 「추정/보류」 같은 **판정 어휘를 쓰지 않는다** —
    *    등급은 카드의 그룹 배지(`CANDIDATE_GROUP_LABEL`)가 이미 말한다.
    */
-  SAME_AXIS_ONLY: "위 가격에는 미반영 — 동일상품 확정 후보만 집계",
+  SAME_AXIS_ONLY: "위 가격에는 미반영 — 동일상품으로 확인된 후보만 집계",
   /** 🔴 `null` = **줄을 만들지 않는다**(없는 상태를 적지 않는다). */
   NOT_PRICED: null,
 };

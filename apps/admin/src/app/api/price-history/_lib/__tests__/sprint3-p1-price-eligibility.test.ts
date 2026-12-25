@@ -61,7 +61,7 @@ describe("SPRINT 3 P1 — 가격 집계 자격(verdict)", () => {
     expect(s.byPriceTier).toEqual({ REFERENCE: 1 });
   });
 
-  it("A-3 🔴 실측 구성 그대로 — SIMILAR 1건만 빠지고 나머지 14건은 유지된다", () => {
+  it("A-3 🔴 실측 구성 그대로 — SIMILAR 는 빠지고, 🔵 STEP4-A 이후 PRESUMED_SAME 은 대표 금액에서 빠진다", () => {
     const recs: CandidateOverseasPriceRecord[] = [
       os("PRESUMED_SAME", "COMPARISON", 50),
       os("PRESUMED_SAME", "COMPARISON", 50),
@@ -72,8 +72,10 @@ describe("SPRINT 3 P1 — 가격 집계 자격(verdict)", () => {
       os("SIMILAR", "REFERENCE", 2980, "TWD"),
     ];
     const s = summarizeCandidateOverseasPrices(recs);
-    expect(s.byCurrency.USD).toEqual({ count: 4, lowestAmount: 50, highestAmount: 58 });
-    expect(s.byCurrency.EUR?.lowestAmount).toBe(32);
+    /** 🔵 MI-QUALITY-STEP4-A(CPO 승인) — 대표 금액은 SAME 만. 추정 3건은 칸으로 센다. */
+    expect(s.byCurrency.USD).toEqual({ count: 2, lowestAmount: 58, highestAmount: 58 });
+    expect(s.byCurrency.EUR).toBeUndefined();
+    expect(s.presumedSameExcludedCount).toBe(3);
     expect(s.byCurrency.JPY?.lowestAmount).toBe(7590);
     /** 🔴 TWD 축이 **아예 서지 않는다** — 그 통화의 유일한 근거가 유사상품이었다. */
     expect(s.byCurrency.TWD).toBeUndefined();
@@ -81,11 +83,12 @@ describe("SPRINT 3 P1 — 가격 집계 자격(verdict)", () => {
   });
 
   /* ── B. 허용 집합 — 🔴 SAME 으로 좁히지 않는다 ───────────────────────── */
-  it("B-1 🟢 SAME 과 PRESUMED_SAME 은 «둘 다» 1차 가격에 들어간다", () => {
-    for (const v of ["SAME", "PRESUMED_SAME"]) {
-      const s = summarizeCandidateOverseasPrices([os(v, "COMPARISON", 100)]);
-      expect(s.byCurrency.USD?.lowestAmount, `${v} 가 빠지면 Recall 회귀다`).toBe(100);
-    }
+  it("B-1 🟢 SAME 은 1차 가격에 들어가고 · 🔵 STEP4-A 이후 PRESUMED_SAME 은 대표 금액에서 빠진다(관측은 남는다)", () => {
+    expect(summarizeCandidateOverseasPrices([os("SAME", "COMPARISON", 100)]).byCurrency.USD?.lowestAmount).toBe(100);
+    const p = summarizeCandidateOverseasPrices([os("PRESUMED_SAME", "COMPARISON", 100)]);
+    expect(p.byCurrency.USD).toBeUndefined();
+    expect(p.byPriceTier).toEqual({ COMPARISON: 1 });
+    expect(p.presumedSameExcludedCount).toBe(1);
   });
 
   it("B-2 🔴 UNKNOWN·CONFLICT 도 금액에서 빠진다", () => {
@@ -94,10 +97,12 @@ describe("SPRINT 3 P1 — 가격 집계 자격(verdict)", () => {
     }
   });
 
-  it("B-3 🔴🔴 PRESUMED_SAME 을 막으면 age-line recall 이 닫힌다 — 그 경로를 보호한다", () => {
-    /** `AGE-LINE-POLICY-01` 이 AB↔AC 를 **의도적으로** 보류 등급으로 둔다. */
+  it("B-3 🔵 STEP4-A — age-line 보류(PRESUMED_SAME)는 «후보로 보존» 되고 대표 금액에만 안 들어간다", () => {
+    /** `AGE-LINE-POLICY-01` 의 보류 등급은 그대로다(판정 불변) — 바뀐 것은 대표 금액 자격 하나(CPO 2026-12-25). */
     const s = summarizeCandidateOverseasPrices([os("PRESUMED_SAME", "COMPARISON", 37, "GBP")]);
-    expect(s.byCurrency.GBP?.lowestAmount).toBe(37);
+    expect(s.byCurrency.GBP).toBeUndefined();
+    expect(s.count).toBe(1);
+    expect(s.presumedSameExcludedCount).toBe(1);
   });
 
   /* ── C. 🔴 국내 축 회귀 금지(CPO ④) ─────────────────────────────────── */
