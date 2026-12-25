@@ -278,10 +278,12 @@ describe("A. 🔴 사람 판정 저장(비파괴 · stub)", () => {
       "candidate_title",
       "market",
       "image_url",
-      "price_amount",
-      "price_currency",
     ]) {
       expect(Object.keys(ins)).toContain(col);
+    }
+    /** 🔵 LAST-SEEN-AT-VERDICT-GUARD v2(#72) — 판정이 만든 새 행은 가격 관측 행이 아니다(가격 칸 0 · 관측 시각 0). */
+    for (const col of ["price_amount", "price_currency", "last_seen_at"]) {
+      expect(Object.keys(ins)).not.toContain(col);
     }
     /**
      * 🔴🔴 **이 넷은 실리지 않는다** — `reviewContextOf`(MarketPriceComparison)가

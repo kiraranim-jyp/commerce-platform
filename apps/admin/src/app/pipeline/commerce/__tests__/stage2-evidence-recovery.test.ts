@@ -150,12 +150,13 @@ describe("STAGE2 — D3 사람 판정 맥락 보존", () => {
     const W = strip(readFileSync(join(HERE, "..", "..", "api", "price-history", "_lib", "candidate-review.ts"), "utf8"));
     const at = W.indexOf("export async function saveHumanVerdict");
     const body = W.slice(at, at + 2600);
-    /** 🟢 insert 블록에만 있다. */
-    expect(body).toContain("candidateContextColumns(input.candidate)");
+    /** 🟢 insert 블록에만 있다. 🔵 LAST-SEEN-AT v2(#72) — 가격 칸을 뺀 래퍼(`verdictInsertContextColumns`)로 심는다. */
+    expect(body).toContain("verdictInsertContextColumns(input.candidate)");
     /** 🔴 update 는 여전히 `verdictFields` 뿐이다 — WU-131 양방향 계약. */
     const upd = body.slice(body.indexOf(".update("), body.indexOf(".update(") + 120);
     expect(upd).toContain("verdictFields");
     expect(upd).not.toContain("candidateContextColumns");
+    expect(upd).not.toContain("verdictInsertContextColumns");
   });
 
   /**

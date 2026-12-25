@@ -52,6 +52,8 @@ function fakeClient() {
 
 vi.mock("@/lib/supabase-admin", () => ({ getSupabaseAdmin: () => fakeClient() }));
 const { saveHumanVerdict, recordSeenCandidates } = await import("../candidate-review");
+const { toSavedCandidateRows } = await import("../saved-candidate-rows");
+const { savedCandidateRowsToEvidence } = await import("../market-intelligence");
 
 const base = { snapshotId: "snap-1", originCode: "B226AC009", workspaceId: "ws-1", candidateUrl: "https://donokids.com/shop/shopdetail.html?branduid=1" };
 const writes = () => sent.filter((s) => s.op === "update" || s.op === "insert");
@@ -130,5 +132,36 @@ describe("LAST-SEEN-AT — 판정 시각과 가격 관측 시각을 섞지 않�
     expect(isDomesticObservationFresh(ago(31), now)).toBe(false);
     /** 🔴 판정 클릭이 관측 시각을 바꾸지 않으므로, 판정 뒤에도 31일 된 가격은 과거로 남는다. */
     expect(isDomesticObservationFresh(ago(45), now)).toBe(false);
+  });
+});
+
+describe("LAST-SEEN-AT v2 — 행이 없을 때 판정이 «가격 관측 행» 을 만들지 않는다(CPO 보완)", () => {
+  const ctx = { domain: "donokids.com", title: "Hug Hairy Monster", market: "KR", imageUrl: "https://x/i.jpg", priceAmount: 88_000, priceCurrency: "KRW" };
+  for (const v of ["SAME", "DIFFERENT"] as const) {
+    it(`V-${v} 새 행 + 사람 ${v} → 관측 시각·가격 칸을 싣지 않는다(식별 맥락은 싣는다)`, async () => {
+      existingId = null;
+      await saveHumanVerdict({ ...base, humanVerdict: v, candidate: ctx });
+      const ins = writes().find((w) => w.op === "insert")!.payload as Record<string, unknown>;
+      for (const col of ["last_seen_at", "price_amount", "price_currency", "price_status"]) expect(ins, col).not.toHaveProperty(col);
+      expect(ins).toHaveProperty("candidate_domain", "donokids.com");
+      expect(ins).toHaveProperty("human_verdict", v);
+    });
+  }
+
+  it("V-DB DB 기본값이 last_seen_at 을 «지금» 으로 채워도 그 행은 가격 근거가 되지 않는다", () => {
+    /** 🔴 DB 가 돌려줄 행을 그대로 흉내낸다 — 가격 칸 없음 · last_seen_at = DB 기본값 now(). */
+    const dbNow = new Date().toISOString();
+    const rows = toSavedCandidateRows([
+      {
+        id: "r1", workspaceId: "ws-1", snapshotId: "snap-1", originCode: "B226AC009", candidateUrl: base.candidateUrl,
+        candidateDomain: "donokids.com", candidateTitle: "Hug Hairy Monster", imageUrl: null,
+        priceAmount: null, priceCurrency: null, market: "KR", systemVerdict: null, matchTruth: null, priceTier: null,
+        blockers: [], priceStatus: null, soldOut: null, matchReasons: [], humanVerdict: "SAME", humanNote: null,
+        source: "SELLER_URL", firstSeenAt: dbNow, lastSeenAt: dbNow, reviewedAt: dbNow,
+      } as never,
+    ]);
+    const ev = savedCandidateRowsToEvidence(rows);
+    /** 🟢 가격 tier 가 없어 근거 목록에 들어가지 않거나, 들어가도 원화 가격이 없다(국내 집계는 priceKrw 없으면 버린다). */
+    expect(ev.every((e) => e.priceKrw == null)).toBe(true);
   });
 });
