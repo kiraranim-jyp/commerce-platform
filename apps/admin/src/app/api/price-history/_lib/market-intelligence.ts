@@ -249,7 +249,7 @@ type AggregationEvidence = Pick<
  *    같은 샵의 «다른 상품» 관측을 합치면 그것이 더 큰 오류다.
  * 🟢 먼저 온 것을 남긴다(POST 는 이번 수집, GET 은 저장분 — 둘이 섞이지 않는다).
  */
-function dedupeEvidenceByUrl<T extends { discoveredUrl: string }>(rows: readonly T[]): T[] {
+export function dedupeEvidenceByUrl<T extends { discoveredUrl: string }>(rows: readonly T[]): T[] {
   const seen = new Set<string>();
   const out: T[] = [];
   for (const r of rows) {
@@ -301,7 +301,7 @@ export function attachDerivedKrw<T extends { discoveredUrl: string }>(
  * 🔴 `basis` 는 **저장되지 않는다** ⟹ `null` 이다. 🟢 그 칸은 해외 가지에서만
  *    읽히고 「시장을 왜 그렇게 봤는가」라는 **설명** 이라 집계 숫자를 바꾸지 않는다.
  */
-function savedCandidateRowsToEvidence(
+export function savedCandidateRowsToEvidence(
   rows: readonly SavedCandidateRow[] | null,
 ): AggregationEvidence[] {
   if (!rows) return [];

@@ -466,9 +466,13 @@ const flat = (s: string) => s.replace(/\s+/g, " ");
 
 describe("E — 배선(소스 앵커 · 주석 제외)", () => {
   it("E-1 대시보드(compute-readiness)도 같은 두 술어로 링크·네이버 관측을 거른다", () => {
-    const src = flat(strip(readFileSync(path.join(__dirname, "..", "..", "..", "snapshots", "_lib", "compute-readiness.ts"), "utf8")));
-    expect(src).toContain("if (isLegacyLinkVerdictBlocked(verdict) || !isDomesticObservationFresh(record.checkedAt, freshnessNow)) continue;");
-    expect(src).toContain("naverShoppingHistory.filter((r) => isDomesticObservationFresh(r.checkedAt, freshnessNow),");
+    /** 🔵 MI-DASHBOARD-DETAIL-PARITY-01 — 대시보드 국내 집계는 공통 모듈로 옮겼다. 대시보드가 그 모듈에 위임하고,
+     *  두 술어는 그 모듈(owner)에 있어야 한다. 동작 대조는 mi-dashboard-detail-parity-01 이 실호출로 한다. */
+    const dash = flat(strip(readFileSync(path.join(__dirname, "..", "..", "..", "snapshots", "_lib", "compute-readiness.ts"), "utf8")));
+    expect(dash).toContain("await loadDomesticCurrentPriceBuckets({");
+    const src = flat(strip(readFileSync(path.join(__dirname, "..", "domestic-current-price-buckets.ts"), "utf8")));
+    expect(src).toContain("if (isLegacyLinkVerdictBlocked(legacyVerdict) || !isDomesticObservationFresh(record.checkedAt, freshnessNow)) continue;");
+    expect(src).toContain("input.naverShoppingHistory.filter((r) => isDomesticObservationFresh(r.checkedAt, freshnessNow)),");
   });
 
   it("E-2 저장 후보 복원은 last_seen_at 을 관측 시각으로 넘긴다", () => {

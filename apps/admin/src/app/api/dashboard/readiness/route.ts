@@ -64,6 +64,7 @@ export async function GET(request: Request) {
           const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
           const readiness = await computeSnapshotReadiness(
             snapshot.id,
+            auth.user.workspaceId,
             product,
             snapshot.workspace.categoryMappings,
             snapshot.workspace.detailOverride,
