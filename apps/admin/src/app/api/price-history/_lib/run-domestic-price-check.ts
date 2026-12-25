@@ -212,6 +212,14 @@ export interface DomesticPriceCheckInput {
    * 🔴 과거 `DIFFERENT`/`UNDECIDED` 는 호출부가 **넣지 않는다**(`SAME` 만 고른다).
    * 🔴 저장되지 않는다 — `REVIEWED_SAME_SHOP_ID` 를 달고 들어와 일시 가드가 끊는다.
    */
+  /**
+   * 🔵 SAVED-CANDIDATE-RECHECK(CPO 제한 승인 2026-12-25) — **저장된 후보 URL 만 다시 확인한다.**
+   * 🔴 켜면 검색 생산자(국내 등록부 검색 · 해외 자동 검색 · Gemini)를 **부르지 않는다** —
+   *    입력은 `candidateUrls`(호출부가 `candidate_reviews` 에서 고른 URL) 하나다.
+   *    판정·가격 검증·자격 게이트는 기존 경로 그대로 탄다(새 판정 규칙 0).
+   * 🟢 넘기지 않으면(`undefined`) 동작이 한 글자도 바뀌지 않는다.
+   */
+  savedRecheckOnly?: boolean;
   reviewedSameUrls?: readonly string[];
   /**
    * 🔴🔴 CORE-2R-4 STEP 2 — **국내 판매처 목록을 직접 뒤질 것인가.**
@@ -1620,10 +1628,13 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
    * 🔴 `categoryScopes` 를 **다시 계산하지 않는다** — 호출부가 준 그 값을 넘긴다.
    */
   let overseasAutoMetrics: OverseasAutoPoolMetrics | null = null;
-  const overseasAutoPromise = collectOverseasAutoPool({
-    query,
-    categoryScopes: input.categoryScopes ?? null,
-  }).catch(() => null);
+  /** 🔵 SAVED-CANDIDATE-RECHECK — 저장 후보 재확인은 해외 자동 검색을 부르지 않는다. */
+  const overseasAutoPromise = input.savedRecheckOnly
+    ? Promise.resolve(null)
+    : collectOverseasAutoPool({
+        query,
+        categoryScopes: input.categoryScopes ?? null,
+      }).catch(() => null);
 
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -1635,7 +1646,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
    * 🟢 수집기는 **이 파일 안에서만** 산다 — DB 쓰기 0 · 응답 계약 외 노출 0.
    */
   const stageCollector = createDomesticStageCollector();
-  const p0Results = await searchDomesticShops(query, p0Sources.map(toRef), stageCollector.observer);
+  /** 🔵 SAVED-CANDIDATE-RECHECK — 저장 후보 재확인은 국내 등록부 검색을 부르지 않는다(검색 0회). */
+  const p0Results = input.savedRecheckOnly ? [] : await searchDomesticShops(query, p0Sources.map(toRef), stageCollector.observer);
   const p0StageRecordCount = stageCollector.records.length;
   /**
    * 🔴🔴 **이 줄을 «되살리지» 않는다**(CPO 지정 제약 · SPRINT 2).
@@ -1655,7 +1667,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
    */
   const foundVeryHighInP0 = p0Results.some((r) => r.candidates.some((c) => c.matchLevel === "very_high"));
   const otherResults =
-    otherSources.length > 0 && !foundVeryHighInP0
+    !input.savedRecheckOnly && otherSources.length > 0 && !foundVeryHighInP0
       ? await searchDomesticShops(query, otherSources.map(toRef), stageCollector.observer)
       : [];
   const overseasAuto = await overseasAutoPromise;
@@ -2156,7 +2168,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
     );
   }
 
-  if (isGeminiDiscoveryEnabled() && geminiSkipReason === null) {
+  if (isGeminiDiscoveryEnabled() && geminiSkipReason === null && !input.savedRecheckOnly) {
     const existingUrls = new Set<string>();
     for (const r of searchResults) {
       for (const c of r.candidates) existingUrls.add(normalizeCandidateUrl(c.url));
@@ -2894,9 +2906,15 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
   // 여전히 가격 데이터 어디에도 쓰지 않는다 — market-intelligence.ts가
   // sourceRefId→priceTierFromLink(link) 매핑으로 EXACT/COMPARISON 두 버킷을
   // 분리 집계한다(summarizeDomesticMarketSplit).
-  const links = (await listDomesticProductLinks(input.snapshotId)).filter(
-    (l) => l.status === "ACTIVE" && priceTierFromLink(l) !== "EXCLUDED",
-  );
+  /**
+   * 🔵 SAVED-CANDIDATE-RECHECK — 저장 후보 재확인은 영구 링크 가격 재조회(아래 루프 · 판매처 HTTP +
+   *    DOMESTIC_SHOP 관측 기록)를 하지 않는다. 승인 범위는 `candidate_reviews` URL 하나다.
+   */
+  const links = input.savedRecheckOnly
+    ? []
+    : (await listDomesticProductLinks(input.snapshotId)).filter(
+        (l) => l.status === "ACTIVE" && priceTierFromLink(l) !== "EXCLUDED",
+      );
   const sourceById = new Map(allSources.map((s) => [s.id, s]));
   const observations: Parameters<typeof recordPriceObservations>[0] = [];
 
