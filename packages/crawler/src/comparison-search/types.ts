@@ -153,6 +153,12 @@ export interface ComparisonCandidate {
    */
   modelCodeNormalization?: { rule: "LEADING_B"; originCode: string; candidateToken: string };
   /**
+   * 🔵 MI-STOCK-CODE-01 브랜드 출처 복원(CPO 결정 ① 2026-12-25) — 후보 `brand` 를 어디서 읽었는가.
+   *    STRUCTURED = og:brand·product:brand·JSON-LD/microdata brand · TITLE_ALIAS = 상품명 자리(og:title·<title>·h1)의
+   *    등록 별칭 · SITE_NAME = 판매처 이름 회수. 🔴 앞 B 정규화는 STRUCTURED(또는 출처 미기록 생산자)만 인정한다.
+   */
+  brandEvidenceSource?: "STRUCTURED" | "TITLE_ALIAS" | "SITE_NAME";
+  /**
    * P0-A.29-E ㉮ — **이 가격이 어느 옵션의 가격인가.**
    *
    *   SAME_OPTION       원상품이 고른 옵션과 «같은» 옵션의 가격이다 → 비교 가능

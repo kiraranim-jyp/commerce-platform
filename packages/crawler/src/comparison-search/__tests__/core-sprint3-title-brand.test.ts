@@ -88,13 +88,14 @@ describe("B. 사슬 — 브랜드가 잡히면 기존 품번 정규화가 작동
     expect(c.facts?.brandModelCode ?? null).toBeNull();
   });
 
-  it("B-2 🟢 <title> 에서 읽은 브랜드가 들어오면 품번 증거가 확인된다", () => {
+  it("B-2 🔴 CPO 결정 ①(2026-12-25) — <title> 에서 읽은 브랜드(TITLE_ALIAS)는 앞 B 정규화를 열지 않는다", () => {
     const brand = brandFromHtml(`<title>${DONO_TITLE}</title>`);
-    const [c] = withConfidence(query as never, [cand(brand)]);
+    const [c] = withConfidence(query as never, [{ ...cand(brand), brandEvidenceSource: "TITLE_ALIAS" }]);
     expect(brand).toBe("Bobo Choses");
+    /** 🟢 브랜드 «값» 은 그대로 읽는다(이 STEP 4 의 목적) — 정규화 gate 에만 쓰지 않는다. */
     expect((c.crossSellerBlockers ?? []).map((b) => b.blocker)).not.toContain("BRAND_UNCONFIRMED");
-    expect(c.facts?.brandModelCode).toBe("B226AC009");
-    expect(c.modelCodeNormalization).toBeTruthy();
+    expect(c.facts?.brandModelCode ?? null).toBeNull();
+    expect(c.modelCodeNormalization).toBeUndefined();
   });
 });
 

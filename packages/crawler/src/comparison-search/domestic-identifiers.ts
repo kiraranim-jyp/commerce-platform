@@ -333,6 +333,23 @@ export function confirmBrandCodeInEvidenceNormalized(
   };
 }
 
+/**
+ * 🔵🔵 MI-STOCK-CODE-01 브랜드 출처 복원(CPO 결정 ① 2026-12-25)
+ * 12-13 조건 「후보 페이지의 브랜드 칸만 인정 · 제목은 보지 않는다」를 복원한다.
+ * 12-16(CORE SPRINT 3 STEP 4)부터 `facts.brand` 가 상품명 자리(og:title·<title>·h1)의 등록 별칭으로도
+ * 채워져, 제목 하나에서 브랜드와 품번이 «둘 다» 나와 정규화를 통과했다(Production donokids 18건).
+ * 🟢 브랜드 값 자체·별칭 등록부·검색은 바꾸지 않는다 — **정규화 gate 에 넘기는 브랜드만** 거른다.
+ * 🔴 출처를 기록하지 않는 생산자(Shopify vendor · 목록 브랜드 마크업)는 예전 그대로 인정한다.
+ */
+export const STRUCTURED_BRAND_NORMALIZATION_MARKER = "브랜드 출처=구조화";
+export function brandForCodeNormalization(
+  brand: string | null | undefined,
+  source: "STRUCTURED" | "TITLE_ALIAS" | "SITE_NAME" | null | undefined,
+): string | null {
+  if (source != null && source !== "STRUCTURED") return null;
+  return brand ?? null;
+}
+
 const normBrand = (s: string | null | undefined): string =>
   (s ?? "").normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
@@ -377,4 +394,36 @@ export function supportsDomesticIdentifierExtraction(domain: string): boolean {
 export async function fetchDomesticModelCode(domain: string, url: string): Promise<string | null> {
   const extractor = DOMESTIC_IDENTIFIER_EXTRACTORS[domain];
   return extractor ? extractor(url) : null;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 MI-STOCK-CODE-01 브랜드 출처 복원 — 저장 행 보호(CPO 결정 ① 2026-12-25)
+ * ════════════════════════════════════════════════════════════════════════════════
+ * 저장된 후보(candidate_reviews)에는 브랜드 «출처» 가 없다. 그러나 판정 사유에 정규화 기록이 남는다:
+ *   「품번 정규화: 원본 X ↔ 후보 Y (앞 B … · 후보 페이지 브랜드 확인[ · 브랜드 출처=구조화])」
+ * 🔴 출처 표기가 없는 정규화 기록 = 12-16 ~ 이번 수정 전에 제목/h1 별칭 브랜드로 통과했을 수 있는 행이다.
+ *    그런 행은 **독립 품번 근거**(정규화 없이 title·url 에 원본 품번이 정확히 있음)가 없으면
+ *    `CODE_CONFIRMED` 근거로 인정하지 않는다 — 브랜드 확인이 성립하지 않았기 때문이다.
+ * 🟢 DB 는 고치지 않는다(저장 판정·가격·관측 시각 그대로) · 이번 응답의 집계 근거만 가른다.
+ * 🟢 사람 판정(SAME/DIFFERENT) 우선순위는 호출부의 기존 규칙 그대로다.
+ * 🔴 이 함수는 «집계 자격 owner» 가 아니라 «정규화 기록의 owner»(이 파일 · match.ts 가 같은 접두로 쓴다)에 둔다 —
+ *    자격 owner 는 사유 문자열을 읽지 않는다(S2-1 B-1 계약).
+ */
+const LEADING_B_REASON_RE = /^품번 정규화: 원본 (\S+) ↔ 후보 \S+/;
+export function isUnverifiedLeadingBNormalization(row: {
+  matchReasons?: readonly string[] | null;
+  title?: string | null;
+  url?: string | null;
+}): boolean {
+  const reasons = row.matchReasons ?? [];
+  let originCode: string | null = null;
+  for (const r of reasons) {
+    const m = LEADING_B_REASON_RE.exec(r);
+    if (!m) continue;
+    if (r.includes(STRUCTURED_BRAND_NORMALIZATION_MARKER)) return false;
+    originCode = m[1] ?? null;
+  }
+  if (!originCode) return false;
+  return confirmBrandCodeInEvidence(originCode, { title: row.title ?? null, url: row.url ?? null, sku: null }) == null;
 }

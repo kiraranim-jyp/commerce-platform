@@ -1,5 +1,10 @@
 import { compareCrossSellerProducts } from "./cross-seller";
-import { brandConfirmedForCodeNormalization, confirmBrandCodeInEvidenceNormalized } from "./domestic-identifiers";
+import {
+  brandConfirmedForCodeNormalization,
+  brandForCodeNormalization,
+  confirmBrandCodeInEvidenceNormalized,
+  STRUCTURED_BRAND_NORMALIZATION_MARKER,
+} from "./domestic-identifiers";
 import type { ComparisonCandidate, ComparisonQuery } from "./types";
 import { normalizeMatchingTitle } from "./title-normalize";
 
@@ -639,7 +644,8 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
               {
                 brandConfirmed: brandConfirmedForCodeNormalization(
                   query.facts.brand ?? query.brand ?? null,
-                  c.facts.brand ?? c.brand ?? null,
+                  /* 🔴 CPO 결정 ①(2026-12-25) — 제목/h1 별칭·판매처 이름에서 온 브랜드는 정규화 gate 에 넣지 않는다. */
+                  brandForCodeNormalization(c.facts.brand ?? c.brand ?? null, c.brandEvidenceSource),
                 ),
               },
             )
@@ -651,7 +657,7 @@ export function withConfidence(query: ComparisonQuery, candidates: ComparisonCan
       const codeNormalization = codeEvidence?.normalization ?? null;
       if (codeNormalization) {
         reasons.push(
-          `품번 정규화: 원본 ${codeNormalization.originCode} ↔ 후보 ${codeNormalization.candidateToken} (앞 B 한 글자 표기 차이 · 후보 페이지 브랜드 확인)`,
+          `품번 정규화: 원본 ${codeNormalization.originCode} ↔ 후보 ${codeNormalization.candidateToken} (앞 B 한 글자 표기 차이 · 후보 페이지 브랜드 확인 · ${STRUCTURED_BRAND_NORMALIZATION_MARKER})`,
         );
       }
       const withMatch: ComparisonCandidate = {

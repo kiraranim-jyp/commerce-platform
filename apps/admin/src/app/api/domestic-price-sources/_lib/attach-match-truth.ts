@@ -1,6 +1,7 @@
 import {
   compareModelCode,
   brandConfirmedForCodeNormalization,
+  brandForCodeNormalization,
   confirmBrandCodeInEvidenceNormalized,
   deriveMatchTruth,
   fetchDomesticModelCode,
@@ -101,7 +102,13 @@ export async function attachMatchTruth(
     confirmBrandCodeInEvidenceNormalized(
       foreignModelCode,
       { title: c.title, url: c.url, sku: c.sku ?? c.facts?.sellerSku ?? null },
-      { brandConfirmed: brandConfirmedForCodeNormalization(foreignBrand, c.facts?.brand ?? c.brand ?? null) },
+      {
+        brandConfirmed: brandConfirmedForCodeNormalization(
+          foreignBrand,
+          /* 🔴 CPO 결정 ① — 제목/h1 별칭·판매처 이름 출처는 정규화 gate 에 넣지 않는다(match.ts 와 같은 owner). */
+          brandForCodeNormalization(c.facts?.brand ?? c.brand ?? null, c.brandEvidenceSource),
+        ),
+      },
     )?.code ?? null;
   /** 저장 경로(selectDomesticCandidate)와 «같은 순서» 로 품번을 정한다 — 제목에서
    *  확인되면 그것, 아니면 도메인 추출기. 두 경로가 다른 품번을 쓰면 화면과 DB가

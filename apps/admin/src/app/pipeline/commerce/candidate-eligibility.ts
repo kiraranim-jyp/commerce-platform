@@ -43,6 +43,7 @@
 
 import {
   brandConfirmedForCodeNormalization,
+  brandForCodeNormalization,
   confirmBrandCodeInEvidenceNormalized,
 } from "@commerce/crawler/src/comparison-search/domestic-identifiers";
 
@@ -159,6 +160,8 @@ export interface CandidateEligibilityInput {
   originModelCode?: string | null;
   originTitle?: string | null;
   candidateBrand?: string | null;
+  /** 🔵 CPO 결정 ① — 후보 브랜드 출처. STRUCTURED 가 아니면 앞 B 정규화 gate 에 넣지 않는다(없으면 예전 그대로). */
+  candidateBrandSource?: "STRUCTURED" | "TITLE_ALIAS" | "SITE_NAME" | null;
   candidateModelCode?: string | null;
   candidateTitle?: string | null;
   /**
@@ -343,7 +346,7 @@ export function evaluateCandidateEligibility(
       {
         brandConfirmed: brandConfirmedForCodeNormalization(
           input.originBrand,
-          input.candidateBrand,
+          brandForCodeNormalization(input.candidateBrand, input.candidateBrandSource),
         ),
       },
     ) != null;

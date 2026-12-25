@@ -103,7 +103,7 @@ import {
   type CeoJudgmentReuse,
 } from "./candidate-review";
 import { dropExcludedBrandSavedRows, toSavedCandidateRows, type SavedCandidateRow } from "./saved-candidate-rows";
-import { isExcludedOriginBrand } from "@commerce/crawler";
+import { isExcludedOriginBrand, isUnverifiedLeadingBNormalization } from "@commerce/crawler";
 import { evaluateOverseasSourcing, soldOutFromAvailability } from "./overseas-sourcing-cost";
 import {
   mergeStockEvidenceRecord,
@@ -344,7 +344,17 @@ export function savedCandidateRowsToEvidence(
         /** 🔵 CORE SPRINT 3 후속 — 저장 verdict SAME 만 함께 읽는다(그 외 verdict 는 결과 불변). */
         crossSellerVerdict: r.crossSellerVerdict,
         /** 🔴 MI-STOCK-CODE-01 — 저장분 사유는 conflicts 칸에 합쳐져 있다(saved-candidate-rows). */
-        judgementBlockers: [...(r.crossSellerBlockers ?? []), ...(r.crossSellerConflicts ?? [])],
+        judgementBlockers: [
+          ...(r.crossSellerBlockers ?? []),
+          ...(r.crossSellerConflicts ?? []),
+          /**
+           * 🔵 CPO 결정 ①(2026-12-25) — 제목/h1 브랜드로 통과했을 수 있는 앞 B 정규화(출처 표기 없음)이고
+           *    독립 품번 근거가 없으면 «브랜드 미확인» 이다 ⟹ CODE_CONFIRMED 로 세지 않는다(저장 행 변경 0).
+           */
+          ...(isUnverifiedLeadingBNormalization({ matchReasons: r.matchReasons, title: r.title, url: r.discoveredUrl })
+            ? ["BRAND_UNCONFIRMED"]
+            : []),
+        ],
       }),
       /**
        * 🔵 STEP 1 — **저장분의 재고 3상태를 그대로 되돌린다.** `candidate_reviews.sold_out`

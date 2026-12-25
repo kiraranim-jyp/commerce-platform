@@ -254,11 +254,19 @@ const BRAND_PATTERNS: RegExp[] = [
 /** 🔴 WU-151 — 계약 테스트가 **직접 부른다**(네트워크 없이 네 자리를 전부 단언하기 위해).
  *    이 저장소의 기존 패턴과 같다(`brandFromTitleByClause` 도 같은 이유로 export 돼 있다). */
 export function brandFromHtml(html: string): string | null {
+  return brandWithSourceFromHtml(html).brand;
+}
+
+/**
+ * 🔵 MI-STOCK-CODE-01 브랜드 출처 복원(CPO 결정 ① 2026-12-25) — 같은 규칙 · 같은 순서로 읽고
+ *    **어느 자리에서 읽었는지** 를 같이 돌려준다. 값은 `brandFromHtml` 과 한 글자도 다르지 않다.
+ */
+export function brandWithSourceFromHtml(html: string): { brand: string | null; source: "STRUCTURED" | "TITLE_ALIAS" | null } {
   for (const re of BRAND_PATTERNS) {
     const hit = re.exec(html)?.[1];
     if (!hit) continue;
     const clean = decodeHtmlEntities(hit).replace(/\s+/g, " ").trim();
-    if (clean && !isSellerNameInBrandField(clean, html)) return clean;
+    if (clean && !isSellerNameInBrandField(clean, html)) return { brand: clean, source: "STRUCTURED" };
   }
   /**
    * 🔵🔵 CORE SPRINT 3 STEP 4 — 상품명 «자리» 를 og:title 하나에서 셋으로 넓힌다.
@@ -277,9 +285,9 @@ export function brandFromHtml(html: string): string | null {
     if (!spot) continue;
     const text = decodeHtmlEntities(spot.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
     const viaAlias = lookupBrandByAliasInTitle(text);
-    if (viaAlias) return viaAlias;
+    if (viaAlias) return { brand: viaAlias, source: "TITLE_ALIAS" };
   }
-  return null;
+  return { brand: null, source: null };
 }
 
 /**
@@ -603,6 +611,13 @@ async function htmlPath(
   const micro = extractMicrodataFromHtml(html);
   const brand = brandFromHtml(html) ?? micro?.brand ?? siteBrandNameIfPageDeclaredBrandRejected(html);
   /**
+   * 🔵 CPO 결정 ①(2026-12-25) — 위 사슬은 그대로 두고 «어느 자리에서 왔는가» 만 따로 적는다(순수 · HTTP 0).
+   *    구조화 자리·microdata brand = STRUCTURED / 상품명 별칭 = TITLE_ALIAS / 판매처 이름 회수 = SITE_NAME.
+   */
+  const htmlBrand = brandWithSourceFromHtml(html);
+  const brandEvidenceSource: "STRUCTURED" | "TITLE_ALIAS" | "SITE_NAME" | null =
+    brand == null ? null : htmlBrand.brand != null ? htmlBrand.source : micro?.brand ? "STRUCTURED" : "SITE_NAME";
+  /**
    * ══════════════════════════════════════════════════════════════════════════════
    * 🔴🔴🔴 CORE-2AC — **이미 받은 HTML 의 상세 증거를 facts owner 까지 «전달» 한다**
    * ══════════════════════════════════════════════════════════════════════════════
@@ -736,6 +751,7 @@ async function htmlPath(
       ),
       confidence: 0,
       brand: brand ?? undefined,
+      ...(brandEvidenceSource ? { brandEvidenceSource } : {}),
       /**
        * 🔴🔴 WU-055 — **이 한 줄이 없어서 국내 가격비교 도달이 0 이었다.**
        *

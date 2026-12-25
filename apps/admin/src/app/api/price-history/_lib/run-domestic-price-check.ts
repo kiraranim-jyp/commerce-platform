@@ -393,6 +393,8 @@ export interface GeminiTransientEvidence {
    *    `confirmBrandCodeInEvidence` 가 그 값의 owner 다).
    */
   brand: string | null;
+  /** 🔵 CPO 결정 ① — 후보 브랜드 출처(앞 B 정규화 gate 전용 · 판정·집계 입력 아님). */
+  brandEvidenceSource?: "STRUCTURED" | "TITLE_ALIAS" | "SITE_NAME";
   modelCode: string | null;
   /**
    * 🔵🔵 MI-CANDIDATE-ELIGIBILITY-01 — **후보 상세설명 «원문» 을 행에 싣는다.**
@@ -1070,7 +1072,16 @@ export async function selectDomesticCandidate(
     domesticModelCode: string | null;
   }[] = [];
   for (const candidate of ordered.slice(0, MAX_EVIDENCE_CANDIDATES)) {
-    let domesticModelCode = confirmBrandCodeInTitle(foreignModelCode, candidate.title);
+    /**
+     * 🔵 MI-STOCK-CODE-01 근거 일치(CPO 결정 ① 2026-12-25) — 판정(match.ts)이 이미 확인한 품번을 «같이» 쓴다.
+     *    예전에는 판정은 정규화된 품번으로 SAME 을 내고 이 자리는 제목 정확 일치만 봐서 「품번증거=unavailable」이
+     *    같은 후보에 함께 적혔다. 🟢 `modelCodeNormalization` 은 구조화 브랜드 gate 를 통과했을 때만 선다.
+     */
+    let domesticModelCode =
+      confirmBrandCodeInTitle(foreignModelCode, candidate.title) ??
+      (candidate.modelCodeNormalization && candidate.facts?.brandModelCode === candidate.modelCodeNormalization.originCode
+        ? candidate.modelCodeNormalization.originCode
+        : null);
     if (domesticModelCode === null && canExtract) {
       // N-4.18-Q3 PART H-3-11 STEP 7(대표님 지시, 2026-08-27: "실제로 네트워크
       // 요청이 생략됐는지 확인한다") — isEvidenceEvaluationWorthwhile 가드가
@@ -2628,6 +2639,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
          * 🔴 `?? null` — 없으면 **「확인 불가」** 다(지어내지 않는다 · CPO 명시).
          */
         brand: best.facts?.brand ?? null,
+        ...(best.brandEvidenceSource ? { brandEvidenceSource: best.brandEvidenceSource } : {}),
         modelCode: best.facts?.brandModelCode ?? null,
         /** 🔴 원문 그대로 · 없으면 `null`(「없다」로 바꾸지 않는다). */
         description: best.facts?.description ?? null,

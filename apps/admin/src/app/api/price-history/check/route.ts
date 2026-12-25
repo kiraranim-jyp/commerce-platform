@@ -1083,6 +1083,7 @@ export async function POST(request: Request) {
       originModelCode: originForEligibility.modelCode,
       originTitle: originForEligibility.title,
       candidateBrand: e.brand ?? null,
+      candidateBrandSource: e.brandEvidenceSource ?? null,
       candidateModelCode: e.modelCode ?? null,
       candidateTitle: e.title ?? null,
       /** 🟢 MCQ-02 — 운영 품번 확인 건초더미의 한 칸(`confirmBrandCodeInEvidence`). */
