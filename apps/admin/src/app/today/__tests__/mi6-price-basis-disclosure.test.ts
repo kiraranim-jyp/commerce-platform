@@ -123,7 +123,9 @@ describe("③ 🔴 /today 배지가 «근거» 를 밝힌다 (7-5)", () => {
   });
 
   it("기준 표시가 판매판단 배지 «안» 에 있다 — 다른 배지에 붙지 않았다", () => {
-    const iBadge = body.indexOf("판매판단");
+    /** 🔵 MI-SELLABILITY-CANONICAL-01 — 평균가 기준 배지의 이름이 「시장가격 경쟁력」이 됐다(최종 판매판단은
+     *  상세와 같은 서버 판단으로 분리). 「시장 평균가 기준」은 여전히 «그 평균가 배지» 안에 있어야 한다. */
+    const iBadge = body.indexOf("시장가격 경쟁력 {meta.icon}");
     const iBasis = body.indexOf("시장 평균가 기준");
     expect(iBadge).toBeGreaterThan(-1);
     expect(iBasis).toBeGreaterThan(iBadge);
