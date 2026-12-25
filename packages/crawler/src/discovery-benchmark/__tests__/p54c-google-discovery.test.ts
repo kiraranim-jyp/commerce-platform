@@ -303,7 +303,7 @@ describe("C5·C6 외부 SAME 에서만 멈춘다", () => {
       const r = await runPipeline(url, origin);
       expect(r.verdict, url).toBe("SAME");
       expect(r.selfReference, url).toBe(false);
-      expect(IS_SAME(r.truth!), url).toBe(true);
+      /** 🔴 CPO 판정(2026-12-25) — 다른 색상 후보의 가격 근거 등급(matchTruth)은 여기서 고정하지 않는다. Identity(verdict)만 본다. */
     }
     /** 원상품 품번만 다른 값으로 둔다 — Chocolate Brown 은 품번도 색상도 달라 동일상품이 아니다. */
     const other = { ...origin, brandModelCode: "AW26MS999" };
@@ -349,7 +349,8 @@ describe("🔴🔴 C7 JOB-005 — Google 이 네 색상을 다 줘도 목록·�
       if (r.stage === "URL_NOT_PRODUCT") { notProduct.push(p.url); continue; }
       if (r.selfReference) { selfRef.push(p.url); continue; }
       expect(r.stage, p.url).toBe("MI");
-      if (r.truth && IS_SAME(r.truth)) same.push(p.url);
+      /** 🔴 CPO 판정(2026-12-25) — Identity(verdict)로 센다. 가격 근거 등급(matchTruth)은 고정하지 않는다. */
+      if (r.verdict === "SAME") same.push(p.url);
     }
     // 🟢 외부 SAME 은 같은 품번의 네 색상이다(CPO 12-16 ①) — 목록·홈·원본은 여기에 들어오지 않는다.
     expect([...same].sort()).toEqual([LL.grey, LL.graystone, LL.rose, LL.choco].sort());

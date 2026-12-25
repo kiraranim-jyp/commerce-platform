@@ -146,7 +146,14 @@ describe("P5.4-B.3 ① AI 후보 URL 하나가 MI 까지 닿는다", () => {
       };
       // 품번은 네 건 모두 exact 다 — 색상 차이만으로는 막지 않는다.
       expect(compareModelCode(origin.brandModelCode, facts.brandModelCode), u.color).toBe("exact");
-      expect(IS_SAME(judge(origin, facts, r.candidate!.title)), `${u.color} 가 동일상품이 아니다`).toBe(true);
+      /**
+       * 🟢 Identity 판정만 본다 — 운영과 같은 `withConfidence` 경로의 교차판매처 판정이 SAME 인가.
+       * 🔴 CPO 판정(2026-12-25) — 다른 색상 후보의 **가격 근거 등급**(matchTruth EXACT/STRONG)은 여기서 고정하지 않는다.
+       */
+      const [scored] = withConfidence({ title: origin.title, facts: origin } as never, [
+        { title: r.candidate!.title, url: facts.sourceUrl, price: null, regularPrice: null, imageUrl: null, confidence: 0, facts } as never,
+      ]);
+      expect(scored.crossSellerVerdict, `${u.color} 가 동일상품이 아니다`).toBe("SAME");
     }
   });
 

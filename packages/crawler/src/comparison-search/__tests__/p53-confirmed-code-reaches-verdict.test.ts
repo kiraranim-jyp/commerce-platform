@@ -109,13 +109,15 @@ describe("🔴🔴 P5.3 ① 네 색상이 운영 경로에서 갈린다", () => 
     for (const needle of ["Graystone", "Rose Shadow"]) {
       expect(by(needle).facts?.colorText).toBeNull();
       expect(by(needle).verdict, needle).toBe("SAME");
-      expect(IS_SAME_PRODUCT(by(needle).truth), needle).toBe(true);
     }
 
-    // 🟢 같은 품번 · 색상이 읽혔고 다르다 → 색상 차이만으로 막지 않는다 → SAME (품번 근거)
+    // 🟢 같은 품번 · 색상이 읽혔고 다르다 → 색상 차이만으로 막지 않는다 → SAME
     expect(by("Chocolate Brown").facts?.colorText).toBe("Brown");
     expect(by("Chocolate Brown").verdict).toBe("SAME");
-    expect(IS_SAME_PRODUCT(by("Chocolate Brown").truth)).toBe(true);
+    /**
+     * 🔴 CPO 판정(2026-12-25) — 다른 색상 후보의 **가격 근거 등급**(matchTruth EXACT/STRONG → 가격 EXACT)은
+     *    이 테스트에서 고정하지 않는다. Identity SAME 과 가격 근거 자격은 서로 다른 판단이고, 후자는 미결정이다.
+     */
   });
 
   it("🔴 다른 색상 «관측» 은 지워지지 않는다 — 같은 품번 · 다른 색상이면 COLOR 충돌이 산출에 남는다", async () => {
