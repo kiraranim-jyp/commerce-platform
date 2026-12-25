@@ -1,4 +1,4 @@
-import { isDomesticObservationFresh, isLegacyLinkVerdictBlocked } from "../../price-history/_lib/domestic-price-freshness";
+import { loadDomesticCurrentPriceBuckets } from "../../price-history/_lib/domestic-current-price-buckets";
 import { PLATFORM_ADAPTERS, isVerifiedCategorySelected } from "@commerce/marketplace";
 import { UNRESOLVED_CATEGORY, type CategorySelection } from "@commerce/category";
 import { buildNaverProductPayload, validateNaverPayload, type ProductDetailOverride } from "@commerce/listing";
@@ -10,10 +10,9 @@ import {
   priceLevelFromVerdict,
   summarizeDomesticMarketSplit,
   type PriceLevel,
-  type PriceObservationRecord,
   type SellabilityResult,
 } from "@commerce/pricing";
-import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
+import { listDomesticProductLinks } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { resolveNaverContext } from "../../naver/_lib/resolve-context";
 import { getRegisteredPlatforms } from "./registration-status";
 import {
@@ -125,6 +124,7 @@ const EMPTY_PRICE_SUMMARY: SnapshotPriceSummary = {
 
 async function computePriceSummaryForSnapshot(
   snapshotId: string,
+  workspaceId: string,
   product: CanonicalProduct,
   /** 🔵 MI-CODE-01 — 분석 시점 환율(호출부가 1회 받은 값). 없으면 외화 원가를 지어내지 않는다(null). */
   rates?: Record<string, number>,
@@ -172,40 +172,23 @@ async function computePriceSummaryForSnapshot(
    * 🔴 NAVER_SHOPPING 은 예전과 «똑같이» 비교 버킷이다(동일상품 검증이 없는 검색
    *    후보 — market-intelligence 의 같은 판단을 그대로 따른다).
    */
-  const tierBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, priceTierFromLink(l)]));
-  const exactShopRecords: PriceObservationRecord[] = [];
   /**
-   * 🔵 MI-CODE-03 — 상품 상세(market-intelligence)와 같은 두 술어: 30일 초과 관측(결정 A)과
-   *    SAME 이 아닌 레거시 링크 판정(결정 B)은 현재 국내 가격 집계에 넣지 않는다.
-   */
-  const freshnessNow = Date.now();
-  const linkVerdictBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, l.crossSellerVerdict ?? null]));
-  const comparisonShopRecords: PriceObservationRecord[] = naverShoppingHistory.filter((r) =>
-    isDomesticObservationFresh(r.checkedAt, freshnessNow),
-  );
-  for (const record of domesticShopHistory) {
-    const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
-    if (tier === "EXACT" || tier === "COMPARISON") {
-      const verdict = record.sourceRefId ? (linkVerdictBySourceId.get(record.sourceRefId) ?? null) : null;
-      if (isLegacyLinkVerdictBlocked(verdict) || !isDomesticObservationFresh(record.checkedAt, freshnessNow)) continue;
-    }
-    if (tier === "EXACT") exactShopRecords.push(record);
-    else if (tier === "COMPARISON") comparisonShopRecords.push(record);
-    // EXCLUDED·링크 없음(레거시)은 어느 버킷에도 넣지 않는다 — 추측으로 분류하지 않는다.
-  }
-  /**
-   * 🔴 MI-5 / P0-2-B(CEO 지시, 2026-09-26) — **이 줄이 판단 시장을 잃고 있었다.**
+   * 🔵🔵 MI-DASHBOARD-DETAIL-PARITY-01(CPO 승인 2026-12-25) — **상품 상세와 같은 국내 가격 경로.**
    *
-   * market-intelligence.ts 는 `{ analysisMarketCountry: "KR" }` 를 넘겼고 이 줄은
-   * 넘기지 않았다. 국내 관측에 market_code 가 생기는 날 상품 상세와 대시보드가
-   * «서로 다른 시장의 가격» 으로 최저/평균을 내게 되는 잠긴 결함이었다(오늘은
-   * 국내 행의 market_code 가 전부 null 이라 결과가 같았다).
-   *
-   * 이제 시장 기준은 summarizeDomesticMarketSplit 안에 한 번만 적혀 있다
-   * (DOMESTIC_MARKET_AGGREGATION) — 이 호출부가 «넘길 수 있는 것이 없다».
-   * 두 곳에 같은 문자열을 적어 맞추는 대신 어긋날 자리를 없앴다.
+   * 🔴 전에는 영속 링크 관측만 읽었다(등록부·근거 자격·사람 DIFFERENT 게이트도 없었다). 상세 GET 은
+   *    저장 후보(`candidate_reviews`)의 국내가를 같은 자격으로 집계하므로, 상세 🟢 판매 추천 17개가
+   *    대시보드에서는 「국내 동일상품 확인 필요」로 보였다(AUDIT-02 · Production 실측).
+   * 🟢 판정 술어는 전부 상세와 같은 함수다(`loadDomesticCurrentPriceBuckets` 머리 주석). 새 정책 0.
+   * 🔴 NAVER_SHOPPING 은 예전과 똑같이 비교 버킷 · 30일 기준이다.
    */
-  const domesticSplit = summarizeDomesticMarketSplit(exactShopRecords, comparisonShopRecords);
+  const { split: domesticSplit } = await loadDomesticCurrentPriceBuckets({
+    snapshotId,
+    workspaceId,
+    product,
+    domesticShopHistory,
+    naverShoppingHistory,
+    domesticLinks,
+  });
   /**
    * 🔴 표시용은 예전처럼 `resolved` 다. COMPARISON 가격을 화면에서 «지우지»
    *    않는다(CEO 명시: 참고정보로 계속 제공). 바뀌는 것은 아래 두 곳에서
@@ -426,6 +409,8 @@ function computeMarketplaceReadiness(
 
 export async function computeSnapshotReadiness(
   snapshotId: string,
+  /** 🔵 MI-DASHBOARD-DETAIL-PARITY-01 — 저장 후보·사람 판정은 workspace 단위로 읽는다(상세와 같다). */
+  workspaceId: string,
   product: CanonicalProduct,
   categoryMappings: Partial<Record<PlatformId, CategorySelection>> | undefined,
   /* PRODUCT-INFO-UX-06 — 호출부가 이미 읽어 둔 workspace 에서 그대로 받는다
@@ -437,7 +422,7 @@ export async function computeSnapshotReadiness(
   const priceValid = isOriginalPriceUsable(product);
   const [registeredPlatforms, price] = await Promise.all([
     getRegisteredPlatforms(snapshotId),
-    computePriceSummaryForSnapshot(snapshotId, product, rates),
+    computePriceSummaryForSnapshot(snapshotId, workspaceId, product, rates),
   ]);
 
   const platforms = await Promise.all(

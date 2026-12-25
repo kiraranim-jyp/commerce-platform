@@ -165,11 +165,19 @@ describe("③ 🔴 오늘 판정은 한 글자도 바뀌지 않는다", () => {
 describe("④ 🔴 두 프로덕션 호출부 어디에도 시장 인자가 남아 있지 않다", () => {
   const read = (relative: string) => stripComments(readSourceAt(new URL(relative, import.meta.url)));
   const detail = read("../market-intelligence.ts");
-  const dashboard = read("../../../snapshots/_lib/compute-readiness.ts");
+  /** 🔵 MI-DASHBOARD-DETAIL-PARITY-01 — 대시보드의 국내 집계 호출은 공통 모듈이 owner 다(compute-readiness 는 위임). */
+  const dashboard = read("../domestic-current-price-buckets.ts");
+  it("대시보드 호출부(compute-readiness)에도 시장 인자가 없다", () => {
+    const caller = read("../../../snapshots/_lib/compute-readiness.ts");
+    expect(caller).toContain("loadDomesticCurrentPriceBuckets(");
+    expect(caller).not.toContain("analysisMarketCountry");
+    expect(caller).not.toContain("DOMESTIC_ANALYSIS_MARKET_COUNTRY");
+    expect(caller).not.toContain("marketOptions");
+  });
 
   it.each([
     ["상품 상세(market-intelligence)", () => detail],
-    ["대시보드(compute-readiness)", () => dashboard],
+    ["대시보드(domestic-current-price-buckets)", () => dashboard],
   ])("%s 는 판단 시장을 스스로 정하지 않는다", (_label, source) => {
     const code = source();
     expect(code).toContain("summarizeDomesticMarketSplit(");
