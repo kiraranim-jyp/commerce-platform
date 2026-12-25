@@ -550,3 +550,41 @@ export function isKrLocaleStaticOriginPrice(sourceUrl: string | null | undefined
     return false;
   }
 }
+
+/**
+ * 🔵 MI-QUALITY-STEP4-B(CPO 승인 2026-12-25) — **원가 미확정의 «모든» 사실을 표시용으로 모은다.**
+ *
+ * 🔴 판정·계산을 바꾸지 않는다 — `costUnresolvedReason`(대표 사유 하나)은 그대로 두고, 이 목록은
+ *    화면이 「미검증」 한 줄로 덮던 나머지 사실(30일 초과 · 최근 품절)과 사유 없는 미확정(원본 가격 없음)을 말하게 한다.
+ * 🔴 첫 원소는 항상 대표 사유(있으면) · 중복 0 · 원가가 확정됐으면 빈 배열.
+ * 🔴 재고 `null`(확인 실패)은 품절이 아니다 — UNKNOWN 정책 그대로 사실 목록에 넣지 않는다.
+ * 🔴 다른 시장 확인 행(MARKET_PROBE)은 원본 상품의 재고 사실로 쓰지 않는다.
+ */
+export type CostUnresolvedFact =
+  | "SOURCE_PRICE_NOT_VERIFIED"
+  | "SOURCE_SOLD_OUT"
+  | "SOURCE_PRICE_STALE"
+  | "SOURCE_PRICE_MISSING";
+
+export function listCostUnresolvedFacts(input: {
+  primary: CostUnresolvedFact | null;
+  costResolved: boolean;
+  originRecords: readonly { sourceLabel: string | null; checkedAt: string; soldOut: boolean | null }[];
+  staticStale: boolean;
+  now?: number;
+}): CostUnresolvedFact[] {
+  if (input.primary == null && input.costResolved) return [];
+  const out: CostUnresolvedFact[] = input.primary ? [input.primary] : [];
+  const add = (f: CostUnresolvedFact) => {
+    if (!out.includes(f)) out.push(f);
+  };
+  const own = input.originRecords.filter((r) => r.sourceLabel !== MARKET_PROBE_SOURCE_LABEL);
+  if (own.length > 0) {
+    const latest = own.reduce((m, r) => (r.checkedAt > m ? r.checkedAt : m), own[0].checkedAt);
+    if (own.some((r) => r.checkedAt === latest && r.soldOut === true)) add("SOURCE_SOLD_OUT");
+    if (!isOriginPriceFresh(latest, input.now)) add("SOURCE_PRICE_STALE");
+  }
+  if (input.staticStale) add("SOURCE_PRICE_STALE");
+  if (out.length === 0) add("SOURCE_PRICE_MISSING");
+  return out;
+}

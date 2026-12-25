@@ -42,6 +42,7 @@ import {
   costHoldLines,
   COST_SOURCE_SOLD_OUT_NOTE,
   COST_SOURCE_STALE_NOTE,
+  COST_SOURCE_MISSING_NOTE,
   COST_SOURCE_UNVERIFIED_NOTE,
   PRICE_DETAIL_FOLD_LABEL,
   priceBasisLines,
@@ -466,6 +467,8 @@ export interface MarketPriceComparisonProps {
   costPriceKrw?: number | null;
   /** 🔴 MI-COST-BASIS-GUARD — 원본가 미검증으로 원가가 미확정이면 그 사유. */
   costUnresolvedReason?: "SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING" | null;
+  /** 🔵 MI-QUALITY-STEP4-B — 원가 미확정의 모든 사실(서버 값 그대로 · 표시 전용 · 첫 원소 = 대표 사유). */
+  costUnresolvedFacts?: ("SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING")[] | null;
   /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
   domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /**
@@ -605,6 +608,7 @@ export function MarketPriceComparison({
   brandMarketProfile,
   costPriceKrw,
   costUnresolvedReason,
+  costUnresolvedFacts,
   domesticPriceEvidence,
   recommendedPriceKrw: recommendedPriceKrwInput,
   marketPriceKrw,
@@ -1459,6 +1463,24 @@ export function MarketPriceComparison({
           {COST_SOURCE_STALE_NOTE}
         </p>
       )}
+      {/**
+       * 🔵 MI-QUALITY-STEP4-B(CPO 승인) — 대표 사유 «외» 의 사실도 말한다(예: 미검증이면서 30일 초과 · 최근 품절).
+       *    🔴 표시 전용 — 판정·권장가·마진은 `costUnresolvedReason` 하나만 읽는다(변경 0).
+       *    🔴 위 세 블록이 이미 그린 대표 사유는 다시 그리지 않는다 · 근거 없음(MISSING)은 대표든 아니든 여기서 그린다.
+       */}
+      {(costUnresolvedFacts ?? [])
+        .filter((f) => !(f === costUnresolvedReason && f !== "SOURCE_PRICE_MISSING"))
+        .map((f) => (
+          <p key={f} data-testid={`market-cost-fact-${f}`} className="mt-1 text-[11px] font-medium text-text-secondary">
+            {f === "SOURCE_PRICE_NOT_VERIFIED"
+              ? COST_SOURCE_UNVERIFIED_NOTE
+              : f === "SOURCE_SOLD_OUT"
+                ? COST_SOURCE_SOLD_OUT_NOTE
+                : f === "SOURCE_PRICE_STALE"
+                  ? COST_SOURCE_STALE_NOTE
+                  : COST_SOURCE_MISSING_NOTE}
+          </p>
+        ))}
       {(nextSteps.length > 0 || recommendedPriceKrw != null) && (
         <div data-testid="market-next-step" className="mt-3">
           <p className="text-[11px] font-medium text-text-secondary">{NEXT_STEP_HEADING}</p>

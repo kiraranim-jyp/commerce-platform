@@ -3117,6 +3117,10 @@ export const COST_SOURCE_SOLD_OUT_NOTE =
 export const COST_SOURCE_STALE_NOTE =
   "원본 가격 확인이 30일을 넘어 소싱 원가를 확정하지 않았습니다 — 가격 확인을 다시 실행해 최신 가격이 확인될 때까지 판매가격·마진은 반영되지 않습니다";
 
+/** 🔵 MI-QUALITY-STEP4-B — 원본 가격 근거가 아예 없다(관측 없음 · 저장가 무효 · 가격·환율 누락). */
+export const COST_SOURCE_MISSING_NOTE =
+  "원본 가격을 확인할 근거가 없어 소싱 원가를 확정하지 않았습니다 — 원본 가격이 확인될 때까지 판매가격·마진은 반영되지 않습니다";
+
 export const COST_SOURCE_UNVERIFIED_NOTE =
   "원본 가격을 확인하지 못해 소싱 원가를 확정하지 않았습니다 — 한국 표시가는 원가로 쓰지 않습니다";
 

@@ -78,6 +78,7 @@ import {
   isKrLocaleStaticOriginPrice,
   isLatestOriginCheckUnverified,
   isOriginPriceFresh,
+  listCostUnresolvedFacts,
   resolveOriginCostQuote,
   selectCostBasisOriginObservations,
   staticSnapshotPriceObservedAt,
@@ -2208,6 +2209,16 @@ export async function computeMarketIntelligence(
                   : `해외 동일상품(${sourcingPick.domain})의 상품가가 원본보다 낮다 — 관세·부가세 미확정이라 도착 원가 비교는 아니다`,
         };
 
+  /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 대표 사유(판정·권장가가 읽는 값). 순서 = 기존 그대로. */
+  const costUnresolvedReason = originCostUnverified
+        ? ("SOURCE_PRICE_NOT_VERIFIED" as const)
+        : originSoldOut
+          ? /** 🔵 MI-CODE-01 — 최신 원본 관측이 품절이라 원가를 인정하지 않는다. */ ("SOURCE_SOLD_OUT" as const)
+          : costStale
+            ? /** 🔵 ORIGIN-COST-FRESHNESS-01/FALLBACK-02 — 원본 관측 또는 스냅샷 저장가가 30일을 넘었다(현재 원가 아님). */ ("SOURCE_PRICE_STALE" as const)
+            : originPriceUnresolved
+            ? /** 🔵 MI-CODE-02 — 관측은 있으나 가격·환율이 유효하지 않다(스냅샷으로 대체하지 않는다). */ ("SOURCE_PRICE_MISSING" as const)
+            : null;
   return {
     snapshotId,
     product: { title: product.title.value, brand: product.brand.value, sourceUrl: product.sourceUrl },
@@ -2216,15 +2227,17 @@ export async function computeMarketIntelligence(
       costPriceKrw,
       costBasis,
       /** 🔴 MI-COST-BASIS-GUARD — 원가 미확정 사유(API·UI 전달). null 이면 해당 없음. */
-      costUnresolvedReason: originCostUnverified
-        ? ("SOURCE_PRICE_NOT_VERIFIED" as const)
-        : originSoldOut
-          ? /** 🔵 MI-CODE-01 — 최신 원본 관측이 품절이라 원가를 인정하지 않는다. */ ("SOURCE_SOLD_OUT" as const)
-          : costStale
-            ? /** 🔵 ORIGIN-COST-FRESHNESS-01/FALLBACK-02 — 원본 관측 또는 스냅샷 저장가가 30일을 넘었다(현재 원가 아님). */ ("SOURCE_PRICE_STALE" as const)
-            : originPriceUnresolved
-            ? /** 🔵 MI-CODE-02 — 관측은 있으나 가격·환율이 유효하지 않다(스냅샷으로 대체하지 않는다). */ ("SOURCE_PRICE_MISSING" as const)
-            : null,
+      costUnresolvedReason,
+      /**
+       * 🔵 MI-QUALITY-STEP4-B — 원가 미확정의 «모든» 사실(표시 전용). 첫 원소 = 대표 사유.
+       *    🔴 판정·권장가·마진은 위 `costUnresolvedReason` 하나만 읽는다(변경 0).
+       */
+      costUnresolvedFacts: listCostUnresolvedFacts({
+        primary: costUnresolvedReason,
+        costResolved: cost != null,
+        originRecords,
+        staticStale,
+      }),
       /**
        * 🔵🔵 MI-CODE-02 — 화면 권장가가 읽을 **최신 유효 원가 입력**(서버 착지원가와 같은 금액·통화·환율).
        *    🔴 실측 관측(LATEST_*)일 때만 싣는다. 관측이 없을 때(STATIC_SNAPSHOT)만 화면이 스냅샷을 쓴다.
