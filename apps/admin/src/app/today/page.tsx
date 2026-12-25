@@ -12,6 +12,11 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import type { RegistrationReadinessState } from "@/app/pipeline/commerce/readiness-state";
+import {
+  resolveSellVerdictCopy,
+  type SellerFinalVerdict,
+  type SellVerdictRepresentativeCode,
+} from "@/app/pipeline/commerce/DomesticPriceIntelligencePanel";
 
 /**
  * N-3.56 STEP2-4/14(CPO 지시: "정보를 많이 보여주는 관리자 화면이 아니라
@@ -90,12 +95,28 @@ const PRICE_LEVEL_META: Record<PriceLevel, { icon: string; label: string }> = {
 /** N-4.18-Q3(대표님 지시, 2026-08-26: "이 상품을 등록해도 되는가?") — 위
  * PRICE_LEVEL_META(가격 유지/조정 판단)와 별개로, 판매가가 아직 없는(대부분의
  * 미등록 상품) 상태에서도 "등록해도 되는가"를 목록에서 바로 보여준다. */
-const SELLABILITY_LEVEL_META: Record<"GREEN" | "YELLOW" | "RED" | "UNKNOWN", { icon: string; label: string }> = {
-  GREEN: { icon: "🟢", label: "판매 추천" },
-  YELLOW: { icon: "🟡", label: "확인 필요" },
-  RED: { icon: "🔴", label: "판매 비추천" },
+/**
+ * 🔵 MI-SELLABILITY-CANONICAL-01(CPO 확정 2026-12-25) — 이 배지는 이제 **「시장가격 경쟁력」** 이다.
+ *    `computeSellability`(국내 «평균가» · 수수료·물류비 차감 전)는 판매 판단이 아니라 참고 지표다 ⟹
+ *    「판매 추천」·「판매 비추천」이라는 말을 쓰지 않는다(최종 판매 판단과 오인되지 않게). 계산·문턱은 그대로다.
+ */
+const MARKET_COMPETITIVENESS_META: Record<"GREEN" | "YELLOW" | "RED" | "UNKNOWN", { icon: string; label: string }> = {
+  GREEN: { icon: "🟢", label: "평균가 대비 여유" },
+  YELLOW: { icon: "🟡", label: "국내 동일상품 확인 필요" },
+  RED: { icon: "🔴", label: "평균가 대비 부족" },
   UNKNOWN: { icon: "⚪", label: "원가 확인 필요" },
 };
+
+/** 🔵 MI-SELLABILITY-CANONICAL-01 — 상품 상세와 같은 최종 판매 판단(`/api/dashboard/sell-verdict/[id]`). */
+type SellVerdictState =
+  | { status: "LOADING" }
+  | { status: "ERROR" }
+  | {
+      status: "OK";
+      finalVerdict: SellerFinalVerdict;
+      representativeCode: SellVerdictRepresentativeCode | null;
+      reason: string | null;
+    };
 
 function sourceSiteName(url: string): string {
   try {
@@ -122,6 +143,8 @@ export default function TodayPage() {
   /** N-4.18-K STEP K-6/N-4.18-L STEP L-10(대표님 지시, 2026-08-26: "🔴 3 /
    * 🟡 7 / 💡 2 판매 기회 / 🔵 12 정도의 요약 + 우선순위 정렬") —
    * price_alerts가 없으면(마이그레이션 039 미실행) 전부 0으로 온다, 에러 아님. */
+  /** 🔵 MI-SELLABILITY-CANONICAL-01 — 카드별 최종 판매 판단(상세와 같은 서버 계산). */
+  const [sellVerdicts, setSellVerdicts] = useState<Record<string, SellVerdictState>>({});
   const [alertCounts, setAlertCounts] = useState<
     { ACTION_REQUIRED: number; REVIEW: number; INFO: number; OPPORTUNITY: number } | null
   >(null);
@@ -140,6 +163,45 @@ export default function TodayPage() {
       setLoading(false);
     }
   }
+
+  /**
+   * 🔵 MI-SELLABILITY-CANONICAL-01 — 목록이 오면 카드마다 상세와 같은 판매 판단을 읽는다(동시성 3 ·
+   *    목록 API 와 같은 값). 🔴 판정을 화면에서 계산하지 않는다 · 실패하면 「확인 실패」로 둔다(지어내지 않는다).
+   */
+  useEffect(() => {
+    if (!data) return;
+    let cancelled = false;
+    const ids = data.products.map((p) => p.id);
+    setSellVerdicts(Object.fromEntries(ids.map((id) => [id, { status: "LOADING" } as SellVerdictState])));
+    void (async () => {
+      const concurrency = 3;
+      for (let i = 0; i < ids.length && !cancelled; i += concurrency) {
+        await Promise.all(
+          ids.slice(i, i + concurrency).map(async (id) => {
+            let next: SellVerdictState = { status: "ERROR" };
+            try {
+              const res = await fetch(`/api/dashboard/sell-verdict/${id}`);
+              const json = await res.json();
+              if (res.ok && json.ok && json.finalVerdict) {
+                next = {
+                  status: "OK",
+                  finalVerdict: json.finalVerdict,
+                  representativeCode: json.representativeCode ?? null,
+                  reason: json.reason ?? null,
+                };
+              }
+            } catch {
+              /* 확인 실패로 둔다 */
+            }
+            if (!cancelled) setSellVerdicts((prev) => ({ ...prev, [id]: next }));
+          }),
+        );
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [data]);
 
   useEffect(() => {
     void load();
@@ -427,12 +489,33 @@ export default function TodayPage() {
                         );
                       })()}
                       {(() => {
+                        /* 🔵 MI-SELLABILITY-CANONICAL-01 — 최종 판매 판단은 상품 상세와 «같은» 값·같은 문구 함수다. */
+                        const v = sellVerdicts[product.id];
+                        if (!v || v.status === "LOADING") {
+                          return <span className="text-text-tertiary">판매판단 확인 중…</span>;
+                        }
+                        if (v.status === "ERROR") {
+                          return <span className="text-text-tertiary">판매판단 확인 실패</span>;
+                        }
+                        const copy = resolveSellVerdictCopy(v.finalVerdict, v.representativeCode);
+                        if (!copy) return null;
+                        return (
+                          <span
+                            className="font-medium text-text-primary"
+                            title={v.reason ?? undefined}
+                            data-testid="today-sell-verdict"
+                          >
+                            판매판단 {copy.icon} {copy.title}
+                          </span>
+                        );
+                      })()}
+                      {(() => {
                         const sellability = product.readiness.price?.sellability;
                         if (!sellability) return null;
-                        const meta = SELLABILITY_LEVEL_META[sellability.level];
+                        const meta = MARKET_COMPETITIVENESS_META[sellability.level];
                         return (
                           <span className="text-text-secondary" title={sellability.reason}>
-                            판매판단 {meta.icon} {meta.label}
+                            시장가격 경쟁력 {meta.icon} {meta.label}
                             {/* ══════════════════════════════════════════════════
                                 MI-6 / P0-2 7-5(CPO 지시, 2026-09-26) — 🔴 **근거를 밝힌다.**
 

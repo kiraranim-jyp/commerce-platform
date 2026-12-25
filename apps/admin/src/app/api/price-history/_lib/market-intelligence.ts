@@ -72,7 +72,7 @@ import { buildRecommendationFromInput } from "./recommendation-input";
 import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { getSearchInterestRatio } from "./market-signals-cache";
 import { getDefaultSellerProfile } from "@/app/api/coupang/_lib/seller-profile";
-import { getSnapshot } from "../../snapshots/_lib/snapshot";
+import { getSnapshot, getSnapshotRaw } from "../../snapshots/_lib/snapshot";
 import {
   getPriceHistory,
   isKrLocaleStaticOriginPrice,
@@ -373,9 +373,17 @@ export async function computeMarketIntelligence(
     overseasStockProbe?: OverseasStockProbe;
     /** 🔵 SPRINT 17 — POST 가 미리 읽은 저장 재고 근거(정규화 URL 키). GET 은 복원 행에서 읽으므로 넘기지 않는다. */
     savedStockRecords?: ReadonlyMap<string, StockEvidenceRecord>;
+    /**
+     * 🔵 MI-SELLABILITY-CANONICAL-01 — 대시보드가 상세와 «같은» 판정을 읽을 때 쓴다.
+     *    스냅샷을 열람 시각 갱신 없이 읽는다(`getSnapshotRaw`) ⟹ 대시보드를 보는 것만으로
+     *    「최근 작업」 순서(`last_opened_at`)가 바뀌지 않는다. 계산은 한 글자도 다르지 않다.
+     */
+    readOnlySnapshot?: boolean;
   },
 ) {
-  const snapshot = await getSnapshot(snapshotId, workspaceId);
+  const snapshot = options?.readOnlySnapshot
+    ? await getSnapshotRaw(snapshotId, workspaceId)
+    : await getSnapshot(snapshotId, workspaceId);
   if (!snapshot) return null;
   /**
    * 🔴 저장된 후보를 **그대로** 되돌린다 — 판정 0 · 집계 0 · 가격 생성 0 · tier 생성 0.
