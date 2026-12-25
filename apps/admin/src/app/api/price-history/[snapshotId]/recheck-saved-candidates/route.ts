@@ -8,7 +8,12 @@ import {
   recordSeenCandidates,
 } from "../../_lib/candidate-review";
 import { MAX_SUPPLIED_CANDIDATE_URLS, runDomesticPriceCheck } from "../../_lib/run-domestic-price-check";
-import { selectRecheckObservations, selectSavedRecheckUrls } from "../../_lib/saved-candidate-recheck";
+import {
+  releaseRecheck,
+  selectRecheckObservations,
+  selectSavedRecheckUrls,
+  tryAcquireRecheck,
+} from "../../_lib/saved-candidate-recheck";
 import {
   judgeTransientDomainDomesticMarketEligibility,
   loadDomesticSourceEligibility,
@@ -32,13 +37,34 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sn
   if (!snapshot) {
     return NextResponse.json({ ok: false, error: "스냅샷을 찾을 수 없습니다." }, { status: 404 });
   }
+
+  /**
+   * 🔴 중복 실행 방지(CPO 2026-12-25) — 같은 workspace·스냅샷의 재확인이 진행 중이면 409.
+   *    프로세스 안 잠금이다(DB 구조 변경 0). 🔴 서버리스 인스턴스가 다르면 막지 못한다 — 한계는 PR 에 적었다.
+   */
+  const lockKey = `${auth.user.workspaceId}:${snapshotId}`;
+  if (!tryAcquireRecheck(lockKey)) {
+    return NextResponse.json({ ok: false, inProgress: true, error: "이 상품은 이미 다시 확인 중입니다." }, { status: 409 });
+  }
+  try {
+    return await runRecheck(snapshotId, auth.user.workspaceId, snapshot);
+  } finally {
+    releaseRecheck(lockKey);
+  }
+}
+
+async function runRecheck(
+  snapshotId: string,
+  workspaceId: string,
+  snapshot: NonNullable<Awaited<ReturnType<typeof getSnapshot>>>,
+) {
   const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
   const dna = buildProductIdentityDna(product);
   const originCode = dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null;
 
   const [rows, reuse, eligibility] = await Promise.all([
-    listSnapshotCandidateReviews({ snapshotId, workspaceId: auth.user.workspaceId }),
-    listCeoJudgmentsForReuse({ snapshotId, originCode, workspaceId: auth.user.workspaceId }),
+    listSnapshotCandidateReviews({ snapshotId, workspaceId }),
+    listCeoJudgmentsForReuse({ snapshotId, originCode, workspaceId }),
     loadDomesticSourceEligibility(),
   ]);
 
@@ -56,7 +82,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sn
 
   const result = await runDomesticPriceCheck({
     snapshotId,
-    workspaceId: auth.user.workspaceId,
+    workspaceId,
     dna,
     description: product.description.value || undefined,
     candidateUrls: selection.urls,
@@ -72,7 +98,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sn
       ? await recordSeenCandidates({
           snapshotId,
           originCode,
-          workspaceId: auth.user.workspaceId,
+          workspaceId,
           candidates: observed.map((e) => ({
             candidateUrl: e.discoveredUrl,
             candidateDomain: e.domain,

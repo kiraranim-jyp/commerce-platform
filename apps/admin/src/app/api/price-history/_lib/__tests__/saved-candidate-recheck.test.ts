@@ -217,10 +217,10 @@ describe("R — 러너(savedRecheckOnly)", () => {
 });
 
 /* ───────────── P — 라우트: 무엇을 기록하는가 ───────────── */
-const route = vi.hoisted(() => ({ authOk: true, snapshotFound: true, recordCalls: 0, rows: [] as unknown[], recorded: [] as Array<Record<string, unknown>>, runnerInput: null as Record<string, unknown> | null, evidence: [] as unknown[] }));
+const route = vi.hoisted(() => ({ gate: null as Promise<void> | null, runnerCalls: 0, runnerThrows: false, authOk: true, snapshotFound: true, recordCalls: 0, rows: [] as unknown[], recorded: [] as Array<Record<string, unknown>>, runnerInput: null as Record<string, unknown> | null, evidence: [] as unknown[] }));
 
 describe("P — 라우트(러너는 mock)", () => {
-  async function callRoute(snapshotId = SNAP) {
+  async function callRoute(snapshotId = SNAP, loadOnly = false) {
     vi.resetModules();
     vi.doMock("@/lib/auth/require-user", () => ({
       requireUser: async () =>
@@ -248,11 +248,15 @@ describe("P — 라우트(러너는 mock)", () => {
     vi.doMock("../run-domestic-price-check", async (orig) => ({
       ...(await orig<typeof import("../run-domestic-price-check")>()),
       runDomesticPriceCheck: async (input: Record<string, unknown>) => {
+        route.runnerCalls += 1;
         route.runnerInput = input;
+        if (route.gate) await route.gate;
+        if (route.runnerThrows) throw new Error("runner failed");
         return { urlCandidateEvidence: route.evidence, urlCandidateMetrics: { fetchCalls: (input.candidateUrls as string[]).length } };
       },
     }));
     const mod = await import("../../[snapshotId]/recheck-saved-candidates/route");
+    if (loadOnly) return mod as never;
     const res = await mod.POST(new Request("http://x"), { params: Promise.resolve({ snapshotId }) });
     lastStatus = res.status;
     return res.json();
@@ -265,6 +269,9 @@ describe("P — 라우트(러너는 mock)", () => {
   });
 
   beforeEach(() => {
+    route.gate = null;
+    route.runnerCalls = 0;
+    route.runnerThrows = false;
     route.authOk = true;
     route.snapshotFound = true;
     route.recordCalls = 0;
@@ -356,5 +363,35 @@ describe("P — 라우트(러너는 mock)", () => {
       [A, "DOMESTIC_LISTING"],
       [A, "DOMESTIC_LISTING"],
     ]);
+  });
+
+  it("P-11 같은 상품 동시 POST — 두 번째는 409 · 러너 1회 · 끝나면 잠금이 풀린다", async () => {
+    route.rows = [row(A)];
+    route.evidence = [ev(A)];
+    let open!: () => void;
+    route.gate = new Promise<void>((r) => (open = r));
+    const mod = (await callRoute(SNAP, true)) as { POST: (r: Request, c: unknown) => Promise<Response> };
+    const ctx = () => ({ params: Promise.resolve({ snapshotId: SNAP }) });
+    const first = mod.POST(new Request("http://x"), ctx());
+    await vi.waitFor(() => expect(route.runnerCalls).toBe(1));
+    const second = await mod.POST(new Request("http://x"), ctx());
+    expect(second.status).toBe(409);
+    expect(route.runnerCalls).toBe(1);
+    open();
+    expect((await first).status).toBe(200);
+    route.gate = null;
+    expect((await mod.POST(new Request("http://x"), ctx())).status).toBe(200);
+    expect(route.runnerCalls).toBe(2);
+  });
+
+  it("P-12 러너가 실패해도 잠금이 풀린다(다음 호출 가능)", async () => {
+    route.rows = [row(A)];
+    route.runnerThrows = true;
+    const mod = (await callRoute(SNAP, true)) as { POST: (r: Request, c: unknown) => Promise<Response> };
+    const ctx = () => ({ params: Promise.resolve({ snapshotId: SNAP }) });
+    await expect(mod.POST(new Request("http://x"), ctx())).rejects.toThrow("runner failed");
+    route.runnerThrows = false;
+    route.evidence = [ev(A)];
+    expect((await mod.POST(new Request("http://x"), ctx())).status).toBe(200);
   });
 });

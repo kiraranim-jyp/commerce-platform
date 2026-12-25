@@ -119,3 +119,17 @@ export function selectRecheckObservations<
   }
   return { observed, notObserved, rejected };
 }
+
+/**
+ * 🔴 상품별 단일 실행(프로세스 안). 같은 키가 진행 중이면 false — 호출부가 409 로 돌려준다.
+ *    🔴 인스턴스 간 보장은 없다(그러려면 DB 잠금 = 구조 변경).
+ */
+const inFlightRechecks = new Set<string>();
+export function tryAcquireRecheck(key: string): boolean {
+  if (inFlightRechecks.has(key)) return false;
+  inFlightRechecks.add(key);
+  return true;
+}
+export function releaseRecheck(key: string): void {
+  inFlightRechecks.delete(key);
+}
