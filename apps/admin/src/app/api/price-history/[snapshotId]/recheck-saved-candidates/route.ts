@@ -66,7 +66,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sn
   });
 
   const evidence = result.urlCandidateEvidence ?? [];
-  const { observed, notObserved } = selectRecheckObservations(evidence, selection);
+  const { observed, notObserved, rejected } = selectRecheckObservations(evidence, selection);
   const recorded =
     observed.length > 0
       ? await recordSeenCandidates({
@@ -103,6 +103,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sn
       fetchCalls,
       observed: observed.length,
       notObserved,
+      rejected,
       recorded,
       skipped: selection.skipped,
     })}`,
@@ -113,6 +114,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ sn
     fetchCalls,
     observed: observed.length,
     notObserved,
+    rejected,
     recorded,
     skipped: selection.skipped,
   });

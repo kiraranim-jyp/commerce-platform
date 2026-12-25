@@ -73,19 +73,49 @@ export function selectSavedRecheckUrls(
  *    기록하면 관측 시각이 새로 찍혀 확인되지 않은 가격이 신선해진다.
  *    고른 URL 이 아닌 후보(다시 연 URL 이 아닌 것)도 기록하지 않는다.
  */
+/**
+ * 🔴 기록 조건(CPO STEP 2-B · 넷 중 하나라도 실패면 기록 0 ⟹ 기존 가격·last_seen_at 보존):
+ *  ① 접속    — 증거가 없다(UNREACHABLE·상품 페이지 아님 등은 생산자가 이미 떨군다)
+ *  ② 가격    — 금액 없음 · VERIFIED_CURRENT 아님
+ *  ③ 통화    — KRW 가 아니거나 시장이 KR 이 아니다(국내 행을 외화·해외로 덮지 않는다)
+ *  ④ 식별    — 재판정이 CONFLICT · tier EXCLUDED · 사람 DIFFERENT 재사용 키
+ */
+export type RecheckRejectReason = "PRICE" | "CURRENCY" | "IDENTITY";
+
+export function recheckRejectReason(e: {
+  priceAmount: number | null;
+  priceStatus?: string | null;
+  priceCurrency?: string | null;
+  market?: string | null;
+  crossSellerVerdict?: string | null;
+  priceTier?: string | null;
+  ceoConfirmedDifferent?: boolean;
+}): RecheckRejectReason | null {
+  if (e.priceAmount == null || !Number.isFinite(e.priceAmount) || e.priceStatus !== "VERIFIED_CURRENT") return "PRICE";
+  if ((e.priceCurrency ?? "").trim().toUpperCase() !== "KRW" || e.market !== "KR") return "CURRENCY";
+  if (e.ceoConfirmedDifferent === true || e.crossSellerVerdict === "CONFLICT" || e.priceTier === "EXCLUDED") return "IDENTITY";
+  return null;
+}
+
 export function selectRecheckObservations<
-  T extends { discoveredUrl: string; priceAmount: number | null; priceStatus?: string | null },
->(evidence: readonly T[], selection: Pick<SavedRecheckSelection, "sourceByKey">): { observed: (T & { source: ReviewSource })[]; notObserved: number } {
+  T extends Parameters<typeof recheckRejectReason>[0] & { discoveredUrl: string },
+>(
+  evidence: readonly T[],
+  selection: Pick<SavedRecheckSelection, "sourceByKey">,
+): { observed: (T & { source: ReviewSource })[]; notObserved: number; rejected: Record<RecheckRejectReason, number> } {
   const observed: (T & { source: ReviewSource })[] = [];
+  const rejected: Record<RecheckRejectReason, number> = { PRICE: 0, CURRENCY: 0, IDENTITY: 0 };
   let notObserved = 0;
   for (const e of evidence) {
     const source = selection.sourceByKey.get(reviewKey(e.discoveredUrl));
     if (!source) continue;
-    if (e.priceAmount == null || !Number.isFinite(e.priceAmount) || e.priceStatus !== "VERIFIED_CURRENT") {
+    const reason = recheckRejectReason(e);
+    if (reason) {
+      rejected[reason] += 1;
       notObserved += 1;
       continue;
     }
     observed.push({ ...e, source });
   }
-  return { observed, notObserved };
+  return { observed, notObserved, rejected };
 }

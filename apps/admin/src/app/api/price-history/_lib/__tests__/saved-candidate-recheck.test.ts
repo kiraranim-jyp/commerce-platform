@@ -88,25 +88,43 @@ describe("S — 무엇을 다시 여는가(순수 함수)", () => {
   });
 });
 
+const ok = (url: string) => ({
+  discoveredUrl: url, priceAmount: 90_000, priceStatus: "VERIFIED_CURRENT" as string | null, priceCurrency: "KRW", market: "KR",
+  crossSellerVerdict: "SAME", priceTier: "EXACT", ceoConfirmedDifferent: false,
+});
 describe("O — 무엇을 «관측됨» 으로 기록하는가(순수 함수)", () => {
   const sel = selectSavedRecheckUrls([row(A), row(B)], { differentKeys: new Set(), conflictKeys: new Set(), isEligibleSeller: eligibleDonokids, max: 20 });
   it("O-1 금액 + VERIFIED_CURRENT 만 기록한다", () => {
-    const r = selectRecheckObservations([{ discoveredUrl: A, priceAmount: 90_000, priceStatus: "VERIFIED_CURRENT" }], sel);
+    const r = selectRecheckObservations([{ ...ok(A) }], sel);
     expect(r.observed.map((e) => e.discoveredUrl)).toEqual([A]);
   });
   it("O-2 금액 없음 · 미확인 가격은 기록하지 않는다(기존 가격·시각 보존)", () => {
     const r = selectRecheckObservations(
       [
-        { discoveredUrl: A, priceAmount: null, priceStatus: "VERIFIED_CURRENT" },
-        { discoveredUrl: B, priceAmount: 90_000, priceStatus: "UNVERIFIED_SEARCH" },
+        { ...ok(A), priceAmount: null },
+        { ...ok(B), priceStatus: "UNVERIFIED_SEARCH" },
       ],
       sel,
     );
     expect(r.observed).toEqual([]);
     expect(r.notObserved).toBe(2);
   });
+  it("O-4 통화 확인 실패(KRW 아님 · 시장 KR 아님) → 기록 0", () => {
+    const r = selectRecheckObservations([{ ...ok(A), priceCurrency: "USD" }, { ...ok(B), market: "OVERSEAS" }], sel);
+    expect(r.observed).toEqual([]);
+    expect(r.rejected).toEqual({ PRICE: 0, CURRENCY: 2, IDENTITY: 0 });
+  });
+  it("O-5 상품 식별 실패(CONFLICT · EXCLUDED · 사람 DIFFERENT 재사용) → 기록 0", () => {
+    const sel3 = selectSavedRecheckUrls([row(A), row(B), row(D)], { differentKeys: new Set(), conflictKeys: new Set(), isEligibleSeller: eligibleDonokids, max: 20 });
+    const r = selectRecheckObservations(
+      [{ ...ok(A), crossSellerVerdict: "CONFLICT" }, { ...ok(B), priceTier: "EXCLUDED" }, { ...ok(D), ceoConfirmedDifferent: true }],
+      sel3,
+    );
+    expect(r.observed).toEqual([]);
+    expect(r.rejected).toEqual({ PRICE: 0, CURRENCY: 0, IDENTITY: 3 });
+  });
   it("O-3 다시 열지 않은 URL 은 기록하지 않는다", () => {
-    const r = selectRecheckObservations([{ discoveredUrl: D, priceAmount: 1, priceStatus: "VERIFIED_CURRENT" }], sel);
+    const r = selectRecheckObservations([{ ...ok(D) }], sel);
     expect(r.observed).toEqual([]);
   });
 });
@@ -199,20 +217,25 @@ describe("R — 러너(savedRecheckOnly)", () => {
 });
 
 /* ───────────── P — 라우트: 무엇을 기록하는가 ───────────── */
-const route = vi.hoisted(() => ({ rows: [] as unknown[], recorded: [] as Array<Record<string, unknown>>, runnerInput: null as Record<string, unknown> | null, evidence: [] as unknown[] }));
+const route = vi.hoisted(() => ({ authOk: true, snapshotFound: true, recordCalls: 0, rows: [] as unknown[], recorded: [] as Array<Record<string, unknown>>, runnerInput: null as Record<string, unknown> | null, evidence: [] as unknown[] }));
 
 describe("P — 라우트(러너는 mock)", () => {
-  async function callRoute() {
+  async function callRoute(snapshotId = SNAP) {
     vi.resetModules();
-    vi.doMock("@/lib/auth/require-user", () => ({ requireUser: async () => ({ ok: true, user: { id: "u", workspaceId: WS } }) }));
+    vi.doMock("@/lib/auth/require-user", () => ({
+      requireUser: async () =>
+        route.authOk ? { ok: true, user: { id: "u", workspaceId: WS } } : { ok: false, response: new Response(JSON.stringify({ ok: false }), { status: 401 }) },
+    }));
     vi.doMock("../../../snapshots/_lib/snapshot", () => ({
-      getSnapshot: async () => ({ id: SNAP, workspace: { canonicalProduct: PRODUCT } }),
+      getSnapshot: async (id: string, ws: string) =>
+        route.snapshotFound && id === SNAP && ws === WS ? { id: SNAP, workspace: { canonicalProduct: PRODUCT } } : null,
     }));
     vi.doMock("../candidate-review", async (orig) => ({
       ...(await orig<typeof import("../candidate-review")>()),
       listSnapshotCandidateReviews: async () => route.rows,
       listCeoJudgmentsForReuse: async () => ({ sameKeys: [], differentKeys: [], conflictKeys: [] }),
       recordSeenCandidates: async (i: { candidates: Array<Record<string, unknown>> }) => {
+        route.recordCalls += 1;
         route.recorded.push(...i.candidates);
         return i.candidates.length;
       },
@@ -230,9 +253,11 @@ describe("P — 라우트(러너는 mock)", () => {
       },
     }));
     const mod = await import("../../[snapshotId]/recheck-saved-candidates/route");
-    const res = await mod.POST(new Request("http://x"), { params: Promise.resolve({ snapshotId: SNAP }) });
+    const res = await mod.POST(new Request("http://x"), { params: Promise.resolve({ snapshotId }) });
+    lastStatus = res.status;
     return res.json();
   }
+  let lastStatus = 0;
   const ev = (url: string, o: Record<string, unknown> = {}) => ({
     discoveredUrl: url, domain: "donokids.com", title: "t", priceAmount: 90_000, priceCurrency: "KRW", market: "KR",
     crossSellerVerdict: "SAME", matchTruth: "STRONG_IDENTIFIER", priceTier: "EXACT", crossSellerBlockers: [], crossSellerConflicts: [],
@@ -240,6 +265,9 @@ describe("P — 라우트(러너는 mock)", () => {
   });
 
   beforeEach(() => {
+    route.authOk = true;
+    route.snapshotFound = true;
+    route.recordCalls = 0;
     route.rows = [];
     route.recorded = [];
     route.runnerInput = null;
@@ -283,5 +311,50 @@ describe("P — 라우트(러너는 mock)", () => {
     const body = await callRoute();
     expect(route.runnerInput).toBeNull();
     expect(body.requested).toBe(0);
+  });
+
+  it("P-6 인증 실패 → 401 · 러너 0 · 기록 0", async () => {
+    route.authOk = false;
+    route.rows = [row(A)];
+    await callRoute();
+    expect(lastStatus).toBe(401);
+    expect(route.runnerInput).toBeNull();
+    expect(route.recordCalls).toBe(0);
+  });
+
+  it("P-7 다른 workspace 의 snapshotId · 잘못된 snapshotId → 404 · 러너 0 · 기록 0", async () => {
+    route.rows = [row(A)];
+    for (const id of ["33333333-3333-3333-3333-333333333333", "not-a-uuid"]) {
+      await callRoute(id);
+      expect(lastStatus).toBe(404);
+    }
+    expect(route.runnerInput).toBeNull();
+    expect(route.recordCalls).toBe(0);
+  });
+
+  it("P-8 서버 측 상한 — 저장 행 25개여도 러너에는 20개만", async () => {
+    route.rows = Array.from({ length: 25 }, (_, i) => row(`https://donokids.com/shop/shopdetail.html?branduid=${1000 + i}`));
+    const body = await callRoute();
+    expect((route.runnerInput?.candidateUrls as string[]).length).toBe(20);
+    expect(body.skipped.overLimit).toBe(5);
+  });
+
+  it("P-9 접속 실패(증거 0) → 기록 호출 0", async () => {
+    route.rows = [row(A)];
+    route.evidence = [];
+    const body = await callRoute();
+    expect(route.recordCalls).toBe(0);
+    expect(body).toMatchObject({ observed: 0, recorded: 0 });
+  });
+
+  it("P-10 같은 상품 반복 호출 — 같은 URL 키로만 기록(새 URL·새 출처 0)", async () => {
+    route.rows = [row(A, { source: "DOMESTIC_LISTING" })];
+    route.evidence = [ev(A)];
+    await callRoute();
+    await callRoute();
+    expect(route.recorded.map((c) => [c.candidateUrl, c.source])).toEqual([
+      [A, "DOMESTIC_LISTING"],
+      [A, "DOMESTIC_LISTING"],
+    ]);
   });
 });
