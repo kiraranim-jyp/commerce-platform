@@ -353,3 +353,56 @@ describe("목록 자격 — 같은 gate", () => {
     expect(evaluateCandidateEligibility({ ...input, candidateBrandSource: "TITLE_ALIAS" }).reasons).not.toContain("CODE_LINK");
   });
 });
+
+describe("HUMAN-SAME-GET-01 — 사람 SAME 우선순위(CPO 계약 1~6 · 실제 MI 경로)", () => {
+  it("H-1 제목 브랜드 정규화(사람 판정 없음) → 시스템 CODE_CONFIRMED 불인정 · 셀러 확인 필요로 빠진다", async () => {
+    review({});
+    const r = await restore();
+    expect(included(r)).toEqual([]);
+  });
+  it("H-2 같은 스냅샷의 사람 SAME → 제목 정규화가 막혀도 사람 판정으로 집계(가격·관측 시각 그대로)", async () => {
+    review({ human: "SAME" });
+    const before = JSON.stringify(tables.candidate_reviews);
+    const r = await restore();
+    expect(included(r)).toEqual([138_000]);
+    expect(JSON.stringify(tables.candidate_reviews)).toBe(before);
+    expect(writes.filter((w) => w.includes("candidate_reviews"))).toEqual([]);
+  });
+  it("H-3 사람 SAME 은 스냅샷 범위 — 다른 스냅샷의 같은 URL 사람 SAME 은 이 스냅샷에 적용되지 않는다", async () => {
+    review({ url: "https://seller-test.co.kr/shop/shopdetail.html?branduid=1" });
+    (tables.candidate_reviews ??= []).push({
+      ...(tables.candidate_reviews[0] as Record<string, unknown>),
+      id: "other-snap",
+      snapshot_id: "00000000-0000-4000-8000-0000000000ff",
+      human_verdict: "SAME",
+    });
+    expect(included(await restore())).toEqual([]);
+  });
+  it("H-4 사람 DIFFERENT → 기존대로 차단", async () => {
+    review({ human: "DIFFERENT" });
+    expect(included(await restore())).toEqual([]);
+  });
+  it("H-5 GET(재방문)과 POST(새 분석)의 사람 판정 결과가 같다", async () => {
+    review({ human: "SAME" });
+    const get = included(await restore());
+    seed();
+    tables.candidate_reviews = [];
+    const basis = resolveDomesticAggregationProvenance({
+      matchTruth: "TEXT_CONFIRMED",
+      crossSellerVerdict: "SAME",
+      identityBasis: "BRAND_NAME",
+      ceoConfirmedSame: true,
+      judgementBlockers: [],
+    } as never).basis;
+    expect(basis).toBe("SELLER_CONFIRMED");
+    const post = (await computeMarketIntelligence(SNAP, WS, [
+      {
+        source: "DOMESTIC_LISTING", domain: DOMAIN, title: DONO_TITLE, discoveredUrl: `https://${DOMAIN}/p/KR`, market: "KR", basis: "KR_TLD",
+        priceAmount: 138_000, priceCurrency: "KRW", priceKrw: 138_000, priceStatus: "VERIFIED_CURRENT", priceTier: "COMPARISON",
+        matchTruth: "TEXT_CONFIRMED", crossSellerVerdict: "SAME", crossSellerBlockers: [], domesticAggregationBasis: basis,
+        ceoConfirmedSame: true, soldOut: null,
+      },
+    ] as never)) as Record<string, any>;
+    expect(included(post)).toEqual(get);
+  });
+});

@@ -329,13 +329,21 @@ export function savedCandidateRowsToEvidence(
        *    않는다(CPO ③: 「실제 근거가 확인된 조합에만 자격을 부여한다」).
        * 🔴 **소급 재계산이 아니다** — 저장된 행을 고치지 않고, 이번 응답에서
        *    그 행을 금액 근거로 쓸지만 가른다(CPO ④⑤).
-       * 🔴 사람 확정(`ceoConfirmedSame`·`verified`)은 복원 매퍼가 **선택하지 않는다**
-       *    ⟹ 여기서 지어내지 않고 넘기지 않는다(Known Unknown 으로 보고한다).
+       * 🔴 관리자 승인(`verified`)은 복원 매퍼가 **선택하지 않는다** ⟹ 지어내지 않는다.
+       *    사람 SAME(`ceoConfirmedSame` · 이 스냅샷 행)은 아래 HUMAN-SAME-GET-01 이 POST 와 같은 근거로 읽는다.
        */
       /**
        * 🔵 MI-CODE-06 — 저장된 사람 판정이 DIFFERENT 면 POST(`resolveDomesticAggregationProvenance`)와
        *    **같은 근거** `SELLER_DIFFERENT` 로 둔다 ⟹ 국내 집계에서 `BASIS_SELLER_DIFFERENT` 로 빠진다.
        * 🔴 사람 SAME 은 넘기지 않는다(정책 불변) · 그 외는 기존 계산 그대로다.
+       */
+      /**
+       * 🔵 HUMAN-SAME-GET-01(CPO 2026-12-25) — 사람 SAME 우선순위를 POST 와 맞춘다.
+       *    POST 는 같은 스냅샷의 사람 SAME(`verifiedSameUrlKeys` · snapshot_id + URL)을 `SELLER_CONFIRMED` 로 둔다.
+       *    GET 은 그 칸(`ceoConfirmedSame` · 이 스냅샷 행의 human_verdict)을 들고 있으면서 읽지 않았다(MI-CODE-06 의
+       *    범위 제한) ⟹ 같은 상품이 재방문과 새 분석에서 다르게 집계됐다.
+       * 🔴 범위는 **이 스냅샷 행** 뿐이다(상품코드 단위 확장 0) · 사람 DIFFERENT 가 먼저다 · 시스템 판정은 그대로다.
+       * 🟢 분기를 늘리지 않고 owner(`resolveStoredLinkAggregationBasis`)에 저장값을 넘긴다(S2-1 C-4).
        */
       domesticAggregationBasis: r.ceoConfirmedDifferent === true
         ? "SELLER_DIFFERENT"
@@ -343,6 +351,8 @@ export function savedCandidateRowsToEvidence(
         matchTruth: r.matchTruth as GeminiTransientEvidence["matchTruth"],
         /** 🔵 CORE SPRINT 3 후속 — 저장 verdict SAME 만 함께 읽는다(그 외 verdict 는 결과 불변). */
         crossSellerVerdict: r.crossSellerVerdict,
+        /** 🔵 HUMAN-SAME-GET-01 — 이 스냅샷 행의 사람 SAME(저장값)을 owner 에 넘긴다 · 판단은 owner 가 한다. */
+        ceoConfirmedSame: r.ceoConfirmedSame === true,
         /** 🔴 MI-STOCK-CODE-01 — 저장분 사유는 conflicts 칸에 합쳐져 있다(saved-candidate-rows). */
         judgementBlockers: [
           ...(r.crossSellerBlockers ?? []),
