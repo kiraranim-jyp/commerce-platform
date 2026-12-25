@@ -205,11 +205,13 @@ describe("A. 🔴 사람 판정 저장(비파괴 · stub)", () => {
 
     const up = lastOp("update");
     expect(up?.table).toBe("candidate_reviews");
-    /** 🔴🔴 **정확히 넷** — 하나라도 더 실리면 WU-131 양방향 계약이 깨진다. */
+    /**
+     * 🔴🔴 **정확히 셋** — 하나라도 더 실리면 WU-131 양방향 계약이 깨진다.
+     * 🔵 LAST-SEEN-AT-VERDICT-GUARD(#72) — `last_seen_at`(가격 관측 시각)은 판정이 쓰지 않는다(넷 → 셋).
+     */
     expect(Object.keys(up?.payload as object).sort()).toEqual([
       "human_note",
       "human_verdict",
-      "last_seen_at",
       "reviewed_at",
     ]);
     /** 🔴 UPDATE 경로에는 **맥락을 쓰지 않는다** — 기존 행의 운영 산출이 정답이다. */
@@ -276,10 +278,12 @@ describe("A. 🔴 사람 판정 저장(비파괴 · stub)", () => {
       "candidate_title",
       "market",
       "image_url",
-      "price_amount",
-      "price_currency",
     ]) {
       expect(Object.keys(ins)).toContain(col);
+    }
+    /** 🔵 LAST-SEEN-AT-VERDICT-GUARD v2(#72) — 판정이 만든 새 행은 가격 관측 행이 아니다(가격 칸 0 · 관측 시각 0). */
+    for (const col of ["price_amount", "price_currency", "last_seen_at"]) {
+      expect(Object.keys(ins)).not.toContain(col);
     }
     /**
      * 🔴🔴 **이 넷은 실리지 않는다** — `reviewContextOf`(MarketPriceComparison)가
