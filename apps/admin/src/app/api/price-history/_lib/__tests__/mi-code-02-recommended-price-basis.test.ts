@@ -195,7 +195,8 @@ describe("MI-CODE-02 C — 배선(소스 앵커 · 주석 제외)", () => {
     const f = flat(WS);
     expect(f).toContain("if (costUnresolvedForRecommendation) return null;");
     /** 🔵 MI-COST-BASIS-PARITY-01 — 「서버 관측 + 환율이 있을 때만 서버」 규칙이 owner `resolveDisplayCostBasis` 로 옮겨졌다(상세 계산·예상 이익과 같이 쓴다). 규칙은 그대로다. */
-    expect(f).toContain("resolveDisplayCostBasis(serverCostInput, marketComparison?.costUnresolvedReason ?? null)");
+    /** 🔵 MI-COST-BASIS-LOADING-01 — 세 번째 인자(로딩)가 더해졌다. 미확정 → 서버 → 스냅샷 규칙은 그대로다. */
+    expect(f).toContain("resolveDisplayCostBasis(serverCostInput, marketComparison?.costUnresolvedReason ?? null, { loading: costBasisLoading })");
     expect(f).toContain('const fromServer = displayCostBasis.kind === "SERVER" ? displayCostBasis : null;');
     expect(flat(readFileSync(path.join(__dirname, "..", "..", "..", "..", "pipeline", "commerce", "cost-basis.ts"), "utf8"))).toContain(
       "if (serverCostInput != null && serverCostInput.exchangeRate != null",
