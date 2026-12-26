@@ -1,4 +1,4 @@
-import { AsyncLocalStorage } from "node:async_hooks";
+import type { AsyncLocalStorage } from "node:async_hooks";
 
 /**
  * 🔵 MI-ORIGIN-REQUEST-BOUND-01(CPO 2026-12-26) — **실제 HTTP 시도 수** 를 세고 상한에서 막는 «요청 범위» 예산.
@@ -48,7 +48,18 @@ export class OutboundBudgetExceededError extends Error {
  */
 let budgetStoreInstance: AsyncLocalStorage<OutboundBudget> | undefined;
 function budgetStore(): AsyncLocalStorage<OutboundBudget> {
-  return (budgetStoreInstance ??= new AsyncLocalStorage<OutboundBudget>());
+  if (budgetStoreInstance) return budgetStoreInstance;
+  /**
+   * 🔴 정적 import 를 두지 않는다 — `node:async_hooks` 는 브라우저 대체가 없어 클라이언트 번들 그래프에 닿기만 해도
+   *    빌드가 실패한다(Preview 실측 2회). 서버 런타임(Node 24.x)에서 내장 모듈을 직접 받는다.
+   * 🔴 받지 못하면 조용히 예산 없이 돌지 않고 **던진다** — 상한 없는 요청보다 요청 0 이 안전하다.
+   */
+  const mod = (globalThis as { process?: { getBuiltinModule?: (id: string) => unknown } }).process?.getBuiltinModule?.("node:async_hooks") as
+    | { AsyncLocalStorage: new <T>() => AsyncLocalStorage<T> }
+    | undefined;
+  if (!mod?.AsyncLocalStorage) throw new Error("outbound budget requires node:async_hooks (server runtime)");
+  budgetStoreInstance = new mod.AsyncLocalStorage<OutboundBudget>();
+  return budgetStoreInstance;
 }
 
 export function createOutboundBudget(limit: number): OutboundBudget {
@@ -61,7 +72,8 @@ export function runWithOutboundBudget<T>(budget: OutboundBudget, fn: () => Promi
 }
 
 export function currentOutboundBudget(): OutboundBudget | undefined {
-  return budgetStore().getStore();
+  /** 범위가 한 번도 열리지 않았으면 저장소를 만들 필요가 없다 — 일반 경로는 내장 모듈을 건드리지 않는다. */
+  return budgetStoreInstance?.getStore();
 }
 
 export function remainingOutboundAttempts(budget: OutboundBudget): number {
@@ -82,7 +94,7 @@ function targetLabel(url: string): string {
  * 범위 안이면 1회를 세고 기록 칸을 돌려준다 — 상한이면 세지 않고 던진다.
  */
 export function chargeOutboundAttempt(url: string): OutboundAttemptRecord | null {
-  const budget = budgetStore().getStore();
+  const budget = budgetStoreInstance?.getStore();
   if (!budget) return null;
   if (budget.attempts >= budget.limit) {
     budget.blocked += 1;
@@ -96,7 +108,7 @@ export function chargeOutboundAttempt(url: string): OutboundAttemptRecord | null
 
 /** 범위 안이면 같은 키를 한 번만 실행한다. 범위 밖이면 매번 그대로 실행한다(기존 동작). */
 export function memoizeInOutboundBudget<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const budget = budgetStore().getStore();
+  const budget = budgetStoreInstance?.getStore();
   if (!budget) return fn();
   const hit = budget.memo.get(key);
   if (hit) return hit as Promise<T>;
