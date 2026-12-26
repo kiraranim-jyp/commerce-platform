@@ -80,12 +80,22 @@ describe("WU-150 G — 공급·배선 (소스 앵커)", () => {
     expect(call).toBeLessThan(cont);
   });
 
-  it("G-4 🔴 **복원 경로는 승격하지 않는다** — 저장된 등급을 그대로 쓴다", () => {
+  /**
+   * 🔵 MI-SELLER-VERDICT-TO-PRICE-01(CPO 2026-12-27 작업지시 「판정 저장·재조회 간 불일치 수정」) — WU-153 F4 를 닫는다.
+   *    전: 복원 경로는 저장 등급 그대로 ⟹ 같은 스냅샷이 재진입에서만 CASE D 로 내려갔다(POST 와 불일치).
+   *    지금: 복원 경로도 **같은 owner**(priceTierWithVerifiedSame)를 부르고, 자격은 **이 스냅샷 행의 사람 SAME** 뿐이다.
+   */
+  it("G-4 🔵 복원 경로는 POST 와 같은 owner 로만 승격한다 — 이 스냅샷 행의 사람 SAME 하나가 입력이다", () => {
     const at = MI.indexOf("function savedCandidateRowsToEvidence");
     expect(at).toBeGreaterThan(0);
-    const body = MI.slice(at, at + 1400);
-    expect(body).toMatch(/priceTier\s*:\s*r\.priceTier/);
-    expect(body).not.toContain("priceTierWithVerifiedSame");
+    const body = MI.slice(at, at + 1600);
+    expect(body).toContain("priceTierWithVerifiedSame(");
+    expect(body).toMatch(/autoTier:\s*r\.priceTier/);
+    expect(body.replace(/\s+/g, " ")).toContain(
+      "verifiedSameUrlKeys: r.ceoConfirmedSame === true ? [reviewKey(r.discoveredUrl)] : []",
+    );
+    /** 🔴 상품코드 단위(재사용 SAME) 집합을 가격 자격으로 넘기지 않는다(CORE-2AA 스냅샷 한정). */
+    expect(body).not.toContain("sameKeys");
   });
 
   it("G-5 🟢 EXACT 는 `exactShopRecords` 로, 그것이 `domesticBasis` 가 된다", () => {

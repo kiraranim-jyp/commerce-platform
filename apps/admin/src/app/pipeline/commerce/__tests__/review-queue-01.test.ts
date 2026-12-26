@@ -186,7 +186,8 @@ describe("REVIEW-QUEUE-01 — 비교목록표", () => {
 
   it("F-1 🔴 라벨에 내부 토큰(tier·matchTruth)이 노출되지 않는다", () => {
     const labels = Object.values(REVIEW_REASON_LABEL);
-    expect(labels).toHaveLength(5);
+    /** 🔵 MI-SELLER-VERDICT-TO-PRICE-01 — 「판매자 확인 필요」 하나가 더해졌다(5 → 6). */
+    expect(labels).toHaveLength(6);
     for (const l of labels) {
       for (const token of ["SAME", "PRESUMED", "SIMILAR", "UNKNOWN", "CONFLICT", "EXACT", "COMPARISON", "TRUTH"]) {
         expect(l, `🔴 「${l}」에 내부 토큰 ${token} 이 들어갔다`).not.toContain(token);
