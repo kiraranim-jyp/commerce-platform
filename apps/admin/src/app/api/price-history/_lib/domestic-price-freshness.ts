@@ -45,8 +45,15 @@ export function isLegacyLinkVerdictBlocked(crossSellerVerdict: string | null | u
   return crossSellerVerdict != null && crossSellerVerdict !== "SAME";
 }
 
-/** 현재 집계에서 빠진 저장 링크 가격(과거 참고가격) — 사유는 둘 다 적는다. */
-export type DomesticLinkReferenceReason = "STALE" | "NOT_SAME_VERDICT";
+/**
+ * 현재 집계에서 빠진 저장 링크 가격(과거 참고가격) — 사유는 해당하는 것을 전부 적는다.
+ * 🔵 DOMESTIC-EVIDENCE-RECOVERY-01 — 기존 자격 판정 결과를 «화면 사유» 로 옮긴 둘을 더했다(새 판정 0):
+ *   SELLER_INELIGIBLE  등록부 자격(`judgeLinkSourceDomesticMarketEligibility`)이 ELIGIBLE 이 아니다(비활성·미등록·GLOBAL·조회 불가)
+ *   BASIS_INSUFFICIENT 식별 근거(`qualifiesForDomesticPriceAggregation`)가 가격 집계 자격에 못 미친다
+ *   🔴 전에는 이 둘이 응답에서 «통째로» 사라져 화면이 「국내 후보가 없습니다」로 읽혔다(실측: Stamp Bloom 저장 링크 ₩202,000).
+ *   🔴 집계 자격은 그대로다 — 이 줄은 현재 시장가격·마진에 들어가지 않는다.
+ */
+export type DomesticLinkReferenceReason = "STALE" | "NOT_SAME_VERDICT" | "SELLER_INELIGIBLE" | "BASIS_INSUFFICIENT";
 
 export interface DomesticPriceEvidenceItem {
   sellerLabel: string;
@@ -61,6 +68,8 @@ export interface DomesticPriceEvidenceItem {
 export interface DomesticLinkReferenceItem extends DomesticPriceEvidenceItem {
   reasons: DomesticLinkReferenceReason[];
   crossSellerVerdict: string | null;
+  /** SELLER_INELIGIBLE 일 때 등록부 자격 값 그대로(DISABLED · NOT_REGISTERED · GLOBAL · REGISTRY_UNAVAILABLE). */
+  sourceEligibility?: string | null;
 }
 
 /** URL 당 최신 관측 하나만 남긴다(같은 링크의 과거 행을 여러 줄로 세지 않는다). */

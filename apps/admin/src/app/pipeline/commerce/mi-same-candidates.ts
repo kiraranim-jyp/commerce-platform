@@ -2682,9 +2682,15 @@ export interface DomesticPriceEvidenceItemView {
   ageDays: number | null;
   origin: "SAVED_LINK" | "CANDIDATE" | "NAVER";
 }
+/** 서버 `DomesticLinkReferenceReason` 그대로. */
+export type DomesticLinkReferenceReasonView = "STALE" | "NOT_SAME_VERDICT" | "SELLER_INELIGIBLE" | "BASIS_INSUFFICIENT";
+export type DomesticLinkReferenceView = DomesticPriceEvidenceItemView & {
+  reasons: readonly DomesticLinkReferenceReasonView[];
+  sourceEligibility?: string | null;
+};
 export interface DomesticPriceEvidenceView {
   included: readonly DomesticPriceEvidenceItemView[];
-  linkReference: readonly (DomesticPriceEvidenceItemView & { reasons: readonly ("STALE" | "NOT_SAME_VERDICT")[] })[];
+  linkReference: readonly DomesticLinkReferenceView[];
 }
 
 /** 경과일 문구 — 모르면 적지 않는다. */
@@ -2699,9 +2705,30 @@ export function domesticSavedLinkIncludedText(x: DomesticPriceEvidenceItemView):
 }
 
 /** 🔵 MI-CODE-03 — 과거 참고가격 한 줄. 🔴 현재 시장가격·마진이 아니라는 사실을 같은 줄에 적는다. */
-export function domesticLinkReferenceText(
-  x: DomesticPriceEvidenceItemView & { reasons: readonly ("STALE" | "NOT_SAME_VERDICT")[] },
-): string {
+/** 등록부 자격 → 셀러 문장(내부 토큰을 노출하지 않는다). */
+const SOURCE_INELIGIBLE_TEXT: Record<string, string> = {
+  DISABLED: "국내 가격 비교에 쓰지 않도록 꺼 둔 판매처라",
+  NOT_REGISTERED: "등록되지 않은 판매처라",
+  GLOBAL: "해외 판매처로 분류된 판매처라",
+  REGISTRY_UNAVAILABLE: "판매처 등록 정보를 확인하지 못해",
+};
+
+export function domesticLinkReferenceText(x: DomesticLinkReferenceView): string {
+  /**
+   * 🔵 DOMESTIC-EVIDENCE-RECOVERY-01 — 판매처 자격 · 식별 근거 사유. 있으면 그것이 첫 사유다.
+   *    🔴 30일이 지나지 않았으면 「과거」라고 적지 않는다(현재 관측인데 집계 자격이 없는 것이다).
+   */
+  const seller = x.reasons.includes("SELLER_INELIGIBLE");
+  const basis = x.reasons.includes("BASIS_INSUFFICIENT");
+  if (seller || basis) {
+    const parts: string[] = [];
+    if (seller) parts.push(SOURCE_INELIGIBLE_TEXT[x.sourceEligibility ?? ""] ?? "국내 가격 비교 자격이 없는 판매처라");
+    if (basis) parts.push("동일상품 근거가 가격 비교 기준에 못 미쳐");
+    if (x.reasons.includes("NOT_SAME_VERDICT")) parts.push("동일상품으로 확정되지 않았고");
+    if (x.reasons.includes("STALE")) parts.push("관측 후 30일이 지나");
+    const label = x.reasons.includes("STALE") ? "과거 참고가격" : "참고가격";
+    return `${label} ${x.sellerLabel} ₩${x.priceKrw.toLocaleString("ko-KR")}${evidenceAgeText(x.ageDays)} — ${parts.join(" ")} 현재 시장가격·마진에는 반영되지 않습니다`;
+  }
   const notSame = x.reasons.includes("NOT_SAME_VERDICT");
   const stale = x.reasons.includes("STALE");
   const why =

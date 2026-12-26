@@ -4396,6 +4396,7 @@ export function CommerceWorkspace({
                       product={product}
                       recommendedPriceKrw={recommendedPriceKrw}
                       costLoading={displayCostBasis.kind === "LOADING"}
+                      costUnresolvedReason={displayCostBasis.kind === "UNRESOLVED" ? displayCostBasis.reason : null}
                       onUpdateSalePriceKrw={updateSalePriceKrw}
                       /* 🔵🔵 UXC-⑥ UX(CEO 지시 2026-11-14) — "왜 이 값인가"의 답을
                          **여기서 펼친다.** 전에는 `onOpenPriceCalculation` 으로
