@@ -126,6 +126,7 @@ import {
   isDomesticObservationFresh,
   isLegacyLinkVerdictBlocked,
   latestPerUrl,
+  summarizeLastSearchRun,
   type DomesticLinkReferenceItem,
   type DomesticLinkReferenceReason,
   type DomesticPriceEvidenceItem,
@@ -2471,7 +2472,12 @@ export async function computeMarketIntelligence(
      * 🔵🔵 MI-CODE-03 C — 국내 가격 숫자의 단일 근거(`included` = 현재 집계에 들어간 판매처 · 위 `domesticCompetition` 과 같은 집합)
      *    와 현재 집계에서 빠진 저장 링크 가격(`linkReference` = 과거 참고가격 · 30일 초과 또는 SAME 아닌 레거시 판정).
      */
-    domesticPriceEvidence: { included: domesticPriceEvidenceIncluded, linkReference: domesticLinkReference },
+    domesticPriceEvidence: {
+      included: domesticPriceEvidenceIncluded,
+      linkReference: domesticLinkReference,
+      /** 🔵 DOMESTIC-EVIDENCE-CONTINUITY-01 — 마지막 후보 검색 기록 요약(관측 · 판정 입력 아님). */
+      lastSearch: summarizeLastSearchRun((snapshot.workspace as { searchRun?: unknown }).searchRun),
+    },
     /**
      * 🔴🔴 MI-020 §5/§6 — **해외 가격의 「읽는 쪽」.** 통화별로만 모으고
      *    **환산하지 않는다.** 🔴 위 국내 판정·원가·마진은 이 칸을 **읽지 않는다** —

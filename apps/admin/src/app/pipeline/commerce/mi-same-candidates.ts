@@ -2688,9 +2688,45 @@ export type DomesticLinkReferenceView = DomesticPriceEvidenceItemView & {
   reasons: readonly DomesticLinkReferenceReasonView[];
   sourceEligibility?: string | null;
 };
+export interface LastSearchView {
+  at: string | null;
+  failed: boolean;
+  httpStatus: number | null;
+  candidates: { KR: number; OVERSEAS: number };
+}
 export interface DomesticPriceEvidenceView {
   included: readonly DomesticPriceEvidenceItemView[];
   linkReference: readonly DomesticLinkReferenceView[];
+  /** 서버가 실어 보낸 마지막 후보 검색 요약. undefined = 서버가 보내지 않았다(문장 없음) · null = 기록 없음. */
+  lastSearch?: LastSearchView | null;
+}
+
+/** KST 날짜(YYYY-MM-DD). 읽을 수 없으면 null. */
+function kstDate(iso: string | null): string | null {
+  if (!iso) return null;
+  const t = new Date(iso).getTime();
+  if (!Number.isFinite(t)) return null;
+  return new Date(t + 9 * 3600_000).toISOString().slice(0, 10);
+}
+
+/**
+ * 🔵 DOMESTIC-EVIDENCE-CONTINUITY-01 — 후보 목록이 비었을 때 «왜» 를 사실대로 가른다.
+ *    「후보 없음」 은 검색이 정상 실행되고 그 시장 후보가 0 일 때만 말한다.
+ *    🔴 검색 실패·기록 없음을 「후보 없음」 으로 적지 않는다(부재 ≠ 미확인).
+ */
+export function lastSearchEmptyText(lastSearch: LastSearchView | null | undefined, market: "KR" | "OVERSEAS"): string | null {
+  if (lastSearch === undefined) return null;
+  const label = market === "KR" ? "국내" : "해외";
+  if (lastSearch === null) return `저장된 후보 검색 기록이 없어 ${label} 후보가 실제로 없는지는 확인되지 않았습니다.`;
+  const d = kstDate(lastSearch.at);
+  const when = d ? `마지막 후보 검색(${d})` : "마지막 후보 검색";
+  const n = lastSearch.candidates[market];
+  if (lastSearch.failed) {
+    const tail = n > 0 ? ` 같은 조사에서 다른 경로로 모은 ${label} 후보 ${n}건은 저장된 후보가 아니라 이 목록에 없습니다.` : "";
+    return `${when}이 실패해 ${label} 후보가 실제로 없는지는 확인되지 않았습니다.${tail}`;
+  }
+  if (n > 0) return `${when}에서 ${label} 후보 ${n}건을 모았지만, 저장된 동일상품 후보가 아니라 이 목록에 없습니다.`;
+  return `${when}은 정상 실행됐고 ${label} 후보를 찾지 못했습니다.`;
 }
 
 /** 경과일 문구 — 모르면 적지 않는다. */
