@@ -25,6 +25,13 @@ import {
   probeAdditionalMarkets,
   type SourcePriceVerification,
 } from "@commerce/crawler";
+/** 🔴 barrel 이 아니라 하위 경로로 가져온다 — `node:async_hooks` 가 클라이언트 번들 그래프에 들어가지 않게 한다. */
+import {
+  createOutboundBudget,
+  runWithOutboundBudget,
+  remainingOutboundAttempts,
+  type OutboundAttemptRecord,
+} from "@commerce/crawler/src/rate-limit/outbound-budget";
 import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { getSnapshotRaw } from "../../snapshots/_lib/snapshot";
 import { runPriceCheck, type OriginCheckNetwork } from "./run-price-check";
@@ -39,6 +46,21 @@ import { computeMarketIntelligence } from "./market-intelligence";
 /** 한 번에 받는 상품 수 상한(파일럿 승인 범위 15). */
 export const MAX_ORIGIN_RECHECK_SNAPSHOTS = 15;
 
+/**
+ * 🔵 MI-ORIGIN-REQUEST-BOUND-01(CPO 2026-12-26) — 실행 1회의 **실제 outbound HTTP 시도** 상한(원본 사이트 요청).
+ *    리다이렉트 홉 · 실패한 요청도 1회로 센다. 상한에 닿으면 그 뒤 요청은 **보내지 않는다**(crawler 예산이 막는다).
+ *    🔴 환율 API 는 이 예산이 아니다 — 별도 상한(1 + 처리 상품 수)으로 승인된다.
+ */
+export const MAX_ORIGIN_RECHECK_HTTP_ATTEMPTS = 32;
+/**
+ * 아직 부르지 않은 원본 URL 하나를 처리하는 데 필요한 최악의 요청 수.
+ *   원본가 검증 ≤2(언어 유지 경로 + 로케일 제거 경로) + 원본·한국 시장 ≤3(+ 언어 경로 보조 1) + 스토어 정보 ≤1(같은 스토어면 0)
+ *   = 6 + 1. 남은 예산이 이보다 적으면 **그 상품을 시작하지 않는다** — 중간에 막혀 실패 묶음이 기록되지 않게.
+ */
+export const ORIGIN_RECHECK_PER_URL_RESERVE = 7;
+/** 검증 뒤 원본·한국 시장 조회를 시작하기 전에 남아 있어야 하는 최소 요청 수(원본 시장 + 한국 시장 + 언어 경로 보조). */
+export const ORIGIN_RECHECK_PROBE_RESERVE = 3;
+
 export interface OriginRecheckNetworkBase extends OriginCheckNetwork {
   verifySourcePriceDirect: typeof verifySourcePriceDirect;
 }
@@ -46,7 +68,12 @@ export interface OriginRecheckNetworkBase extends OriginCheckNetwork {
 export const DEFAULT_ORIGIN_RECHECK_NETWORK: OriginRecheckNetworkBase = {
   verifySourcePriceDirect: (url) => verifySourcePriceDirect(url),
   probeOriginAndKrMarkets: (url) => probeOriginAndKrMarkets(url),
-  probeAdditionalMarkets: (url, codes) => probeAdditionalMarkets(url, codes),
+  /**
+   * 🔴 MI-ORIGIN-REQUEST-BOUND-01 — 이 경로에서는 **추가 시장(8개) 조회를 하지 않는다**(HTTP 0 · 관측 행 0).
+   *    추가 시장 관측(MARKET_PROBE)은 원가 계산에 쓰이지 않는다(`selectCostBasisOriginObservations` 가 원가 후보에서 뺀다).
+   *    🟢 /check 와 일반 수집의 추가 시장 조회는 그대로다(이 기본 네트워크는 이 경로만 쓴다).
+   */
+  probeAdditionalMarkets: async () => [],
   fetchLiveExchangeRates: () => fetchLiveExchangeRates(),
 };
 
@@ -160,7 +187,8 @@ export function shouldPreserveExistingCost(before: { state: OriginCostState }, v
 export interface OriginRecheckItem {
   snapshotId: string;
   sourceUrl: string | null;
-  outcome: "RECORDED" | "PRESERVED_EXISTING" | "NO_RESULT" | "ERROR" | "NOT_FOUND";
+  /** `BUDGET_STOPPED` — HTTP 상한 때문에 시작하지 않았거나(요청 0 · 쓰기 0) 검증 중 막혀 기록하지 않았다. */
+  outcome: "RECORDED" | "PRESERVED_EXISTING" | "NO_RESULT" | "ERROR" | "NOT_FOUND" | "BUDGET_STOPPED";
   verification: SourcePriceVerification["status"] | null;
   savedCount: number;
   errors: string[];
@@ -182,12 +210,38 @@ export interface OriginRecheckItem {
   } | null;
 }
 
+export interface OriginRecheckHttpSummary {
+  limit: number;
+  /** 실제로 보낸 원본 사이트 HTTP 요청 수(리다이렉트 홉 · 실패 포함). */
+  attempts: number;
+  /** 상한 때문에 보내지 않은 요청 수. */
+  blocked: number;
+  /** 요청별 대상(호스트+경로)과 응답 상태. */
+  records: OutboundAttemptRecord[];
+}
+
 export async function runOriginOnlyRecheck(input: {
   workspaceId: string;
   snapshotIds: readonly string[];
   network?: OriginRecheckNetworkBase;
-}): Promise<{ items: OriginRecheckItem[]; counts: OriginRecheckCallCounts }> {
+  /** 테스트 전용 — 기본은 승인 상한 `MAX_ORIGIN_RECHECK_HTTP_ATTEMPTS`. */
+  httpLimit?: number;
+}): Promise<{ items: OriginRecheckItem[]; counts: OriginRecheckCallCounts; http: OriginRecheckHttpSummary }> {
+  const budget = createOutboundBudget(input.httpLimit ?? MAX_ORIGIN_RECHECK_HTTP_ATTEMPTS);
+  const result = await runWithOutboundBudget(budget, () => runWithinBudget(input, budget));
+  return {
+    ...result,
+    http: { limit: budget.limit, attempts: budget.attempts, blocked: budget.blocked, records: [...budget.records] },
+  };
+}
+
+async function runWithinBudget(
+  input: { workspaceId: string; snapshotIds: readonly string[]; network?: OriginRecheckNetworkBase },
+  budget: ReturnType<typeof createOutboundBudget>,
+): Promise<{ items: OriginRecheckItem[]; counts: OriginRecheckCallCounts }> {
   const { network, counts } = createSharedOriginNetwork(input.network ?? DEFAULT_ORIGIN_RECHECK_NETWORK);
+  /** 원본·한국 시장 조회까지 끝난 URL — 같은 URL 의 다음 상품은 메모를 쓰므로 요청이 0 이다. */
+  const probedUrls = new Set<string>();
   const ids = [...new Set(input.snapshotIds)].slice(0, MAX_ORIGIN_RECHECK_SNAPSHOTS);
   const items: OriginRecheckItem[] = [];
   for (const snapshotId of ids) {
@@ -201,13 +255,28 @@ export async function runOriginOnlyRecheck(input: {
       if (!snapshot) continue;
       const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
       item.sourceUrl = product.sourceUrl;
+      /** 🔴 아직 부르지 않은 URL 인데 남은 예산이 최악 요청 수보다 적으면 시작하지 않는다(요청 0 · 쓰기 0). */
+      if (!counts.requestedUrls.includes(product.sourceUrl) && remainingOutboundAttempts(budget) < ORIGIN_RECHECK_PER_URL_RESERVE) {
+        item.outcome = "BUDGET_STOPPED";
+        item.errors.push("HTTP_BUDGET_RESERVE");
+        continue;
+      }
+      const blockedBefore = budget.blocked;
       const { rates } = await network.fetchLiveExchangeRates();
       item.before = await readOriginCostState(snapshotId, rates);
       const verification = await network
         .verifySourcePriceDirect(product.sourceUrl)
         .catch((): SourcePriceVerification => ({ status: "PRICE_UNAVAILABLE", price: null, regularPrice: null }));
       item.verification = verification.status;
-      if (shouldPreserveExistingCost(item.before, verification.status)) {
+      if (budget.blocked > blockedBefore) {
+        /** 🔴 검증 요청이 상한에 막혔다 — 결과를 믿을 수 없으므로 아무것도 기록하지 않는다. */
+        item.outcome = "BUDGET_STOPPED";
+        item.errors.push("HTTP_BUDGET_BLOCKED_DURING_VERIFY");
+      } else if (!probedUrls.has(product.sourceUrl) && remainingOutboundAttempts(budget) < ORIGIN_RECHECK_PROBE_RESERVE) {
+        /** 🔴 검증은 끝났지만 시장 조회에 쓸 예산이 없다 — 조회가 막혀 실패 묶음이 기록되지 않게 시작하지 않는다. */
+        item.outcome = "BUDGET_STOPPED";
+        item.errors.push("HTTP_BUDGET_RESERVE_BEFORE_PRICE_CHECK");
+      } else if (shouldPreserveExistingCost(item.before, verification.status)) {
         item.outcome = "PRESERVED_EXISTING";
       } else {
         const priceInput = resolveOriginPriceInput(verification, {
@@ -222,9 +291,11 @@ export async function runOriginOnlyRecheck(input: {
           skipOriginFxObservation: priceInput.skipOriginFxObservation,
           network,
         });
+        probedUrls.add(product.sourceUrl);
         item.savedCount = result.savedCount;
         item.errors = result.errors;
         item.outcome = result.status === "SUCCESS" ? "RECORDED" : result.status === "NO_RESULT" ? "NO_RESULT" : "ERROR";
+        if (budget.blocked > blockedBefore) item.errors.push("HTTP_BUDGET_BLOCKED_DURING_PRICE_CHECK");
       }
       item.after = await readOriginCostState(snapshotId, rates);
       /** 실제 MI 계산 경로 — 상세 GET 과 같은 복원 경로 · 재고 조회 없음 · 열람 시각 갱신 없음. */

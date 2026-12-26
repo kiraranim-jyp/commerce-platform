@@ -8,6 +8,7 @@
  */
 
 import { fetchHtmlDirect } from "../utils/direct-html-fetch";
+import { chargeOutboundAttempt, currentOutboundBudget } from "./outbound-budget";
 /**
  * 🔴🔴 WU-025 — **outbound 목적지 경계.** WU-024 가 「셀러가 준 URL」을 입력으로
  *    받는 경로를 열었고, 그 URL 은 **이 함수를 통해** 서버의 HTTP 요청이 된다.
@@ -242,7 +243,10 @@ async function fetchGuarded(url: string, init?: RequestInit, opts?: { followRedi
     const hostname = verdict.url.hostname;
     const needsConnectGuard = !isIpLiteralHost(hostname);
     const hitsBefore = connectGuardHitsFor(hostname);
+    /** 🔵 MI-ORIGIN-REQUEST-BOUND-01 — 요청 범위 예산이 열려 있으면 실제 요청 1회를 센다(홉마다 · 상한이면 보내지 않고 던진다). 범위 밖이면 no-op. */
+    const attempt = chargeOutboundAttempt(target);
     const response = await fetch(target, { ...init, redirect: "manual", dispatcher } as RequestInit);
+    if (attempt) attempt.status = response.status;
     /** 🔴 `hitsBefore > 0` 이면 이미 검증된 IP 에 붙은 커넥션 재사용이다(keep-alive). */
     if (needsConnectGuard && hitsBefore === 0 && connectGuardHitsFor(hostname) === 0) {
       warnConnectGuardNotObserved(hostname);
@@ -284,6 +288,16 @@ export async function fetchOnceWithDomainRateLimit(url: string, init?: RequestIn
 export async function fetchWithDomainRateLimit(url: string, init?: RequestInit): Promise<Response> {
   const release = await acquireDomainSlot(url);
   try {
+    /**
+     * 🔵 MI-ORIGIN-REQUEST-BOUND-01 — **요청 범위 예산 안에서는 재요청하지 않는다.**
+     *    429 재요청 · 우회 경로(직접 스택) 재요청 · 헤더 초과 재요청 **전부 0** — 실패는 그 요청의 실패로 끝난다.
+     *    🟢 범위 밖(일반 수집 · /check · 등록 · 재고)은 아래 기존 경로 그대로다.
+     */
+    if (currentOutboundBudget()) {
+      const once = await fetchGuarded(url, init);
+      recordRateLimitResponse(url, once.status, once.headers.get("retry-after"));
+      return once;
+    }
     /**
      * 🔴🔴 WU-084 — **헤더 초과만** 직접 스택으로 되돌린다.
      *

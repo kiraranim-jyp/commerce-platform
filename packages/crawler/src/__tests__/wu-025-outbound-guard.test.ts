@@ -361,7 +361,10 @@ describe("⑤ 🔴 검사 없는 outbound 경로가 남아 있지 않다", () =>
     expect(assertAt).toBeGreaterThan(-1);
     expect(assertAt).toBeLessThan(fetchAt);
     /** 🔴 호출부는 가드 함수만 쓴다. */
-    expect((LIMITER.match(/fetchGuarded\(url, init\)/g) ?? []).length).toBe(2);
+    /** 🟢 MI-ORIGIN-REQUEST-BOUND-01 — 요청 범위 예산 안의 «재요청 없는 1회» 경로가 가드 호출부 하나를 더했다(2 → 3). 성질은 그대로 — 그 경로도 가드 함수만 쓴다. */
+    expect((LIMITER.match(/fetchGuarded\(url, init\)/g) ?? []).length).toBe(3);
+    const budgetPath = LIMITER.slice(LIMITER.indexOf("if (currentOutboundBudget()) {"));
+    expect(budgetPath.slice(0, budgetPath.indexOf("return once;"))).toContain("const once = await fetchGuarded(url, init);");
   });
 
   it("node:https 스택이 guardedLookup 을 꽂는다", () => {
