@@ -42,7 +42,14 @@ export class OutboundBudgetExceededError extends Error {
   }
 }
 
-const budgetStore = new AsyncLocalStorage<OutboundBudget>();
+/**
+ * 🔴 모듈 최상위에서 만들지 않는다 — 최상위 `new AsyncLocalStorage()` 는 부수효과라 번들러가 이 모듈을
+ *    떼어 내지 못하고, 클라이언트 번들이 `node:async_hooks` 를 요구하게 된다(Preview 빌드 실패 실측).
+ */
+let budgetStoreInstance: AsyncLocalStorage<OutboundBudget> | undefined;
+function budgetStore(): AsyncLocalStorage<OutboundBudget> {
+  return (budgetStoreInstance ??= new AsyncLocalStorage<OutboundBudget>());
+}
 
 export function createOutboundBudget(limit: number): OutboundBudget {
   if (!Number.isInteger(limit) || limit < 0) throw new Error("outbound budget limit must be a non-negative integer");
@@ -50,11 +57,11 @@ export function createOutboundBudget(limit: number): OutboundBudget {
 }
 
 export function runWithOutboundBudget<T>(budget: OutboundBudget, fn: () => Promise<T>): Promise<T> {
-  return budgetStore.run(budget, fn);
+  return budgetStore().run(budget, fn);
 }
 
 export function currentOutboundBudget(): OutboundBudget | undefined {
-  return budgetStore.getStore();
+  return budgetStore().getStore();
 }
 
 export function remainingOutboundAttempts(budget: OutboundBudget): number {
@@ -75,7 +82,7 @@ function targetLabel(url: string): string {
  * 범위 안이면 1회를 세고 기록 칸을 돌려준다 — 상한이면 세지 않고 던진다.
  */
 export function chargeOutboundAttempt(url: string): OutboundAttemptRecord | null {
-  const budget = budgetStore.getStore();
+  const budget = budgetStore().getStore();
   if (!budget) return null;
   if (budget.attempts >= budget.limit) {
     budget.blocked += 1;
@@ -89,7 +96,7 @@ export function chargeOutboundAttempt(url: string): OutboundAttemptRecord | null
 
 /** 범위 안이면 같은 키를 한 번만 실행한다. 범위 밖이면 매번 그대로 실행한다(기존 동작). */
 export function memoizeInOutboundBudget<T>(key: string, fn: () => Promise<T>): Promise<T> {
-  const budget = budgetStore.getStore();
+  const budget = budgetStore().getStore();
   if (!budget) return fn();
   const hit = budget.memo.get(key);
   if (hit) return hit as Promise<T>;

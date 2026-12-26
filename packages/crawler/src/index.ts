@@ -18,7 +18,6 @@ export type { StrategySource } from "./strategies/types";
 export * from "./comparison-search";
 export * from "./market-probe-result";
 export * from "./market-probe";
-export * from "./rate-limit/outbound-budget";
 export * from "./shopify-market-probe";
 export * from "./smallable-market-probe";
 export { fetchShopifyShopMeta, stripShopifyLocalePrefix, type ShopifyShopMeta } from "./shopify-product-json";

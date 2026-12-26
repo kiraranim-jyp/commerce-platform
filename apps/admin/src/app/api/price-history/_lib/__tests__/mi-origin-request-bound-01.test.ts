@@ -378,7 +378,7 @@ describe("CPO 추가 경계 4항", () => {
   });
 
   it("실행 범위 종료 — 실행이 끝나면 예산이 남지 않고(범위 밖) 다음 실행은 0부터 센다", async () => {
-    const { currentOutboundBudget } = await import("@commerce/crawler");
+    const { currentOutboundBudget } = await import("@commerce/crawler/src/rate-limit/outbound-budget");
     const r1 = await runOriginOnlyRecheck({ workspaceId: WS, snapshotIds: ["p01"] });
     expect(currentOutboundBudget()).toBeUndefined();
     const r2 = await runOriginOnlyRecheck({ workspaceId: WS, snapshotIds: ["p01"] });

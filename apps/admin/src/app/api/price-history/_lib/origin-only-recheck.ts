@@ -23,12 +23,15 @@ import {
   verifySourcePriceDirect,
   probeOriginAndKrMarkets,
   probeAdditionalMarkets,
+  type SourcePriceVerification,
+} from "@commerce/crawler";
+/** 🔴 barrel 이 아니라 하위 경로로 가져온다 — `node:async_hooks` 가 클라이언트 번들 그래프에 들어가지 않게 한다. */
+import {
   createOutboundBudget,
   runWithOutboundBudget,
   remainingOutboundAttempts,
   type OutboundAttemptRecord,
-  type SourcePriceVerification,
-} from "@commerce/crawler";
+} from "@commerce/crawler/src/rate-limit/outbound-budget";
 import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { getSnapshotRaw } from "../../snapshots/_lib/snapshot";
 import { runPriceCheck, type OriginCheckNetwork } from "./run-price-check";
