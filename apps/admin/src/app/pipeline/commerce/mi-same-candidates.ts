@@ -2,6 +2,7 @@
  * 🔵 SOURCING-CANDIDATE-UNIFIED-UX-1 ⑧ — 🔴 **금액 자격 술어의 owner 는 하나다.**
  *    집계기(`candidate-market.ts`)가 읽는 **그 집합** 을 화면도 읽는다(사본 0).
  */
+import type { DomesticAggregationBasis } from "@commerce/shared";
 import { isPriceDisqualifiedByObservedDifference } from "@/lib/price-disqualifying-blockers";
 import { PRICE_DISQUALIFYING_BLOCKERS } from "@/lib/price-disqualifying-blockers";
 /**
@@ -2663,10 +2664,38 @@ export function domesticPriceExclusionText(reason: string): string {
       return "국내 최저가 계산에 포함되지 않은 후보입니다";
     case "STALE_OVER_30_DAYS":
       return "관측 후 30일이 지나 현재 국내 최저가 계산에서 제외했습니다(과거 참고가격)";
-    default:
+    default: {
+      /**
+       * 🔵 MI-EXCLUSION-REASON-UI-PARITY-01 — 서버는 근거 부족 제외를 `BASIS_<근거>` 로 보낸다
+       *    (market-intelligence `domesticPriceEligibility.excluded`). 그 근거별로 서버 사유
+       *    (`DOMESTIC_AGGREGATION_EXCLUSION_REASON`)와 같은 뜻을 적는다 — 판매자 확인으로 열리는 근거는
+       *    「확인하면 반영될 수 있다」를 함께 알린다. 🔴 모르는 근거는 기존 문구 그대로(지어내지 않는다).
+       */
+      const basis = reason.startsWith("BASIS_") ? reason.slice("BASIS_".length) : null;
+      if (basis && Object.prototype.hasOwnProperty.call(BASIS_EXCLUSION_TEXT, basis)) {
+        return BASIS_EXCLUSION_TEXT[basis as ExcludedAggregationBasis];
+      }
       return "식별 근거가 부족해 국내 최저가 계산에서 제외했습니다";
+    }
   }
 }
+
+/** 집계에서 빠지는 근거 — `CODE_CONFIRMED`·`SELLER_CONFIRMED` 는 자격이라 제외 사유가 없다. */
+type ExcludedAggregationBasis = Exclude<DomesticAggregationBasis, "CODE_CONFIRMED" | "SELLER_CONFIRMED">;
+
+/** 판매자가 동일상품으로 확정하면 열리는 근거에 붙는 안내(판매처·30일 조건은 그대로 적용된다). */
+export const SELLER_CONFIRM_OPENS_TEXT = "판매자가 동일상품으로 확정하면 국내 가격 계산에 반영될 수 있습니다";
+
+/**
+ * 🔵 MI-EXCLUSION-REASON-UI-PARITY-01 — 근거별 제외 문구. 서버 사유와 뜻이 같다(계약 테스트가 대조한다).
+ * 🔴 판정·자격은 바꾸지 않는다 — 문장만 서버의 실제 사유를 따른다.
+ */
+const BASIS_EXCLUSION_TEXT: Readonly<Record<ExcludedAggregationBasis, string>> = {
+  NAME_ONLY: `상품명만 일치해 품번 확인 또는 판매자 확정 전에는 국내 최저가 계산에서 제외했습니다 — ${SELLER_CONFIRM_OPENS_TEXT}`,
+  AXIS_SCORE: `여러 특징이 일치하지만 품번·정확한 상품명이 확인되지 않아 판매자 확인 전에는 국내 최저가 계산에서 제외했습니다 — ${SELLER_CONFIRM_OPENS_TEXT}`,
+  NOT_SAME: "동일상품 근거가 확인되지 않아 국내 최저가 계산에서 제외했습니다",
+  SELLER_DIFFERENT: "판매자가 다른 상품으로 확정해 국내 최저가 계산에서 제외했습니다",
+};
 
 /** 통화별 시장가격. 🔴 **환산하지 않는다** — 합계 칸이 없다(`overseas-reference` 계약과 같은 축). */
 /**
