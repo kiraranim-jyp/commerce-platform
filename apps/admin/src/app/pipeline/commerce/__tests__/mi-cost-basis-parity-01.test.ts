@@ -243,12 +243,80 @@ describe("F. 배선 — 세 자리가 같은 owner 를 읽는다(소스 · 주�
   it("F-3 예상 이익(요약 슬롯)도 그 기준을 쓴다 — 미확정이면 null", () => {
     const at = ws.indexOf("const profitability = useMemo(");
     const body = ws.slice(at, ws.indexOf("}, [product, exchangeRates, priceRoundingUnit, displayCostBasis]);", at));
-    expect(body).toContain('if (displayCostBasis.kind === "UNRESOLVED") return null;');
+    expect(body).toContain('if (displayCostBasis.kind === "UNRESOLVED" || displayCostBasis.kind === "LOADING") return null;');
     expect(body).toContain("originalAmount: displayCostBasis.amount");
     expect(body).toContain("displayCostBasis.rates");
   });
   it("F-4 상단 권장가도 같은 기준(서버 환율표)을 쓴다", () => {
     expect(ws).toContain('const fromServer = displayCostBasis.kind === "SERVER" ? displayCostBasis : null;');
     expect(ws).toContain("fromServer ? fromServer.rates : exchangeRates?.rates");
+  });
+});
+
+/**
+ * 🔵 MI-COST-BASIS-LOADING-01(CEO 2026-12-26) — **서버 결과 전에는 숫자를 그리지 않는다.**
+ * Production 실측: 로딩 몇 초 동안 1b480412 가 ₩96,000(스냅샷 GBP 37) · Lulu 가 ₩276,000 을 보였다가 바뀌었다.
+ */
+describe("G. 로딩 중 — 스냅샷 옛 가격으로 숫자를 채우지 않는다", () => {
+  it("G-1 owner — 로딩이면 서버 관측이 있어도 LOADING(미확정·서버·스냅샷보다 먼저)", async () => {
+    const { isCostBasisLoading } = await import("../cost-basis");
+    expect(resolveDisplayCostBasis(SERVER_GBP, null, { loading: true })).toEqual({ kind: "LOADING" });
+    expect(resolveDisplayCostBasis(null, "SOURCE_PRICE_STALE", { loading: true })).toEqual({ kind: "LOADING" });
+    expect(resolveDisplayCostBasis(SERVER_GBP, null, { loading: false }).kind).toBe("SERVER");
+    /** 스냅샷이 있으면: 결과 전(null) · 조사 중 → 로딩 / 완료 · 실패 → 로딩 아님. 스냅샷이 없으면 결과가 올 수 없다 → 로딩 아님. */
+    expect(isCostBasisLoading("snap", null)).toBe(true);
+    expect(isCostBasisLoading("snap", "INVESTIGATING")).toBe(true);
+    expect(isCostBasisLoading("snap", "READY")).toBe(false);
+    expect(isCostBasisLoading("snap", "FAILED")).toBe(false);
+    expect(isCostBasisLoading(null, null)).toBe(false);
+  });
+
+  it("G-2 상세 계산 패널 — 확인 중 문장만 · 원화 숫자 0 · 옛 가격 입력칸 없음", async () => {
+    const m = await mount(snapshotProduct(), resolveDisplayCostBasis(SERVER_GBP, null, { loading: true }));
+    expect(container.querySelector('[data-testid="cost-basis-loading"]')).not.toBeNull();
+    expect(text()).toContain("최신 원가를 확인하고 있습니다");
+    expect(text()).not.toMatch(/₩\d/);
+    expect(Array.from(container.querySelectorAll("input")).map((i) => (i as HTMLInputElement).value)).not.toContain("37");
+    await m.unmount();
+  });
+
+  it("G-3 확정 카드(PriceEditor) — 권장가 null 이어도 「확인할 수 없어」가 아니라 «확인 중» 이다", async () => {
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { act } = await import("react");
+    const { PriceEditor } = await import("../PriceEditor");
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(PriceEditor, { product: snapshotProduct(), recommendedPriceKrw: null, onUpdateSalePriceKrw: () => {}, costLoading: true }));
+    });
+    expect(container.querySelector('[data-testid="price-editor-cost-loading"]')).not.toBeNull();
+    expect(text()).toContain("최신 원가를 확인하고 있습니다");
+    expect(text()).not.toContain("확인할 수 없어");
+    expect(text()).not.toMatch(/₩\d/);
+    await act(async () => root.unmount());
+  });
+
+  it("G-4 확정 카드 — 로딩이 아니면 기존 동작 그대로(권장가 null → 기존 경고)", async () => {
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { act } = await import("react");
+    const { PriceEditor } = await import("../PriceEditor");
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(PriceEditor, { product: snapshotProduct(), recommendedPriceKrw: null, onUpdateSalePriceKrw: () => {} }));
+    });
+    expect(container.querySelector('[data-testid="price-editor-cost-loading"]')).toBeNull();
+    expect(text()).toContain("확인할 수 없어");
+    await act(async () => root.unmount());
+  });
+
+  it("G-5 배선 — 로딩 판정은 스냅샷 id 와 조사 상태 · 권장가·예상 이익·확정 카드가 같은 기준을 본다(주석 제외)", () => {
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const ws = strip(readFileSync(path.join(__dirname, "..", "..", "CommerceWorkspace.tsx"), "utf8"));
+    expect(ws).toContain("const costBasisLoading = isCostBasisLoading(snapshotId, marketComparison?.investigation ?? null);");
+    expect(ws).toContain("{ loading: costBasisLoading }");
+    expect(ws).toContain('if (displayCostBasis.kind === "LOADING") return null;');
+    expect(ws).toContain('if (displayCostBasis.kind === "UNRESOLVED" || displayCostBasis.kind === "LOADING") return null;');
+    expect(ws).toContain('costLoading={displayCostBasis.kind === "LOADING"}');
   });
 });

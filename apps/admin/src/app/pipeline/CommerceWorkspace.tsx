@@ -183,7 +183,7 @@ import { PriceCalculationDetail } from "./commerce/PriceCalculationDetail";
 // MI-FINAL-UX-3(CEO 지시, 2026-09-12) — 상세 계산과 수익성 요약이 같은 숫자를
 // 말하게 하는 단 하나의 함수. 여기서 한 번, 상세 계산이 draft로 한 번 부른다.
 import { computeProfitabilityNumbers } from "./commerce/profitability";
-import { resolveDisplayCostBasis } from "./commerce/cost-basis";
+import { isCostBasisLoading, resolveDisplayCostBasis } from "./commerce/cost-basis";
 import { buildRegistrationChannels } from "./commerce/registration-channels";
 import { resolveStageFocus, type WorkSurface } from "./commerce/stage-focus";
 import {
@@ -2073,12 +2073,15 @@ export function CommerceWorkspace({
    * 🔵 MI-COST-BASIS-PARITY-01 — 권장가 · 상세 계산 · 예상 이익이 **같은 원가 기준** 을 읽는다(owner `resolveDisplayCostBasis`).
    *    전에는 권장가만 서버 최신 원본가를 읽고 상세 계산·예상 이익은 스냅샷 옛 가격을 읽어 한 화면에 두 원가가 섰다.
    */
+  /** 🔵 MI-COST-BASIS-LOADING-01 — 서버 결과 전(첫 프레임 · 조사 중)에는 숫자를 만들지 않는다. */
+  const costBasisLoading = isCostBasisLoading(snapshotId, marketComparison?.investigation ?? null);
   const displayCostBasis = useMemo(
-    () => resolveDisplayCostBasis(serverCostInput, marketComparison?.costUnresolvedReason ?? null),
-    [serverCostInput, marketComparison?.costUnresolvedReason],
+    () => resolveDisplayCostBasis(serverCostInput, marketComparison?.costUnresolvedReason ?? null, { loading: costBasisLoading }),
+    [serverCostInput, marketComparison?.costUnresolvedReason, costBasisLoading],
   );
   const recommendedPriceKrw = useMemo(() => {
     if (costUnresolvedForRecommendation) return null;
+    if (displayCostBasis.kind === "LOADING") return null;
     /** 서버 실측 원가가 있으면 그 입력, 서버가 «관측 없음» 일 때만 스냅샷 — 호출은 한 번이다(계산 owner 하나). */
     const fromServer = displayCostBasis.kind === "SERVER" ? displayCostBasis : null;
     return resolveListingPrice(
@@ -2142,7 +2145,7 @@ export function CommerceWorkspace({
    */
   const profitability = useMemo(() => {
     /** 🔵 MI-COST-BASIS-PARITY-01 — 서버가 원가를 확정하지 못했으면 스냅샷 옛 가격으로 이익을 만들지 않는다. */
-    if (displayCostBasis.kind === "UNRESOLVED") return null;
+    if (displayCostBasis.kind === "UNRESOLVED" || displayCostBasis.kind === "LOADING") return null;
     const breakdownInput = product.priceBreakdown ?? DEFAULT_PRICE_BREAKDOWN_INPUT;
     return displayCostBasis.kind === "SERVER"
       ? computeProfitabilityNumbers(
@@ -4392,6 +4395,7 @@ export function CommerceWorkspace({
                     <PriceEditor
                       product={product}
                       recommendedPriceKrw={recommendedPriceKrw}
+                      costLoading={displayCostBasis.kind === "LOADING"}
                       onUpdateSalePriceKrw={updateSalePriceKrw}
                       /* 🔵🔵 UXC-⑥ UX(CEO 지시 2026-11-14) — "왜 이 값인가"의 답을
                          **여기서 펼친다.** 전에는 `onOpenPriceCalculation` 으로

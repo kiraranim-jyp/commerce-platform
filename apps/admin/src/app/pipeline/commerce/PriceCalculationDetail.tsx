@@ -19,7 +19,7 @@ import { PRICE_LINE_LABEL, PRICE_MEANING_LABEL } from "./price-hierarchy";
 // 판매가 · 예상 이익)를 수익성 요약도 쓴다. 식은 이 파일에서 저 파일로 글자
 // 그대로 옮겨졌을 뿐이고, 이제 두 화면이 **같은 함수의 같은 결과**를 그린다.
 import { computeProfitabilityNumbers } from "./profitability";
-import { COST_UNRESOLVED_TEXT, type DisplayCostBasis } from "./cost-basis";
+import { COST_BASIS_LOADING_TEXT, COST_UNRESOLVED_TEXT, type DisplayCostBasis } from "./cost-basis";
 import { ValueBadge } from "@/components/ui/ValueBadge";
 
 /**
@@ -334,6 +334,17 @@ export function PriceCalculationDetail({
    *    전에는 여기서 스냅샷 옛 가격으로 착지원가·권장가·이익을 그렸다(상단 「원가 정보 필요」와 모순).
    *    🔴 스냅샷 가격은 지우지 않는다 — «과거 참고값» 이라고 밝혀 적는다(현재 원가로 오인 금지).
    */
+  /** 🔵 MI-COST-BASIS-LOADING-01 — 서버 원가를 기다리는 동안 숫자를 그리지 않는다(스냅샷 옛 가격으로 채우지 않는다). */
+  if (costBasis?.kind === "LOADING") {
+    return (
+      <div className="space-y-2.5 text-sm" data-testid="cost-basis-loading">
+        <div className="rounded-md border border-border bg-background px-3 py-2.5">
+          <p className="text-xs text-text-secondary">{COST_BASIS_LOADING_TEXT}</p>
+        </div>
+      </div>
+    );
+  }
+
   if (costBasis?.kind === "UNRESOLVED") {
     const snap = product.price.value;
     return (

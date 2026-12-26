@@ -7,6 +7,7 @@ import { formatKrw } from "@commerce/pricing";
 import { EditableText } from "./EditableField";
 import { PRICE_SECTION_TITLE } from "./price-hierarchy";
 import { ValueBadge } from "@/components/ui/ValueBadge";
+import { COST_BASIS_LOADING_TEXT } from "./cost-basis";
 
 /**
  * MI/PRICE-1(CEO 지시, 2026-09-12) — 이 카드는 **확정만 한다**.
@@ -61,6 +62,7 @@ export function PriceEditor({
   onUpdateSalePriceKrw,
   onOpenPriceCalculation,
   priceCalculationDetail,
+  costLoading = false,
 }: {
   product: CanonicalProduct;
   /**
@@ -87,6 +89,11 @@ export function PriceEditor({
    * 🔴 안 넘기면 **기존 동작 그대로** 다(`onOpenPriceCalculation` 폴백).
    */
   priceCalculationDetail?: ReactNode;
+  /**
+   * 🔵 MI-COST-BASIS-LOADING-01 — 서버 원가를 기다리는 중이면 `recommendedPriceKrw` 가 null 이다.
+   *    그때 「원본 상품 가격을 확인할 수 없어…」 경고를 세우면 **사실과 다르다**(아직 모를 뿐이다) — 확인 중이라고 말한다.
+   */
+  costLoading?: boolean;
 }) {
   /** 🟢 이 카드 **안** 의 상태다 — 닫아도 입력값·편집 상태가 그대로 남는다. */
   const [basisOpen, setBasisOpen] = useState(false);
@@ -117,6 +124,14 @@ export function PriceEditor({
       : `저장된 최종 판매가격이 ${formatKrw(Math.abs(finalMinusRecommendedKrw))} ${
           finalMinusRecommendedKrw > 0 ? "높습니다" : "낮습니다"
         }.`;
+
+  if (costLoading) {
+    return (
+      <section className="rounded-lg border border-border px-4 py-3 text-sm" data-testid="price-editor-cost-loading">
+        <p className="text-xs text-text-secondary">{COST_BASIS_LOADING_TEXT}</p>
+      </section>
+    );
+  }
 
   if (priceUnresolved) {
     return (
