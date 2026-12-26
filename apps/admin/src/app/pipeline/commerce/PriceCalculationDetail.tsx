@@ -19,6 +19,7 @@ import { PRICE_LINE_LABEL, PRICE_MEANING_LABEL } from "./price-hierarchy";
 // 판매가 · 예상 이익)를 수익성 요약도 쓴다. 식은 이 파일에서 저 파일로 글자
 // 그대로 옮겨졌을 뿐이고, 이제 두 화면이 **같은 함수의 같은 결과**를 그린다.
 import { computeProfitabilityNumbers } from "./profitability";
+import { COST_UNRESOLVED_TEXT, type DisplayCostBasis } from "./cost-basis";
 import { ValueBadge } from "@/components/ui/ValueBadge";
 
 /**
@@ -184,6 +185,14 @@ function NullableNumberField({
   );
 }
 
+/** 관측 시각 — 「YYYY-MM-DD HH:mm」(KST). 형식이 깨졌으면 원문 그대로. */
+function formatObservedAt(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const k = new Date(d.getTime() + 9 * 3600 * 1000).toISOString();
+  return `${k.slice(0, 10)} ${k.slice(11, 16)} KST`;
+}
+
 export function PriceCalculationDetail({
   product,
   onUpdateOriginalPrice,
@@ -192,6 +201,7 @@ export function PriceCalculationDetail({
   exchangeRatesLoading,
   onRefreshExchangeRates,
   priceRoundingUnit,
+  costBasis,
 }: {
   product: CanonicalProduct;
   onUpdateOriginalPrice?: (patch: Partial<{ amount: number; currency: string }>) => void;
@@ -211,6 +221,12 @@ export function PriceCalculationDetail({
    * 값을 그대로 받는다 — 등록가(resolveListingPrice)와 화면의 권장가가 같은
    * 단위로 반올림되지 않으면 두 숫자가 10원 단위로 갈린다. */
   priceRoundingUnit: number | null;
+  /**
+   * 🔵 MI-COST-BASIS-PARITY-01 — 화면의 원가 기준(owner `resolveDisplayCostBasis`). 상단 권장가와 **같은 값** 을 받는다.
+   *    SERVER 면 서버 최신 원본가로 계산하고 스냅샷 가격은 «과거 참고» 로만 적는다 · UNRESOLVED 면 숫자를 만들지 않는다.
+   *    없으면(기존 호출) 스냅샷 기준 — 동작 불변.
+   */
+  costBasis?: DisplayCostBasis;
   /* MI-UX-FINAL-4(대표님 결정, 2026-09-13) — 여기 있던 domesticShippingCostKrw
      prop을 지웠다. prop이 남아 있으면 언젠가 그 통로를 타고 칸이 되살아난다
      (8ac100d가 onUpdateCustomsCost를 지운 것과 같은 이유다 — 보낼 곳이 없으면
@@ -272,7 +288,14 @@ export function PriceCalculationDetail({
     onUpdatePriceBreakdown(next);
   }
 
-  const liveRates = exchangeRates?.rates;
+  const serverBasis = costBasis?.kind === "SERVER" ? costBasis : null;
+  /** 🔵 MI-COST-BASIS-PARITY-01 — 서버 기준이면 그 환율표(서버 계산과 같은 환율), 아니면 기존 환율. */
+  const liveRates = serverBasis ? serverBasis.rates : exchangeRates?.rates;
+  const effectiveCurrency = serverBasis ? serverBasis.currency : product.price.value.currency;
+  const effectiveAmount = serverBasis ? serverBasis.amount : draftOriginalAmount;
+  /** 서버 착지원가와 같은 배송비 — 판매자가 이 화면에서 고치면 그 값이 이긴다(입력칸은 그대로 산다). */
+  const effectiveBreakdown =
+    serverBasis && !shippingTouched && serverBasis.shippingKrw != null ? { ...draftInput, shippingKrw: serverBasis.shippingKrw } : draftInput;
 
   // N-3.54(CPO 지시: "원본 가격을 못 읽었으면 가격을 계산하지 말고") —
   // product.priceValidity가 VALID가 아니면 breakdown.suggestedPriceKrw는
@@ -282,12 +305,12 @@ export function PriceCalculationDetail({
   // MI-FINAL-UX-3 — 그 게이트가 computeProfitabilityNumbers 안으로 들어갔다.
   // 같은 조건에서 수익성 요약도 숫자를 갖지 않아야 하기 때문이다("상세에는
   // 값이 있는데 요약만 확인 불가"가 이번 지시의 출발점이었다).
-  const priceUnresolved = !isOriginalPriceUsable(product);
+  const priceUnresolved = serverBasis ? false : !isOriginalPriceUsable(product);
   const profit = computeProfitabilityNumbers(
     {
-      originalAmount: draftOriginalAmount,
-      originalCurrency: product.price.value.currency,
-      breakdownInput: draftInput,
+      originalAmount: effectiveAmount,
+      originalCurrency: effectiveCurrency,
+      breakdownInput: effectiveBreakdown,
       priceResolved: !priceUnresolved,
       priceOverrideKrw: product.priceOverrideKrw?.value ?? null,
     },
@@ -306,6 +329,30 @@ export function PriceCalculationDetail({
    * 실제로 화면을 띄워서 값을 지워 보는 테스트(p0c-step3b-clear-input-live)가
    * 이걸 잡았다. 정적 판정만 했으면 「2,571개 통과」로 닫혔을 것이다.
    */
+  /**
+   * 🔵 MI-COST-BASIS-PARITY-01 — **서버가 현재 원가를 확정하지 못했으면 이 화면도 숫자를 만들지 않는다.**
+   *    전에는 여기서 스냅샷 옛 가격으로 착지원가·권장가·이익을 그렸다(상단 「원가 정보 필요」와 모순).
+   *    🔴 스냅샷 가격은 지우지 않는다 — «과거 참고값» 이라고 밝혀 적는다(현재 원가로 오인 금지).
+   */
+  if (costBasis?.kind === "UNRESOLVED") {
+    const snap = product.price.value;
+    return (
+      <div className="space-y-2.5 text-sm" data-testid="cost-basis-unresolved">
+        <div className="rounded-md border border-border bg-background px-3 py-2.5">
+          <p className="text-sm font-medium text-text-primary">현재 원가 미확정 — 계산하지 않습니다</p>
+          <p className="mt-1 text-xs text-text-secondary">
+            {COST_UNRESOLVED_TEXT[costBasis.reason]}. {PRICE_MEANING_LABEL.LANDED_COST}·권장 판매가격·예상 이익을 만들지 않습니다.
+          </p>
+          {snap.amount > 0 && snap.currency ? (
+            <p className="mt-1 text-xs text-text-tertiary" data-testid="cost-basis-snapshot-reference">
+              과거 참고: 상품 정보에 저장된 가격 {formatOriginalPrice(snap.amount, snap.currency)} — 현재 원가가 아니며 계산에 쓰지 않습니다.
+            </p>
+          ) : null}
+        </div>
+      </div>
+    );
+  }
+
   if (priceUnresolved) {
     return (
       <div className="space-y-2.5 text-sm">
@@ -364,7 +411,7 @@ export function PriceCalculationDetail({
    *    아래 「배송비를 입력하라」 분기로 떨어뜨리면 원인을 거짓으로 말한다
    *    (P0-C STEP 3b 가 막은 그 함정). 술어는 같은 owner `hasKnownRateToKrw` 다.
    */
-  if (!hasKnownRateToKrw(product.price.value.currency, liveRates)) {
+  if (!hasKnownRateToKrw(effectiveCurrency, liveRates)) {
     return (
       <div className="space-y-2.5 text-sm">
         <div className="rounded-md border border-border bg-background px-3 py-2.5" data-testid="fx-rate-unavailable">
@@ -443,7 +490,11 @@ export function PriceCalculationDetail({
       )}
 
       <Row label="원본 가격" badge={<ValueBadge kind="original" />}>
-        {onUpdateOriginalPrice ? (
+        {serverBasis ? (
+          <span className="font-medium text-text-primary" data-testid="cost-basis-server-price">
+            {formatOriginalPrice(serverBasis.amount, serverBasis.currency)}
+          </span>
+        ) : onUpdateOriginalPrice ? (
           <div className="flex items-center justify-end gap-1.5">
             <LiveNumberField
               value={draftOriginalAmount}
@@ -473,13 +524,28 @@ export function PriceCalculationDetail({
         )}
       </Row>
 
+      {serverBasis ? (
+        <p className="-mt-0.5 text-right text-[11px] text-text-tertiary" data-testid="cost-basis-server-note">
+          최신 원본가 확인값{serverBasis.observedAt ? ` · 관측 ${formatObservedAt(serverBasis.observedAt)}` : ""} — 상단 판단과 같은 원가입니다
+          {product.price.value.amount > 0 &&
+          product.price.value.currency &&
+          (product.price.value.amount !== serverBasis.amount || product.price.value.currency.toUpperCase() !== serverBasis.currency) ? (
+            <span className="block" data-testid="cost-basis-snapshot-reference">
+              과거 참고: 상품 정보에 저장된 가격 {formatOriginalPrice(product.price.value.amount, product.price.value.currency)} — 계산에 쓰지 않습니다
+            </span>
+          ) : null}
+        </p>
+      ) : null}
+
       {/* 환율은 가격이 아니라 "이 원화가 어디서 왔는지"를 밝히는 근거다 —
           그래서 원화 환산 바로 위에 자기 줄로 둔다(값 자체를 여기서 곱하지
           않는다, computePriceBreakdown이 이미 낸 값을 그대로 읽는다). */}
       <Row label="환율">
         <span className="flex items-center justify-end gap-1.5 text-text-secondary">
           1 {breakdown.originalCurrency} = ₩{Math.round(breakdown.exchangeRate).toLocaleString("ko-KR")}
-          {breakdown.isRateEstimate
+          {serverBasis
+            ? " (분석 시점 환율)"
+            : breakdown.isRateEstimate
             ? " (추정 고정환율)"
             : exchangeRates?.source === "frankfurter"
               ? " (출처: ECB)"
@@ -504,7 +570,7 @@ export function PriceCalculationDetail({
           <span className="text-text-secondary">₩</span>
           {/* 🔴 P0-C STEP 3 — 이 칸만 «비울 수 있다». 비우면 0 이 아니라 null 이다. */}
           <NullableNumberField
-            value={draftInput.shippingKrw}
+            value={effectiveBreakdown.shippingKrw}
             onLiveChange={(n) => liveUpdateBreakdown({ shippingKrw: n })}
             onCommit={(n) => commitBreakdown({ shippingKrw: n })}
             className={`w-24 ${FIELD_CLASS}`}
