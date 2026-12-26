@@ -559,6 +559,8 @@ export async function computeMarketIntelligence(
    *    전에는 여기서 사라져 화면이 「국내 후보가 없습니다」를 말했다(후보 없음 ↔ 후보 있으나 집계 제외 혼동).
    *    🔴 품절 관측은 남기지 않는다(기존 참고가격 규칙과 같다).
    */
+  /** 판매처당 최신 관측 하나 — 같은 링크의 관측 URL 이 쿼리만 달라도(실측 14건) 한 줄로 센다. */
+  const ineligibleRefIndexBySource = new Map<string, number>();
   const pushIneligibleLinkReference = (
     record: (typeof domesticShopHistory)[number],
     first: DomesticLinkReferenceReason,
@@ -569,7 +571,7 @@ export async function computeMarketIntelligence(
     const reasons: DomesticLinkReferenceReason[] = [first];
     if (isLegacyLinkVerdictBlocked(verdict)) reasons.push("NOT_SAME_VERDICT");
     if (!isDomesticObservationFresh(record.checkedAt, freshnessNow)) reasons.push("STALE");
-    domesticLinkReferenceRaw.push({
+    const item: DomesticLinkReferenceItem = {
       sellerLabel: record.sourceLabel ?? "",
       url: record.sourceProductUrl ?? null,
       priceKrw: record.priceKrw,
@@ -579,7 +581,15 @@ export async function computeMarketIntelligence(
       reasons,
       crossSellerVerdict: verdict,
       sourceEligibility,
-    });
+    };
+    const key = record.sourceRefId ?? null;
+    const at = key != null ? ineligibleRefIndexBySource.get(key) : undefined;
+    if (at === undefined) {
+      if (key != null) ineligibleRefIndexBySource.set(key, domesticLinkReferenceRaw.length);
+      domesticLinkReferenceRaw.push(item);
+    } else if ((item.checkedAt ?? "") > (domesticLinkReferenceRaw[at].checkedAt ?? "")) {
+      domesticLinkReferenceRaw[at] = item;
+    }
   };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
