@@ -1,6 +1,7 @@
 import type { CanonicalProductOptionGroup, CanonicalProductVariant } from "@commerce/shared";
 import type { ExtractedProductData, SelectedVariantResolution } from "./product-data-extractor";
 import { fetchWithDomainRateLimit } from "./rate-limit/domain-rate-limiter";
+import { memoizeInOutboundBudget } from "./rate-limit/outbound-budget";
 import type { ImageCandidate } from "./strategies/types";
 import { hasRealOptionAxes } from "./utils/real-option-axes";
 
@@ -409,6 +410,11 @@ export function shipsToCountry(shopMeta: ShopifyShopMeta | null, countryCode: st
  * 이 값을 always-authoritative override로 쓴다(있으면 무조건 우선, 없을 때만
  * variant.price_currency로 폴백). */
 export async function fetchShopifyShopMeta(origin: string): Promise<ShopifyShopMeta | null> {
+  /** 🔵 MI-ORIGIN-REQUEST-BOUND-01 — 요청 범위 예산 안에서는 같은 스토어(origin) 정보를 한 번만 받는다. 범위 밖이면 기존과 같이 매번 받는다. */
+  return memoizeInOutboundBudget(`shopify-shop-meta:${origin}`, () => fetchShopifyShopMetaUncached(origin));
+}
+
+async function fetchShopifyShopMetaUncached(origin: string): Promise<ShopifyShopMeta | null> {
   try {
     const response = await fetchWithDomainRateLimit(`${origin}/meta.json`, {
       headers: { Accept: "application/json", "User-Agent": CHROME_UA },

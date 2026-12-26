@@ -35,11 +35,13 @@ export async function POST(request: Request) {
   }
   running.add(lockKey);
   try {
-    const { items, counts } = await runOriginOnlyRecheck({ workspaceId: auth.user.workspaceId, snapshotIds });
+    const { items, counts, http } = await runOriginOnlyRecheck({ workspaceId: auth.user.workspaceId, snapshotIds });
     const summary = {
       snapshots: items.length,
       uniqueUrls: counts.requestedUrls.length,
       calls: { verify: counts.verify, originProbe: counts.originProbe, additionalProbe: counts.additionalProbe, exchangeRates: counts.exchangeRates },
+      /** 🔵 MI-ORIGIN-REQUEST-BOUND-01 — 실제 원본 사이트 HTTP 시도 수(상한 · 보낸 수 · 막은 수 · 요청별 대상/상태). */
+      http,
       outcomes: items.reduce<Record<string, number>>((m, i) => ((m[i.outcome] = (m[i.outcome] ?? 0) + 1), m), {}),
       saved: items.reduce((s, i) => s + i.savedCount, 0),
     };
