@@ -72,6 +72,37 @@ export interface DomesticLinkReferenceItem extends DomesticPriceEvidenceItem {
   sourceEligibility?: string | null;
 }
 
+/**
+ * 🔵 DOMESTIC-EVIDENCE-CONTINUITY-01 — 마지막 후보 검색 기록(스냅샷 `workspace.searchRun`)의 요약.
+ *    「후보 없음」 과 「검색 실패」·「수집했지만 저장되지 않음」·「기록 없음」 을 가르기 위한 «관측» 이다.
+ *    🔴 판정·집계 입력이 아니다 — 화면 문장에만 쓴다. 기록이 없으면 null(지어내지 않는다).
+ */
+export interface LastSearchSummary {
+  at: string | null;
+  /** AI 후보 검색 호출이 실패했다(`search.failed === true`). */
+  failed: boolean;
+  httpStatus: number | null;
+  /** 그 실행에서 모든 생산자가 모은 후보 수(시장별 · 판정 전). */
+  candidates: { KR: number; OVERSEAS: number };
+}
+
+export function summarizeLastSearchRun(searchRun: unknown): LastSearchSummary | null {
+  if (!searchRun || typeof searchRun !== "object") return null;
+  const r = searchRun as {
+    at?: unknown;
+    search?: { failed?: unknown; errorStatus?: unknown } | null;
+    funnel?: Record<string, { candidates?: unknown } | undefined> | null;
+  };
+  const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
+  const status = r.search?.errorStatus;
+  return {
+    at: typeof r.at === "string" ? r.at : null,
+    failed: r.search?.failed === true,
+    httpStatus: status == null ? null : Number(status) || null,
+    candidates: { KR: num(r.funnel?.KR?.candidates), OVERSEAS: num(r.funnel?.OVERSEAS?.candidates) },
+  };
+}
+
 /** URL 당 최신 관측 하나만 남긴다(같은 링크의 과거 행을 여러 줄로 세지 않는다). */
 export function latestPerUrl<T extends { url: string | null; checkedAt: string | null }>(items: readonly T[]): T[] {
   const byKey = new Map<string, T>();

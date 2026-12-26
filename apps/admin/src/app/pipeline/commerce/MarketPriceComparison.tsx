@@ -158,6 +158,7 @@ import {
   CANDIDATE_LIST_EMPTY_NOTE,
   /** 🔵 SELLER-UX-IMPLEMENTATION-1 ④ — 분모 설명을 1차에서 내린 자리의 토글 라벨. */
   CANDIDATE_LIST_EMPTY_WHY_SUMMARY,
+  lastSearchEmptyText,
   /**
    * 🔵🔵 U5 — **가격 3상태.** 🔴 owner 는 `isPriceConfirmed` 하나이고
    *    `priceState` 는 그것을 UI 상태로 바꾸는 **어댑터** 다(새 판정 0).
@@ -1333,6 +1334,7 @@ export function MarketPriceComparison({
         <MarketColumn
           testId="mi-same-domestic"
           heading={MI_SAME_DOMESTIC_HEADING}
+          emptySearchNote={lastSearchEmptyText(domesticPriceEvidence?.lastSearch, "KR")}
           /**
            * 🔵🔵 CANDIDATE-UX-REFINE-01 U1/U7 — 🔴 이 컴포넌트는 **국내·해외가 공유** 한다.
            *    이 prop 이 없으면 후보 제목·빈 상태가 **국내 칸에서도 「해외」라고 적는다.**
@@ -1381,6 +1383,7 @@ export function MarketPriceComparison({
         <MarketColumn
           testId="mi-same-overseas"
           heading={MI_SAME_OVERSEAS_HEADING}
+          emptySearchNote={lastSearchEmptyText(domesticPriceEvidence?.lastSearch, "OVERSEAS")}
           /** 🔵 U1/U7 — 🔴 국내 칸과 **같은 구조 · 시장명만 다르다**(CPO §1). */
           market="OVERSEAS"
           /** 🔵 CORE-E2E-CLOSE-03 — 해외도 **같은 구역** 이다(두 벌을 만들지 않는다). */
@@ -2931,10 +2934,13 @@ function MarketColumn({
    * 🟢 값은 호출부가 **같은 함수**(`buildPriceGuide`)로 만든다 — 사본 0 · 새 계산 0.
    */
   sameOnlyPriceAxis,
+  emptySearchNote = null,
 }: {
   testId: string;
   heading: string;
   market: "KR" | "OVERSEAS";
+  /** 🔵 DOMESTIC-EVIDENCE-CONTINUITY-01 — 목록이 비었을 때 마지막 후보 검색의 사실(실패·기록 없음·미저장). */
+  emptySearchNote?: string | null;
   sameOnlyPriceAxis?: boolean;
   onConfirmPriceKrw?: (krw: number) => void;
   /**
@@ -3512,6 +3518,11 @@ function MarketColumn({
           <p data-testid="mi-candidate-empty" className="text-[11px] text-text-tertiary">
             {CANDIDATE_LIST_EMPTY[market]}
           </p>
+          {emptySearchNote && (
+            <p data-testid="mi-candidate-empty-search" className="text-[11px] text-text-tertiary">
+              {emptySearchNote}
+            </p>
+          )}
           {/**
            * ══════════════════════════════════════════════════════════════════
            * 🔵🔵🔵 SELLER-UX-IMPLEMENTATION-1 ④ — **분모 설명을 1차에서 내린다**
