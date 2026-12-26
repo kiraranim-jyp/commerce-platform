@@ -377,7 +377,10 @@ describe("④ 상세 계산은 MI ④ 수익성 한 곳에만 있고, ③ 등록
   it("원본 가격은 지금까지처럼 직접 고칠 수 있다 — 편집 가능 여부를 이번에 바꾸지 않았다", () => {
     // 원본가 provenance(USER_EDITED 태깅)는 CommerceWorkspace.updateOriginalPrice가
     // 그대로 맡는다. 상세 계산은 그 setter가 있을 때만 입력칸을 그린다.
-    expect(detail).toContain("{onUpdateOriginalPrice ? (");
+    /** 🔵 MI-COST-BASIS-PARITY-01 — 서버 최신 원본가가 원가 기준일 때만 그 값을 읽기 전용으로 보인다(스냅샷을 고쳐도 계산에 쓰이지 않으므로).
+     *    스냅샷 기준(서버 관측 없음)에서는 지금까지처럼 직접 고칠 수 있다. */
+    expect(detail).toContain(") : onUpdateOriginalPrice ? (");
+    expect(detail).toContain("{serverBasis ? (");
     expect(workspace).toContain("onUpdateOriginalPrice={updateOriginalPrice}");
   });
 

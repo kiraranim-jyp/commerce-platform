@@ -194,7 +194,12 @@ describe("MI-CODE-02 C — 배선(소스 앵커 · 주석 제외)", () => {
   it("C-3 화면: 원가 미확정 → null · 서버 원가 입력 → 그것 · 둘 다 없을 때만 스냅샷", () => {
     const f = flat(WS);
     expect(f).toContain("if (costUnresolvedForRecommendation) return null;");
-    expect(f).toContain("const fromServer = serverCostInput != null && serverCostInput.exchangeRate != null ? serverCostInput : null;");
+    /** 🔵 MI-COST-BASIS-PARITY-01 — 「서버 관측 + 환율이 있을 때만 서버」 규칙이 owner `resolveDisplayCostBasis` 로 옮겨졌다(상세 계산·예상 이익과 같이 쓴다). 규칙은 그대로다. */
+    expect(f).toContain("resolveDisplayCostBasis(serverCostInput, marketComparison?.costUnresolvedReason ?? null)");
+    expect(f).toContain('const fromServer = displayCostBasis.kind === "SERVER" ? displayCostBasis : null;');
+    expect(flat(readFileSync(path.join(__dirname, "..", "..", "..", "..", "pipeline", "commerce", "cost-basis.ts"), "utf8"))).toContain(
+      "if (serverCostInput != null && serverCostInput.exchangeRate != null",
+    );
     expect(f).toContain("originalAmount: fromServer.amount, originalCurrency: fromServer.currency,");
     expect(f).toContain("shippingKrw: fromServer.shippingKrw }");
     expect(f).toContain('priceValidity: "VALID",');
