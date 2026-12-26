@@ -550,7 +550,9 @@ export type ReviewReason =
   | "HOLD_FOR_REVIEW"
   | "BLOCKED"
   | "EVIDENCE_CONFLICT"
-  | "IDENTITY_INCOMPLETE";
+  | "IDENTITY_INCOMPLETE"
+  /** 🔵 MI-SELLER-VERDICT-TO-PRICE-01 — 판정 SAME 이지만 근거가 상품명/여러 특징뿐이라 국내 가격 집계가 판매자 확인을 기다린다. */
+  | "SELLER_CONFIRMATION";
 
 /** 🟢 사람이 읽는 말 — 🔴 내부 토큰(tier·matchTruth)을 글자로 쓰지 않는다. */
 export const REVIEW_REASON_LABEL: Record<ReviewReason, string> = {
@@ -559,7 +561,18 @@ export const REVIEW_REASON_LABEL: Record<ReviewReason, string> = {
   BLOCKED: "자동 판정 차단",
   EVIDENCE_CONFLICT: "근거 충돌",
   IDENTITY_INCOMPLETE: "핵심 식별정보 부족",
+  SELLER_CONFIRMATION: "판매자 확인 필요(국내 가격 반영 대기)",
 };
+
+/**
+ * 🔵🔵 MI-SELLER-VERDICT-TO-PRICE-01 — **판매자 확인으로 국내 가격 집계가 열리는 제외 사유.**
+ *    서버 owner(`domesticAggregationEligibility`)의 SELLER_CONFIRMATION_REQUIRED 와 같은 두 근거다.
+ *    🔴 이 사유로 검토 대기에 세우는 것은 **입구** 뿐이다 — 판정·자격은 서버가 다음 조회에서 다시 낸다.
+ */
+const SELLER_CONFIRMABLE_EXCLUSIONS: ReadonlySet<string> = new Set(["BASIS_NAME_ONLY", "BASIS_AXIS_SCORE"]);
+export function awaitsSellerConfirmation(row: GeminiTransientRow): boolean {
+  return row.market === "KR" && SELLER_CONFIRMABLE_EXCLUSIONS.has(row.domesticPriceExclusion ?? "");
+}
 
 /** 🔴 보류 등급 — **기존 집합을 재사용** 한다(새 등급 어휘 0). */
 const REVIEW_HOLD_TIERS: readonly MatchDisplayTier[] = ["PRESUMED_SAME", "SIMILAR"];
@@ -609,8 +622,13 @@ export function selectReviewQueue(
     seen.add(row.discoveredUrl);
     /** 🔴 등급은 **운영 owner** 가 낸 값이다 — 복제 계산 0. */
     const tier = transientDisplayTier(row);
-    /** 🟢 확정 SAME 은 자동 판정이 끝났다 — 검토 대기에 넣지 않는다. */
-    if (tier === "SAME") continue;
+    /**
+     * 🟢 확정 SAME 은 자동 판정이 끝났다 — 검토 대기에 넣지 않는다.
+     * 🔵 MI-SELLER-VERDICT-TO-PRICE-01 — 🔴 **예외 하나**: 서버가 국내 가격 집계를 «판매자 확인 대기» 로 뺀
+     *    SAME(상품명/여러 특징 근거)은 판매자가 확정할 입구가 이 자리 말고는 없다(화면이 「확정하면 반영」을 안내한다).
+     */
+    const sellerConfirmation = tier === "SAME" && awaitsSellerConfirmation(row);
+    if (tier === "SAME" && !sellerConfirmation) continue;
     /**
      * 🔴🔴 **근거가 아예 없는 행은 넣지 않는다 — 이 줄이 빠져 기존 계약이 FAIL 했다.**
      *
@@ -647,6 +665,7 @@ export function selectReviewQueue(
     if (tier && REVIEW_HOLD_TIERS.includes(tier)) reasons.push("HOLD_FOR_REVIEW");
     if (tier === "UNKNOWN" || tier === null) reasons.push("UNKNOWN_VERDICT");
     if (identityIncomplete(row)) reasons.push("IDENTITY_INCOMPLETE");
+    if (sellerConfirmation) reasons.push("SELLER_CONFIRMATION");
 
     /** 🔴 근거가 하나도 없으면 넣지 않는다 — 🟢 넷 중 하나라도 있으면 **반드시 선다**(누락 0). */
     if (reasons.length === 0) continue;

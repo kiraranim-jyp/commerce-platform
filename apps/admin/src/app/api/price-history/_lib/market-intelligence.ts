@@ -1,4 +1,5 @@
 import type { GeminiTransientEvidence } from "./run-domestic-price-check";
+import { priceTierWithVerifiedSame } from "./run-domestic-price-check";
 /** 🔴 MI-020 — 해외 가격의 «읽는 쪽». 순수 함수다(DB·환율 없다). */
 import {
   summarizeCandidateOverseasPrices,
@@ -318,7 +319,20 @@ export function savedCandidateRowsToEvidence(
       priceCurrency: r.priceCurrency,
       priceKrw: r.priceKrw,
       priceStatus: r.priceStatus,
-      priceTier: r.priceTier as GeminiTransientEvidence["priceTier"],
+      /**
+       * 🔵🔵 MI-SELLER-VERDICT-TO-PRICE-01 — **가격 등급도 POST 와 같은 owner 로 낸다.**
+       *    POST 는 이 스냅샷에서 판매자가 SAME 으로 확정한 URL 을 `priceTierWithVerifiedSame`(CORE-2AA)로
+       *    `EXACT` 에 올린다. GET 재진입은 저장된 등급(확정 «전» 관측 시점의 값)을 그대로 써서
+       *    같은 상품이 재방문에서만 CASE D(COMPARISON)로 내려갔다.
+       * 🔴 범위는 **이 스냅샷 행의 사람 SAME** 뿐(상품코드 단위 확장 0) · 사람 DIFFERENT 는 근거 SELLER_DIFFERENT 로 집계에서 먼저 빠진다 ·
+       *    판정(matchTruth·verdict)·저장 행은 그대로다 · 확정이 없으면 저장값 그대로(기존 동작 불변).
+       */
+      priceTier: priceTierWithVerifiedSame({
+        url: r.discoveredUrl,
+        autoTier: r.priceTier as GeminiTransientEvidence["priceTier"],
+        verifiedSameUrlKeys:
+          r.ceoConfirmedSame === true ? [reviewKey(r.discoveredUrl)] : [],
+      }),
       matchTruth: r.matchTruth as GeminiTransientEvidence["matchTruth"],
       crossSellerVerdict: r.crossSellerVerdict,
       crossSellerBlockers: r.crossSellerBlockers,
