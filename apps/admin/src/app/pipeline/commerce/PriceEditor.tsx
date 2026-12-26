@@ -7,7 +7,7 @@ import { formatKrw } from "@commerce/pricing";
 import { EditableText } from "./EditableField";
 import { PRICE_SECTION_TITLE } from "./price-hierarchy";
 import { ValueBadge } from "@/components/ui/ValueBadge";
-import { COST_BASIS_LOADING_TEXT } from "./cost-basis";
+import { COST_BASIS_LOADING_TEXT, COST_UNRESOLVED_TEXT, type CostUnresolvedReason } from "./cost-basis";
 
 /**
  * MI/PRICE-1(CEO 지시, 2026-09-12) — 이 카드는 **확정만 한다**.
@@ -63,6 +63,7 @@ export function PriceEditor({
   onOpenPriceCalculation,
   priceCalculationDetail,
   costLoading = false,
+  costUnresolvedReason = null,
 }: {
   product: CanonicalProduct;
   /**
@@ -94,6 +95,12 @@ export function PriceEditor({
    *    그때 「원본 상품 가격을 확인할 수 없어…」 경고를 세우면 **사실과 다르다**(아직 모를 뿐이다) — 확인 중이라고 말한다.
    */
   costLoading?: boolean;
+  /**
+   * 🔵 DOMESTIC-EVIDENCE-RECOVERY-01 — 서버가 현재 원가를 확정하지 못한 이유(품절·30일 초과·미검증·누락).
+   *    그때 「원본 상품 가격을 확인할 수 없어 … [가격 계산 기준]에서 직접 입력」 을 세우면 **이유도 틀리고**
+   *    (실측: Lulu 는 30일 초과) 그 화면에는 «가격 계산 기준» 입구도 없다 — 서버 사유를 그대로 말한다.
+   */
+  costUnresolvedReason?: CostUnresolvedReason | null;
 }) {
   /** 🟢 이 카드 **안** 의 상태다 — 닫아도 입력값·편집 상태가 그대로 남는다. */
   const [basisOpen, setBasisOpen] = useState(false);
@@ -129,6 +136,17 @@ export function PriceEditor({
     return (
       <section className="rounded-lg border border-border px-4 py-3 text-sm" data-testid="price-editor-cost-loading">
         <p className="text-xs text-text-secondary">{COST_BASIS_LOADING_TEXT}</p>
+      </section>
+    );
+  }
+
+  if (costUnresolvedReason) {
+    return (
+      <section className="rounded-lg border border-border px-4 py-3 text-sm" data-testid="price-editor-cost-unresolved">
+        <div className="mt-2.5 rounded-md border border-warning bg-warning-soft p-3 text-sm text-warning">
+          <p className="font-medium">⚠️ {COST_UNRESOLVED_TEXT[costUnresolvedReason]} — 판매가격을 확정할 수 없습니다.</p>
+          <p className="mt-1 text-xs opacity-90">원본 가격이 다시 확인되면 권장 판매가격이 계산됩니다.</p>
+        </div>
       </section>
     );
   }

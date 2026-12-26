@@ -553,6 +553,34 @@ export async function computeMarketIntelligence(
   const linkVerdictBySourceId = new Map(domesticLinks.map((l) => [l.sourceId, l.crossSellerVerdict ?? null]));
   /** 🔵 MI-CODE-03 — 현재 집계에서 빠진 저장 링크 가격(과거 참고가격 · 삭제하지 않는다). */
   const domesticLinkReferenceRaw: DomesticLinkReferenceItem[] = [];
+  /**
+   * 🔵 DOMESTIC-EVIDENCE-RECOVERY-01 — 판매처 자격 · 식별 근거로 집계에서 빠진 저장 링크도 «참고가격» 줄로 남긴다.
+   *    🔴 집계 제외(카운트·continue)는 그대로다 — 바뀌는 것은 응답에서 사라지지 않는다는 것 하나다.
+   *    전에는 여기서 사라져 화면이 「국내 후보가 없습니다」를 말했다(후보 없음 ↔ 후보 있으나 집계 제외 혼동).
+   *    🔴 품절 관측은 남기지 않는다(기존 참고가격 규칙과 같다).
+   */
+  const pushIneligibleLinkReference = (
+    record: (typeof domesticShopHistory)[number],
+    first: DomesticLinkReferenceReason,
+    sourceEligibility: string | null,
+  ) => {
+    if (record.priceKrw == null || record.soldOut === true) return;
+    const verdict = record.sourceRefId ? (linkVerdictBySourceId.get(record.sourceRefId) ?? null) : null;
+    const reasons: DomesticLinkReferenceReason[] = [first];
+    if (isLegacyLinkVerdictBlocked(verdict)) reasons.push("NOT_SAME_VERDICT");
+    if (!isDomesticObservationFresh(record.checkedAt, freshnessNow)) reasons.push("STALE");
+    domesticLinkReferenceRaw.push({
+      sellerLabel: record.sourceLabel ?? "",
+      url: record.sourceProductUrl ?? null,
+      priceKrw: record.priceKrw,
+      checkedAt: record.checkedAt ?? null,
+      ageDays: domesticObservationAgeDays(record.checkedAt, freshnessNow),
+      origin: "SAVED_LINK",
+      reasons,
+      crossSellerVerdict: verdict,
+      sourceEligibility,
+    });
+  };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
     const linkBasis = record.sourceRefId ? linkBasisBySourceId.get(record.sourceRefId) : undefined;
@@ -560,6 +588,7 @@ export async function computeMarketIntelligence(
       /** 🔴 TRUST-01D · R1 — 등록부에서 확인된 국내 판매처가 아니면(미등록·조회 실패·GLOBAL·비활성) 국내 시장가 후보가 아니다. */
       const linkEligibility = judgeLinkSourceDomesticMarketEligibility(domesticSourceEligibility, record.sourceRefId);
       if (linkEligibility !== "ELIGIBLE") {
+        pushIneligibleLinkReference(record, "SELLER_INELIGIBLE", linkEligibility);
         domesticLinkAggregation.excluded += 1;
         domesticLinkAggregation.excludedBySourceEligibility += 1;
         domesticLinkAggregation.excludedBySourceEligibilityReason[linkEligibility] =
@@ -567,6 +596,7 @@ export async function computeMarketIntelligence(
         continue;
       }
       if (linkBasis == null || !qualifiesForDomesticPriceAggregation(linkBasis)) {
+        pushIneligibleLinkReference(record, "BASIS_INSUFFICIENT", null);
         domesticLinkAggregation.excluded += 1;
         if (linkBasis != null) {
           domesticLinkAggregation.excludedByBasis[linkBasis] =

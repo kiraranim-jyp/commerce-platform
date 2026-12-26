@@ -320,3 +320,42 @@ describe("G. 로딩 중 — 스냅샷 옛 가격으로 숫자를 채우지 않�
     expect(ws).toContain('costLoading={displayCostBasis.kind === "LOADING"}');
   });
 });
+
+/** 🔵 DOMESTIC-EVIDENCE-RECOVERY-01 — 원가 미확정이면 확정 카드가 «서버 사유» 를 말한다(Lulu 실측: 30일 초과). */
+describe("H. 확정 카드 — 원가 미확정 사유", () => {
+  async function mountEditor(props: Record<string, unknown>) {
+    const React = await import("react");
+    const { createRoot } = await import("react-dom/client");
+    const { act } = await import("react");
+    const { PriceEditor } = await import("../PriceEditor");
+    const root = createRoot(container);
+    await act(async () => {
+      root.render(React.createElement(PriceEditor, { product: snapshotProduct(119), recommendedPriceKrw: null, onUpdateSalePriceKrw: () => {}, onOpenPriceCalculation: () => {}, ...props }));
+    });
+    return () => act(async () => root.unmount());
+  }
+  it("H-1 30일 초과 — 「30일」 사유 · 「원본 상품 가격을 확인할 수 없어」 아님 · 없는 입구로 안내하지 않는다 · 숫자 0", async () => {
+    const un = await mountEditor({ costUnresolvedReason: "SOURCE_PRICE_STALE" });
+    expect(container.querySelector('[data-testid="price-editor-cost-unresolved"]')).not.toBeNull();
+    expect(text()).toContain("30일");
+    expect(text()).not.toContain("원본 상품 가격을 확인할 수 없어");
+    expect(text()).not.toContain("가격 계산 기준");
+    expect(text()).not.toMatch(/₩\d/);
+    await un();
+  });
+  it("H-2 품절 사유", async () => {
+    const un = await mountEditor({ costUnresolvedReason: "SOURCE_SOLD_OUT" });
+    expect(text()).toContain("품절");
+    await un();
+  });
+  it("H-3 사유가 없으면 기존 경고 그대로", async () => {
+    const un = await mountEditor({});
+    expect(text()).toContain("원본 상품 가격을 확인할 수 없어");
+    await un();
+  });
+  it("H-4 배선 — 워크스페이스가 미확정 사유를 확정 카드에 넘긴다(주석 제외)", () => {
+    const strip = (s: string) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+    const ws = strip(readFileSync(path.join(__dirname, "..", "..", "CommerceWorkspace.tsx"), "utf8"));
+    expect(ws).toContain('costUnresolvedReason={displayCostBasis.kind === "UNRESOLVED" ? displayCostBasis.reason : null}');
+  });
+});
