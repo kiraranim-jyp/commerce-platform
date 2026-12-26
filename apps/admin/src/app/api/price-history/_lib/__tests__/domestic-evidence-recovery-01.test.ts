@@ -396,6 +396,29 @@ describe("R — 집계에서 빠진 저장 링크도 응답에서 사라지지 �
   });
 });
 
+describe("U — 같은 판매처 관측이 여러 건이면 한 줄(Production 실측: 쿼리만 다른 URL 14건)", () => {
+  it("U-1 비활성 판매처 · 관측 3건(URL 쿼리 상이) → 참고 줄 1 · 가장 최근 관측", async () => {
+    disableSource(SRC);
+    link({ verdict: null, matchTruth: "EXACT_IDENTIFIER", basis: "CODE_CONFIRMED", checkedAt: daysAgo(123), price: 202000 });
+    const extra = (d: number, q: string, price: number) =>
+      tables.price_observations.push({ ...tables.price_observations[0], id: "o" + q, source_product_url: "https://" + DOMAIN + "/product/1?_psid=" + q, price_amount: price, price_krw: price, checked_at: daysAgo(d), created_at: daysAgo(d) });
+    extra(122, "a", 202000);
+    extra(130, "b", 199000);
+    const r = await run();
+    expect(r.domesticPriceEvidence.linkReference).toHaveLength(1);
+    expect(r.domesticPriceEvidence.linkReference[0]).toMatchObject({ ageDays: 122, priceKrw: 202000 });
+    expect(r.domesticLinkAggregation.excludedBySourceEligibility).toBe(3);
+  });
+  it("U-2 서로 다른 두 판매처는 각자 한 줄", async () => {
+    link({ src: SRC, domain: DOMAIN, verdict: "SAME", basis: "CODE_CONFIRMED", checkedAt: daysAgo(2), price: 88000 });
+    link({ src: SRC2, domain: DOMAIN2, verdict: "SAME", basis: "CODE_CONFIRMED", checkedAt: daysAgo(2), price: 70000 });
+    disableSource(SRC);
+    disableSource(SRC2);
+    const r = await run();
+    expect(r.domesticPriceEvidence.linkReference).toHaveLength(2);
+  });
+});
+
 describe("S — 화면 문구(내부 토큰 노출 0)", () => {
   const base = { sellerLabel: "Bobo Choses Korea(공식)", url: "u", priceKrw: 202000, checkedAt: null, ageDays: 122, origin: "SAVED_LINK" as const };
   it("S-1 비활성 + 30일 초과 — 「과거 참고가격」 · 꺼 둔 판매처 · 30일 · 반영 안 됨", () => {
