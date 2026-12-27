@@ -122,6 +122,7 @@ import {
 } from "./overseas-stock-probe";
 import { buildSourcingCostQuote } from "./sourcing-cost-quote";
 import { arrivalCostGateReason, listUnreflectedArrivalCosts, listUnresolvedArrivalCosts, MARGIN_REASON_RE } from "./arrival-cost-gate";
+import { isOriginStockUnconfirmed, ORIGIN_STOCK_UNKNOWN_REASON } from "./origin-stock-gate";
 import { classifyOriginSourcing } from "./origin-sourcing";
 import {
   domesticObservationAgeDays,
@@ -1622,6 +1623,8 @@ export async function computeMarketIntelligence(
   const arrivalCostGated = unresolvedArrivalCosts.length > 0;
   /** 🔴 WEEK-CLOSE 2차 — 막지는 않지만 원가에 반영되지 않은 항목(구매자 부담 제외분 포함). */
   const unreflectedArrivalCosts = listUnreflectedArrivalCosts({ hasCost: cost != null, domesticSourced, buyerImportCharge });
+  /** 🔵 ORIGIN-STOCK-GATE — 원본 재고 미확인이면 «판매 추천» 을 확정하지 않는다(계산 입력 불변). */
+  const originStockGated = isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: latestOrigin?.soldOut });
 
   const unifiedDecision: UnifiedPriceDecision | null =
     cost != null && currentSellingPriceKrw != null
@@ -1838,7 +1841,7 @@ export async function computeMarketIntelligence(
    *    낮추고 «확정 마진» 사유 줄을 내린다. 셀러 화면 판정은 그대로 SELLER_FACING_MAP 을 지나
    *    🟡 조건부 판매가 된다(새 매핑 0). 입력(unifiedDecision·sellability·recommendation)은 불변.
    */
-  const representativeVerdict: typeof representativeVerdictRaw = arrivalCostGated
+  const representativeVerdictCostGated: typeof representativeVerdictRaw = arrivalCostGated
     ? {
         ...representativeVerdictRaw,
         ...(representativeVerdictRaw.code === "READY"
@@ -1850,6 +1853,16 @@ export async function computeMarketIntelligence(
         ],
       }
     : representativeVerdictRaw;
+  /** 🔵 ORIGIN-STOCK-GATE — READY 만 NEEDS_INFO 로 낮추고 사유 첫 줄에 그 사실을 적는다. */
+  const representativeVerdict: typeof representativeVerdictRaw = originStockGated
+    ? {
+        ...representativeVerdictCostGated,
+        ...(representativeVerdictCostGated.code === "READY"
+          ? { code: "NEEDS_INFO" as const, icon: "🟠" as const, title: "추가 정보가 필요합니다", description: ORIGIN_STOCK_UNKNOWN_REASON }
+          : {}),
+        reasons: [ORIGIN_STOCK_UNKNOWN_REASON, ...representativeVerdictCostGated.reasons],
+      }
+    : representativeVerdictCostGated;
   const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdict);
 
   // N-4.18-K STEP K-1/K-2 — computeMarketAlert()에 넘길 "변화량"은 국내는
@@ -1967,7 +1980,7 @@ export async function computeMarketIntelligence(
    * 🔴 WEEK-CLOSE — 미확정 도착원가가 있으면 「핵심 판단 이유」 첫 줄이 그 사실을 말한다.
    *    마진 수치를 «확정» 처럼 말하는 줄은 내린다(사실 항목 factors 는 그대로).
    */
-  const sellerDecision: typeof sellerDecisionRaw = arrivalCostGated
+  const sellerDecisionCostGated: typeof sellerDecisionRaw = arrivalCostGated
     ? {
         ...sellerDecisionRaw,
         reasons: [
@@ -1976,6 +1989,9 @@ export async function computeMarketIntelligence(
         ],
       }
     : sellerDecisionRaw;
+  const sellerDecision: typeof sellerDecisionCostGated = originStockGated
+    ? { ...sellerDecisionCostGated, reasons: [ORIGIN_STOCK_UNKNOWN_REASON, ...sellerDecisionCostGated.reasons] }
+    : sellerDecisionCostGated;
 
   /**
    * ══════════════════════════════════════════════════════════════════════════
@@ -2375,7 +2391,13 @@ export async function computeMarketIntelligence(
           reason: arrivalCostGateReason(unresolvedArrivalCosts),
           estimatedMarginPercent: null,
         }
-      : sellability,
+      : originStockGated
+        ? {
+            ...sellability,
+            ...(sellability.level === "GREEN" ? { level: "YELLOW" as const, title: "조건부 판매" } : {}),
+            reason: ORIGIN_STOCK_UNKNOWN_REASON,
+          }
+        : sellability,
     representativeVerdict,
     sellerFacingVerdict,
     marketSignals,
