@@ -138,7 +138,10 @@ describe("CROSS-MARKET-ALL-01 — 「전체」 축", () => {
   /* ── D. 🔴 화면 배선 — 그 축이 실제로 그려지는가 ────────────────────────── */
 
   it("D-1 🟢 화면이 «같은 선택기» 로 전체를 뽑고 차이를 센다(복제 계산 0)", () => {
-    expect(BARE, "🔴 전체 리스트를 같은 선택기로 뽑는다").toContain('selectCandidateList(rows, "ALL")');
+    expect(BARE, "🔴 전체 리스트를 같은 선택기로 뽑는다").toContain('selectCandidateList(rows, "ALL", candidateListOrigin)');
+    /** 🔵 INTAKE-ELIGIBILITY — 세 목록이 «같은 원상품 입력» 을 받아야 차이 계산이 맞는다. */
+    expect(BARE).toContain('selectCandidateList(rows, "KR", candidateListOrigin)');
+    expect(BARE).toContain('selectCandidateList(rows, "OVERSEAS", candidateListOrigin)');
     expect(BARE, "🔴 시장 미확정 수는 «차이» 로 센다").toContain(
       "allList.length - domesticList.length - overseasList.length",
     );

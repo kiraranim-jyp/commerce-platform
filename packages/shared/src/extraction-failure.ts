@@ -86,6 +86,8 @@ const BLOCKED_PATTERNS = [
   "err_connection_refused",
   "econnrefused",
 ];
+/** 🔵 INTAKE-404 — `universal-extractor` 의 `ORIGIN_NOT_FOUND_MESSAGE` 와 같은 글자다(패키지 의존을 만들지 않으려 복사). */
+const NOT_FOUND_MARKER = "원본 상품 페이지를 찾을 수 없습니다";
 const PARSE_PATTERNS = ["상품명을 찾을 수 없", "가격 정보를 찾을 수 없", "지원하지 않는 사이트"];
 
 /**
@@ -107,6 +109,18 @@ export function classifyExtractionFailure(rawMessage: string, url?: string | nul
       code: "EXT001",
       message: `${site} 가 접근을 거부했습니다.`,
       resolution: "이 사이트는 자동 분석을 막고 있습니다. 다른 상품을 시도하거나 저희에게 알려 주세요.",
+      retryable: false,
+      siteName,
+    };
+  }
+
+  /* 🔵 INTAKE-404 — 원본 페이지가 404·410 이다. 재시도해도 같다 · 주소를 확인하게 한다. */
+  if ((rawMessage ?? "").includes(NOT_FOUND_MARKER)) {
+    return {
+      kind: "PARSE_FAILED",
+      code: "EXT001",
+      message: `${site} 에서 이 상품 페이지를 찾을 수 없습니다.`,
+      resolution: "판매가 끝났거나 주소가 바뀐 상품입니다. 상품 URL 을 다시 확인하거나 다른 상품을 시도해 주세요.",
       retryable: false,
       siteName,
     };

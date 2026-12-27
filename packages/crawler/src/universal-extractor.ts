@@ -194,6 +194,13 @@ async function tryFastPath(
  * 보통 대표 이미지 1장뿐이라 이것만으로는 갤러리 전체를 못 채운다). 후보가 하나도 없으면
  * (완전 실패) 스크롤/대기를 늘려 한 번만 재시도한다.
  */
+/** 🔵 INTAKE-404 — 페이지가 «없다» 가 확정된 상태코드. 🔴 403·429·5xx 는 넣지 않는다. */
+export function isDefinitiveNotFoundStatus(status: number | null): boolean {
+  return status === 404 || status === 410;
+}
+/** 🔵 INTAKE-404 — 분류기(`classifyExtractionFailure`)가 이 문장으로 셀러 문구를 고른다. */
+export const ORIGIN_NOT_FOUND_MESSAGE = "원본 상품 페이지를 찾을 수 없습니다";
+
 export async function universalExtract(
   url: string,
   options: UniversalExtractOptions = {},
@@ -299,6 +306,15 @@ export async function universalExtract(
         html = direct.html;
       } else {
         console.warn(`[universal-extractor] 브라우저 네비게이션 ${navigationStatus}, HTTP 폴백도 실패: ${url}`);
+        /**
+         * 🔵 INTAKE-404(CPO 승인 2026-12-27) — **「없는 페이지」를 상품으로 만들지 않는다.**
+         *    실측: bobochoses 상품이 404 를 돌려줬는데 그 오류 페이지가 「404 Not Found」라는
+         *    상품으로 저장되고, 그 제목으로 유료 검색 1회가 실행됐다.
+         * 🔴 404·410 «만» 멈춘다 — 403/429/5xx 는 WAF·일시 장애일 수 있어 기존 동작(계속 추출)을 유지한다.
+         */
+        if (isDefinitiveNotFoundStatus(navigationStatus)) {
+          throw new Error(`${ORIGIN_NOT_FOUND_MESSAGE} (HTTP ${navigationStatus})`);
+        }
       }
     }
 
