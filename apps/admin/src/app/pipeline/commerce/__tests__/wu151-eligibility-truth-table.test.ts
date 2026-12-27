@@ -129,7 +129,13 @@ describe("WU-151 §4 — 1줄 변경의 «실제» 영향", () => {
 
   it("S-4 🔴 선별기 결과도 바뀌지 않는다 — 복원분은 두 조건 어디서도 서지 않는다", () => {
     const rows = [restoredRow()];
-    expect(selectReviewQueue(rows as any, "KR", ORIGIN).length).toBe(0);
+    /**
+     * 🔵 WEAK-EVIDENCE-KEEP(CPO 2026-12-27 · D ④) — **방향 전환.** 자격 «술어» 는 그대로 EXCLUDED 다(위 S-1~3).
+     *    바뀐 것은 선별기 하나 — 한글 제목 국내 행은 술어가 «판단할 수 없으므로» 검토 대기에 남는다.
+     */
+    expect(selectReviewQueue(rows as any, "KR", ORIGIN).length).toBe(1);
+    /** 🔴 해외 행은 그대로 막힌다 — 한글 예외는 국내 전용이다. */
+    expect(selectReviewQueue([restoredRow({ market: "OVERSEAS" })] as any, "OVERSEAS", ORIGIN).length).toBe(0);
     /** 🟢 품번을 더하면 선다 — 양방향 잠금. */
     expect(selectReviewQueue([restoredRow({ modelCode: "B226AC009" })] as any, "KR", ORIGIN).length).toBe(1);
   });

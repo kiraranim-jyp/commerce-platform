@@ -19,6 +19,7 @@ import {
   MAX_SUPPLIED_CANDIDATE_URLS,
   runDomesticPriceCheck,
   type GeminiTransientEvidence,
+  type WeakCandidateEvidence,
 } from "../_lib/run-domestic-price-check";
 import { runPriceCheck } from "../_lib/run-price-check";
 /** 🔴 WU-131 — 후보 «이력» 의 생산자. `domestic_product_links` 와 **다른 표** 다. */
@@ -675,6 +676,13 @@ export async function POST(request: Request) {
        *    그래서 **스키마 버전 `v`** 를 같이 적는다 — 「계측이 없었다」와 「0 이었다」를 가른다.
        */
       candidatePool: candidatePoolStats(shop),
+      /**
+       * 🔵 ACCESS-STATE(CPO 2026-12-27 · C) — 보안 확인으로 검색하지 못한 국내 판매처 «이름» 만 남긴다
+       *    (URL·본문 0). 🔴 「후보 없음」과 가르기 위한 칸이다 — 화면이 「확인하지 못했다」고 말한다.
+       */
+      domesticAccess: {
+        blockedShops: Array.isArray(shop.accessBlockedShops) ? (shop.accessBlockedShops as string[]).slice(0, 20) : [],
+      },
     });
   } catch {
     /** 🔴 관측 저장 실패가 분석을 죽이지 않는다. */
@@ -962,6 +970,53 @@ export async function POST(request: Request) {
           sizes: e.sizes ?? null,
           source,
         })),
+      });
+    }
+    /**
+     * 🔵🔵 WEAK-EVIDENCE-KEEP(CPO 2026-12-27 · D) — **약한 후보로 탈락한 검색 결과도 «검토용 Evidence» 로 남긴다.**
+     *    전에는 응답에만 실려 화면(운영에서 숨김 패널)과 함께 사라졌다 — 실측 1차 10개에서 44건 ·
+     *    그중 국내 판매처 약 7건(Repetto 한국 공식몰 포함)이 흔적 없이 사라졌다.
+     * 🔴🔴 **동일상품 인정이 아니다** — `priceTier`·`matchTruth` 를 **만들지 않는다**(null).
+     *    ⟹ 복원 시 `savedCandidateRowsToEvidence` 가 tier 없는 행을 **건너뛴다** = 국내·해외 가격 집계 0.
+     * 🔴 판정값은 MI 가 이미 낸 것 그대로(`crossSellerVerdict`) · 승격 0.
+     * 🔴 **없는 행만 넣는다**(`onlyMissing`) — 같은 URL 의 정식 판정 행·사람 판정을 덮지 않는다.
+     * 🔴 출처를 위장하지 않는다 — 등록부 판매처는 `DOMESTIC_REGISTRY`, 일시 생산자는 자기 이름.
+     *    재투입(`REVIEWED_SAME`)은 이미 이 표에 있는 행이라 넣지 않는다.
+     */
+    const weakSeen = ((domesticShop.weakCandidateEvidence ?? []) as WeakCandidateEvidence[]).flatMap((w) => {
+      const source = w.fromRegistry
+        ? ("DOMESTIC_REGISTRY" as const)
+        : w.source === "WEB_SEARCH" || w.source === "DOMESTIC_LISTING" || w.source === "OVERSEAS_AUTO" || w.source === "SELLER_URL"
+          ? w.source
+          : w.source === "GEMINI_DISCOVERY"
+            ? ("GEMINI" as const)
+            : null;
+      if (!source || !w.discoveredUrl) return [];
+      return [{
+        candidateUrl: w.discoveredUrl,
+        candidateDomain: w.domain,
+        candidateTitle: w.title,
+        imageUrl: w.imageUrl,
+        priceAmount: w.priceAmount,
+        priceCurrency: w.priceCurrency,
+        market: w.market,
+        systemVerdict: w.crossSellerVerdict,
+        matchTruth: null,
+        priceTier: null,
+        blockers: [...(w.crossSellerBlockers ?? []), ...(w.crossSellerConflicts ?? [])],
+        priceStatus: w.priceStatus,
+        soldOut: w.soldOut,
+        matchReasons: w.matchReasons,
+        source,
+      }];
+    });
+    if (weakSeen.length > 0) {
+      await recordSeenCandidates({
+        snapshotId,
+        originCode: dna.brandModelCode ? dna.brandModelCode.toUpperCase() : null,
+        workspaceId: auth.user.workspaceId,
+        candidates: weakSeen,
+        onlyMissing: true,
       });
     }
     /** 🔵 E-5 — 후보 한 건 → 이력 행. 재투입 이어쓰기용(위 일반 기록과 같은 칸 · 같은 순서). */

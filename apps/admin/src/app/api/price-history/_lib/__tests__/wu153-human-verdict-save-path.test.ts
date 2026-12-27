@@ -666,8 +666,12 @@ describe("H. 🔴 화면 축으로 다시 센 검토 대기", () => {
       noOrigin += selectReviewQueue(restored, "KR").length;
     }
     expect(snapshots).toBe(35);
-    /** 🔴 **한 건이 자격에서 빠진다** — WU-152(dna 축)의 40 과 다르다. */
-    expect(screenAxis).toBe(39);
+    /**
+     * 🔵 WEAK-EVIDENCE-KEEP(CPO 2026-12-27 · D ④) — **방향 전환: 39 → 40.**
+     *    자격 «술어» 는 그 1건을 여전히 EXCLUDED 로 본다(H-1 불변). 그런데 그 후보는 한글 제목에
+     *    원상품 품번이 그대로 있다(H-3) — 술어가 판단하지 못한 국내 행이라 이제 검토 대기에 남는다.
+     */
+    expect(screenAxis).toBe(40);
     /** 🟢 자격 인자를 아예 안 넘기면 40 이다 ⟹ 그 1건의 owner 는 **자격 입력** 이다. */
     expect(noOrigin).toBe(40);
   });
