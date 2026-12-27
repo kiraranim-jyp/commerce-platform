@@ -106,10 +106,20 @@ describe("WU-082 — 자동 1회차 응답이 화면까지 간다", () => {
   });
 
   it("🔴 GET 경로가 참고 축을 **덮지 않는다**(WU-059 계약 유지)", () => {
-    /** 🟢 참고 축 setter 는 POST 응답과 이번 effect 에서만 호출된다. */
-    const setters = panel.match(/setDomesticReference\(/g) ?? [];
+    /** 🟢 참고 축에 «값» 을 넣는 setter 는 POST 응답과 이번 effect 에서만 호출된다. */
+    const setters = panel.match(/setDomesticReference\((?!null\))/g) ?? [];
     expect(setters.length).toBeLessThanOrEqual(2);
     expect(panel).not.toMatch(/loadPriceHistory[\s\S]{0,400}setDomesticReference/);
+    /**
+     * 🔵 MI-SELLER-VERDICT-REFRESH-01 — 판매자 판정 저장 후 재조회는 POST 값(판정 «전» 계산)을
+     *    **비우기만** 한다(`null`) — GET 값을 참고 축 state 에 넣지 않는다. 비운 뒤의 화면은
+     *    재진입과 같다(그때 화면은 GET 의 `candidateDomesticPrice` 를 읽는다).
+     * 🔴 비우는 자리는 **그 effect 한 곳** 이다.
+     */
+    const clears = panel.match(/setDomesticReference\(null\)/g) ?? [];
+    expect(clears).toHaveLength(1);
+    const refresh = panel.slice(panel.indexOf("reviewRefreshSeqRef.current"), panel.indexOf("[reviewRefreshRequest]"));
+    expect(refresh).toContain("setDomesticReference(null)");
   });
 });
 

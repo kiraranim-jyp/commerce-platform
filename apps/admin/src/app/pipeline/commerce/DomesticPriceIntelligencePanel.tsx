@@ -2344,6 +2344,9 @@ export function DomesticPriceIntelligencePanel({
   openPriceDetailRequest = 0,
   /** 🔴 WU-132 ① — MI 산출을 「📊 시장 가격 비교」 영역으로 올려보낸다. */
   onMarketComparisonChange,
+  /** 🔵 MI-SELLER-VERDICT-REFRESH-01 — 판매자 판정 저장 후 MI 재조회 요청(카운터). */
+  reviewRefreshRequest = 0,
+  onReviewRefreshSettled,
   /**
    * 🔵🔵 SELLER-COMPARISON-UI-1 STEP 2 — **두 번째 콜백**(상품 판단 요약).
    * 🔴 위 콜백과 **합치지 않는다** — `MarketComparisonInput` 계약은 불변이다(CPO ⒜).
@@ -2485,6 +2488,15 @@ export function DomesticPriceIntelligencePanel({
    * 🟢 방향은 `ComparisonShopSearch.onEvidenceChange` 와 **같다** — 새 패턴이 아니다.
    */
   onMarketComparisonChange?: (input: MarketComparisonInput) => void;
+  /**
+   * 🔵🔵 MI-SELLER-VERDICT-REFRESH-01 — **판매자 판정 저장 후 MI 재조회 요청.**
+   * 🔴 카운터다(`openPriceDetailRequest` 와 같은 이유 — 같은 요청이 두 번 올 수 있다).
+   * 🔴 부르는 것은 **기존 GET `/api/price-history/[id]` 하나** 다 — `/check`(재분석·검색)는
+   *    부르지 않는다. 그 GET 은 화면 재진입과 **같은 응답** 이다.
+   */
+  reviewRefreshRequest?: number;
+  /** 🔵 REFRESH-01 — 재조회가 끝났다(`true` 성공 · `false` 실패 = 이전 결과 유지). */
+  onReviewRefreshSettled?: (ok: boolean) => void;
   /**
    * 🔵🔵🔵 SELLER-COMPARISON-UI-1 STEP 2 — **상품 판단 요약을 올려보내는 두 번째 채널.**
    *
@@ -3122,6 +3134,60 @@ export function DomesticPriceIntelligencePanel({
     runAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snapshotId]);
+
+  /**
+   * ══════════════════════════════════════════════════════════════════════════
+   * 🔵🔵🔵 MI-SELLER-VERDICT-REFRESH-01 — **판매자 판정 저장 «후» MI 를 다시 읽는다**
+   * ══════════════════════════════════════════════════════════════════════════
+   *
+   * 🔴 전에는 판정을 저장해도 화면이 판정 «전» MI 를 계속 보여줬다(새로고침해야 반영).
+   * 🟢 부르는 것은 **재진입과 같은 GET 하나** 다 ⟹ 「자동 갱신 결과 == 재진입 결과」가 구조로 보장된다.
+   *    🔴 `/check`(재분석·AI Search·가격 재확인) **0** · DB 쓰기 **0** · 다른 스냅샷 **0**.
+   * 🔴🔴 성공하면 **이번 세션 POST 응답이 덮고 있던 칸을 비운다.** 그 값들은 판정 «전» 에
+   *    계산된 것이고, 남겨 두면 국내 가격·자격은 옛 값인데 판매 판단은 새 값인 **섞인 화면**
+   *    이 된다. 비운 뒤의 화면은 재진입(F5) 화면과 같다.
+   * 🔴 실패하면 **아무것도 바꾸지 않는다**(`loadPriceHistory` 처럼 data 를 null 로 지우지 않는다)
+   *    — 이전 결과를 유지하고 받는 쪽이 「반영 실패 · 다시 시도」를 말한다.
+   * 🔴 연속 요청은 **마지막 요청만** 화면에 적용한다(늦게 온 옛 응답이 새 응답을 덮지 않게).
+   */
+  const reviewRefreshSeqRef = useRef(0);
+  const onReviewRefreshSettledRef = useRef(onReviewRefreshSettled);
+  onReviewRefreshSettledRef.current = onReviewRefreshSettled;
+  useEffect(() => {
+    if (!reviewRefreshRequest) return;
+    const seq = ++reviewRefreshSeqRef.current;
+    void (async () => {
+      let ok = false;
+      try {
+        const res = await fetch(`/api/price-history/${snapshotId}`);
+        const json = res.ok ? ((await res.json()) as PriceHistoryResponse & { ok?: boolean }) : null;
+        if (seq !== reviewRefreshSeqRef.current) return;
+        if (json?.ok) {
+          setGeminiEvidence(null);
+          setUrlCandidateEvidence(null);
+          setOverseasAutoEvidence(null);
+          setReviewedSameEvidence(null);
+          setDomesticListingEvidence(null);
+          setWebSearchEvidence(null);
+          setWeakCandidateEvidence(null);
+          setSellerConfirmationEvidence(null);
+          setIdentityEvidence(null);
+          setOverseasReference(null);
+          setDomesticReference(null);
+          setPostDomesticPriceEligibility(undefined);
+          setPostSourcingCost(null);
+          setMarketKrwComparison(null);
+          setReferenceProfitability(undefined);
+          setData(json);
+          ok = true;
+        }
+      } catch {
+        if (seq !== reviewRefreshSeqRef.current) return;
+      }
+      onReviewRefreshSettledRef.current?.(ok);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reviewRefreshRequest]);
 
   /** MI-LOADING-1 — "분석 완료"는 잠깐만 보여주고 자동으로 결과로 넘어간다.
    * 결과를 보려고 한 번 더 클릭하게 만들지 않는다(CPO 지시). */

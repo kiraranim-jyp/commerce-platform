@@ -241,6 +241,7 @@ import {
 /** 🔵 CORE-E2E-CLOSE-04 — 저장 배선. 🔴 새 API 0 · POST 중복 구현 0(CPO §4). */
 import {
   useCandidateReview,
+  useReviewSavedSignal,
   type CandidateReviewApi,
   /** 🔵 D3(STAGE 2) — 후보 맥락 타입. 🔴 화면이 이미 든 값만 담는다. */
   type ReviewCandidateContext,
@@ -364,7 +365,28 @@ const derivedKrwOf = (row: { priceKrwDerived?: number | null }): number | null =
  * ```
  */
 
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 MI-SELLER-VERDICT-REFRESH-01 — **판정 저장 후 MI 재조회 상태**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔴 재조회가 끝나기 전에는 아래 숫자가 **판정 반영 «전»** 이라고 말한다 —
+ *    옛 결과를 새 결과처럼 보이게 두지 않는다.
+ * 🔴 실패해도 판정은 **이미 저장됐다** — 그 사실과 「다시 불러오기」를 같이 말한다.
+ */
+export type ReviewRefreshStatus = "IDLE" | "LOADING" | "FAILED";
+export const REVIEW_REFRESH_LOADING_TEXT =
+  "판매자 판정을 반영해 국내 가격·판매 판단을 다시 불러오는 중입니다 — 아래 결과는 판정 반영 전입니다";
+export const REVIEW_REFRESH_FAILED_TEXT =
+  "판정은 저장됐지만 국내 가격·판매 판단을 다시 불러오지 못했습니다 — 아래 결과는 판정 반영 전입니다";
+export const REVIEW_REFRESH_RETRY_LABEL = "다시 불러오기";
+
 export interface MarketPriceComparisonProps {
+  /** 🔵 REFRESH-01 — 판정 저장 «성공» 뒤 부른다(MI 재조회 요청). */
+  onReviewSaved?: () => void;
+  /** 🔵 REFRESH-01 — 재조회 진행 상태(기본 `"IDLE"` = 기존 동작 불변). */
+  reviewRefreshStatus?: ReviewRefreshStatus;
+  /** 🔵 REFRESH-01 — 재조회 실패 시 「다시 불러오기」. */
+  onRetryReviewRefresh?: () => void;
   /** 🔵 CORE SPRINT 3 4-G — 「판매자 확인 필요」 후보(서버 응답 그대로 · 가격 집계 입력 아님). */
   sellerConfirmationRows?: readonly SellerConfirmationRow[] | null;
   /**
@@ -595,6 +617,9 @@ export function MarketPriceComparison({
   rows: rowsInput,
   sellerConfirmationRows = null,
   snapshotId,
+  onReviewSaved,
+  reviewRefreshStatus = "IDLE",
+  onRetryReviewRefresh,
   /** 🔵 REV-02 — 원상품 식별 세 칸(표시 전용 · 없으면 「확인 불가」). */
   originIdentity = null,
   onRecheck,
@@ -673,6 +698,12 @@ export function MarketPriceComparison({
    *    넘어오는 것은 **식별자 하나** 다.
    */
   const reviewApi = useCandidateReview(snapshotId);
+  /**
+   * 🔵🔵 MI-SELLER-VERDICT-REFRESH-01 — **저장 «성공» 신호**(저장 중 → 저장됨)를 MI 재조회 요청으로 넘긴다.
+   * 🔴 신호의 owner 는 저장 owner 파일이다(`useReviewSavedSignal`) — 이 영역은 상태·effect·fetch 를
+   *    만들지 않는다(REV-02 C-1·E-3 계약 그대로). 다시 읽기는 MI owner(패널)의 기존 GET 이다.
+   */
+  useReviewSavedSignal(reviewApi.saveState, onReviewSaved);
   /**
    * 🔴🔴 WU-136 — **판매여부를 가격보다 먼저 계산한다**(CPO §B). 시장별로 나누기 «전» 에
    *    센다 — 셀러의 1순위 질문(「팔리고 있는가」)은 국내/해외로 갈리지 않는다.
@@ -811,6 +842,26 @@ export function MarketPriceComparison({
       data-testid="market-price-comparison"
       className="rounded-md border border-border bg-surface/30 p-3"
     >
+      {/* 🔵 REFRESH-01 — 판정 저장 후 재조회 중/실패. 🔴 옛 결과를 새 결과처럼 두지 않는다. */}
+      {reviewRefreshStatus === "LOADING" ? (
+        <p data-testid="review-refresh-status" role="status" className="mb-2 text-[11px] text-text-secondary">
+          {REVIEW_REFRESH_LOADING_TEXT}
+        </p>
+      ) : reviewRefreshStatus === "FAILED" ? (
+        <p data-testid="review-refresh-status" role="alert" className="mb-2 text-[11px] text-danger">
+          {REVIEW_REFRESH_FAILED_TEXT}{" "}
+          {onRetryReviewRefresh ? (
+            <button
+              type="button"
+              data-testid="review-refresh-retry"
+              onClick={onRetryReviewRefresh}
+              className="underline"
+            >
+              {REVIEW_REFRESH_RETRY_LABEL}
+            </button>
+          ) : null}
+        </p>
+      ) : null}
       {/* ══ 🔵🔵 S5-WIRE-2 — **CASE 별 결론 한 줄 + 다음 행동** ═══════════════════
           🔴 서버 `buildSellingSummary` 가 이미 만든 문장이다 — 여기서 만들지 않는다.
              CASE C(실측 47건) → 「현재 시장 가격에서는 수익성 부족」 + **예상 손실**
