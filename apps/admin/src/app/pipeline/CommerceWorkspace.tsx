@@ -88,7 +88,7 @@ import type {
  * 🔴🔴 WU-132 ①②③ — 화면에 **하나뿐인** 동일상품 가격 비교 영역. MI 패널 안의
  *    `unified-price-comparison` 을 **대체** 한다(영역을 둘 두지 않는다).
  */
-import { MarketPriceComparison } from "./commerce/MarketPriceComparison";
+import { MarketPriceComparison, type ReviewRefreshStatus } from "./commerce/MarketPriceComparison";
 /**
  * 🔵🔵 SELLER-DECISION-UI-1 ⒜ — `SellerCandidateCards` **import 를 뺐다**(셀러 노출 제거).
  * 🔴 **컴포넌트 파일은 지우지 않았다** — WU-091 네 조건과 국내/해외 동일 템플릿 계약이
@@ -866,6 +866,25 @@ export function CommerceWorkspace({
    *    두면 화면과 집계가 언젠가 다른 말을 한다.
    */
   const [marketComparison, setMarketComparison] = useState<MarketComparisonInput | null>(null);
+  /**
+   * 🔵🔵 MI-SELLER-VERDICT-REFRESH-01 — **판매자 판정 저장 → MI 재조회** 상태.
+   * 🔴 저장 owner(`useCandidateReview`)와 MI owner(`DomesticPriceIntelligencePanel` GET)가
+   *    형제 컴포넌트라 여기서 «카운터 하나» 로 잇는다. 이 파일은 MI 를 읽지 않는다.
+   * 🔴 상태는 **스냅샷에 귀속** 한다 — 다른 상품으로 넘어가면 이전 상품의 「반영 중/실패」가 남지 않는다.
+   */
+  const [reviewRefresh, setReviewRefresh] = useState<{
+    snapshotId: string | null;
+    request: number;
+    status: ReviewRefreshStatus;
+  }>({ snapshotId: null, request: 0, status: "IDLE" });
+  const requestReviewRefresh = useCallback(() => {
+    setReviewRefresh((prev) => ({ snapshotId: snapshotId ?? null, request: prev.request + 1, status: "LOADING" }));
+  }, [snapshotId]);
+  const settleReviewRefresh = useCallback((ok: boolean) => {
+    setReviewRefresh((prev) => ({ ...prev, status: ok ? "IDLE" : "FAILED" }));
+  }, []);
+  const reviewRefreshStatus: ReviewRefreshStatus =
+    reviewRefresh.snapshotId === (snapshotId ?? null) ? reviewRefresh.status : "IDLE";
   /**
    * 🔵🔵🔵 SELLER-COMPARISON-UI-1 STEP 2 잔여 — **상품 판단 요약(두 번째 채널).**
    *
@@ -3848,6 +3867,10 @@ export function CommerceWorkspace({
              *    `useCandidateReview` 하나이고 저장은 기존 `candidate-reviews` POST 다.
              */
             snapshotId={snapshotId}
+            /** 🔵 REFRESH-01 — 판정 저장 성공 → MI 재조회 요청 · 진행 상태 · 재시도. */
+            onReviewSaved={requestReviewRefresh}
+            reviewRefreshStatus={reviewRefreshStatus}
+            onRetryReviewRefresh={requestReviewRefresh}
             /**
              * ════════════════════════════════════════════════════════════════
              * 🔵🔵🔵 MI-IDENTITY-REVIEW-COMPLETION-02 — **원상품 식별 세 칸**
@@ -4200,6 +4223,9 @@ export function CommerceWorkspace({
                * 🔴 이 파일은 값을 **만들지 않는다** — 들고만 있는다(그 규약과 동일).
                */
               onMarketComparisonChange={setMarketComparison}
+              /** 🔵 REFRESH-01 — 판정 저장 후 기존 GET 으로 MI 재조회(재분석 0). */
+              reviewRefreshRequest={reviewRefresh.request}
+              onReviewRefreshSettled={settleReviewRefresh}
               /**
                * 🔵🔵🔵 SELLER-COMPARISON-UI-1 STEP 2 잔여 — **두 번째 채널(상품 판단 요약).**
                *

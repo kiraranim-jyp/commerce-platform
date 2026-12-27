@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { HumanReview, ReviewHistoryRow, ReviewSaveState } from "./GeminiTransientCandidates";
 
 /**
@@ -87,6 +87,11 @@ export function useCandidateReview(
   options?: { enabled?: boolean },
 ): CandidateReviewApi {
   const enabled = options?.enabled ?? true;
+  /**
+   * 🔵 REFRESH-01 — **저장 중인 url.** 같은 후보의 두 번째 클릭은 POST 를 «보내지 않는다».
+   * 🔴 state 가 아니라 ref 다 — 같은 틱의 연속 클릭은 state 갱신 전에 들어오기 때문이다.
+   */
+  const inFlightRef = useRef<Set<string>>(new Set());
   const [review, setReview] = useState<Record<string, HumanReview>>({});
   const [saveState, setSaveState] = useState<Record<string, ReviewSaveState>>({});
   const [history, setHistory] = useState<ReviewHistoryRow[] | null>(null);
@@ -134,6 +139,8 @@ export function useCandidateReview(
    */
   const onReview = useCallback(
     (url: string, verdict: HumanReview, extra?: ReviewExtra) => {
+      /** 🔵 REFRESH-01 — 저장 중이면 무시한다(중복 POST 0). */
+      if (snapshotId && inFlightRef.current.has(url)) return;
       const before = review[url];
       setReview((prev) => ({ ...prev, [url]: verdict }));
       /** 🔵 D2 — 근거를 **보낸 경우에만** 화면 state 에도 반영한다(빈 값은 지운다). */
@@ -149,6 +156,7 @@ export function useCandidateReview(
       /** 🔴 식별자가 없으면 **저장했다고 말하지 않는다** — 화면 state 로만 남는다. */
       if (!snapshotId) return;
       setSaveState((prev) => ({ ...prev, [url]: "SAVING" }));
+      inFlightRef.current.add(url);
       void (async () => {
         try {
           const res = await fetch(`/api/price-history/${snapshotId}/candidate-reviews`, {
@@ -168,8 +176,10 @@ export function useCandidateReview(
           const json = (await res.json().catch(() => null)) as { ok?: boolean } | null;
           if (!res.ok || !json?.ok) throw new Error("save failed");
           setSaveState((prev) => ({ ...prev, [url]: "SAVED" }));
+          inFlightRef.current.delete(url);
           await loadHistory();
         } catch {
+          inFlightRef.current.delete(url);
           /** 🔴 되돌린다 — 화면이 「저장됨」이라고 거짓말하지 않게. */
           setReview((prev) => {
             const next = { ...prev };
@@ -185,4 +195,28 @@ export function useCandidateReview(
   );
 
   return { review, saveState, history, note, onReview };
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 MI-SELLER-VERDICT-REFRESH-01 — **저장 «성공» 신호**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 어떤 후보든 「저장 중 → 저장됨」으로 바뀐 렌더에서 `onSaved` 를 **한 번** 부른다.
+ * 🔴 실패(→ ERROR)·되돌림·이력 복원에서는 부르지 않는다 — 저장 안 된 판정으로 MI 를 다시 읽지 않는다.
+ * 🔴 이 신호는 MI 를 읽지 않는다 — 받는 쪽이 MI owner 의 기존 GET 을 부른다.
+ */
+export function useReviewSavedSignal(
+  saveState: Record<string, ReviewSaveState>,
+  onSaved?: () => void,
+): void {
+  const prevRef = useRef(saveState);
+  const onSavedRef = useRef(onSaved);
+  onSavedRef.current = onSaved;
+  useEffect(() => {
+    const prev = prevRef.current;
+    prevRef.current = saveState;
+    if (Object.keys(saveState).some((url) => saveState[url] === "SAVED" && prev[url] === "SAVING")) {
+      onSavedRef.current?.();
+    }
+  }, [saveState]);
 }
