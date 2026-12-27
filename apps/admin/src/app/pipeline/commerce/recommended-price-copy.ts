@@ -283,6 +283,24 @@ export const REFERENCE_PROFITABILITY_TITLE = "참고가격 기준 예상 수익�
 export const REFERENCE_PROFITABILITY_BASIS_NOTE =
   "수집된 판매처 가격(참고가격) 기준입니다 — 동일상품으로 확정된 가격이 아닙니다.";
 
+/**
+ * 🔵 MI-REFERENCE-PROFITABILITY-TRUTH-PARITY-01 — 근거가 **전부** 동일상품 확정 가격일 때의 전제.
+ * 🔴 위 문구를 그 상태에 그대로 두면 같은 화면의 「동일상품 확정 가격」과 **모순** 된다
+ *    (Hug 실측: 근거 donokids ₩88,000 1건 = 사람 확정 SAME). 비율·판정 의미는 그대로다.
+ */
+export const REFERENCE_PROFITABILITY_BASIS_NOTE_CONFIRMED =
+  "동일상품으로 확정된 판매처 가격 기준입니다.";
+
+/**
+ * 🔵 MI-REFERENCE-PROFITABILITY-TRUTH-PARITY-01 B — **기준 판매가가 다르다** 를 화면이 말한다.
+ * 🔴 Hug 실측 — 같은 donokids ₩88,000 · 같은 원가 ₩49,854 · 같은 수수료 10% · 같은 식
+ *    (`netMarginPercentAt`)인데 이 영역은 판매가 = 판매처 가격(88,000) → 33.3%, 판매 판단은
+ *    판매가 = CASE A 「국내 최저가의 99%」(87,120) → 32.8%. 둘은 목적이 다른 지표다.
+ * 🔴 금액은 적지 않는다(B 금액 비노출 동결 · 이 영역은 비율만) · 판정 어휘 0.
+ */
+export const REFERENCE_PROFITABILITY_PRICE_BASIS_NOTE =
+  "판매처 가격을 그대로 판매가로 놓고 계산한 비율입니다 — 판매 판단의 예상 마진과는 기준 판매가가 달라 수치가 다를 수 있습니다.";
+
 /** 🔴 「판매 판단에 쓰이지 않는다」를 **화면이 직접 말한다**(CPO 경계 ①의 가시화). */
 export const REFERENCE_PROFITABILITY_NOT_A_VERDICT_NOTE =
   "이 비율은 판매 여부 판단에 반영되지 않습니다.";
