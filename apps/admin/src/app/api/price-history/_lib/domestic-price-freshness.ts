@@ -84,6 +84,8 @@ export interface LastSearchSummary {
   httpStatus: number | null;
   /** 그 실행에서 모든 생산자가 모은 후보 수(시장별 · 판정 전). */
   candidates: { KR: number; OVERSEAS: number };
+  /** 🔵 ACCESS-STATE — 접근 제한(CAPTCHA 등)으로 검색하지 못한 국내 판매처 수. 기록이 없던 과거 실행은 0. */
+  domesticAccessBlocked: number;
 }
 
 export function summarizeLastSearchRun(searchRun: unknown): LastSearchSummary | null {
@@ -92,6 +94,7 @@ export function summarizeLastSearchRun(searchRun: unknown): LastSearchSummary | 
     at?: unknown;
     search?: { failed?: unknown; errorStatus?: unknown } | null;
     funnel?: Record<string, { candidates?: unknown } | undefined> | null;
+    domesticAccess?: { blockedShops?: unknown } | null;
   };
   const num = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
   const status = r.search?.errorStatus;
@@ -100,6 +103,7 @@ export function summarizeLastSearchRun(searchRun: unknown): LastSearchSummary | 
     failed: r.search?.failed === true,
     httpStatus: status == null ? null : Number(status) || null,
     candidates: { KR: num(r.funnel?.KR?.candidates), OVERSEAS: num(r.funnel?.OVERSEAS?.candidates) },
+    domesticAccessBlocked: Array.isArray(r.domesticAccess?.blockedShops) ? r.domesticAccess!.blockedShops.length : 0,
   };
 }
 

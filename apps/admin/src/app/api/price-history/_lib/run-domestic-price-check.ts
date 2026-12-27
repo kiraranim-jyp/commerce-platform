@@ -555,6 +555,12 @@ export interface WeakCandidateEvidence {
   priceStatus: string | null;
   market: CandidateMarket;
   basis: CandidateMarketBasis;
+  /**
+   * 🔵 WEAK-EVIDENCE-KEEP(CPO 2026-12-27 · D) — 등록부 판매처(일시 샵이 아닌 것)에서 온 후보인가.
+   * 🔴 `source` 는 등록부 샵을 `GEMINI_DISCOVERY` 로 적는다(기존 owner · 바꾸지 않는다) ⟹ 저장할 때
+   *    출처를 위장하지 않으려고 이 칸으로 가른다. optional — 다른 생산 경로는 비워 둔다.
+   */
+  fromRegistry?: boolean;
 }
 
 /**
@@ -588,6 +594,12 @@ export interface DomesticPriceCheckResult {
   linksCreatedOrUpdated: number;
   pricesRecorded: number;
   sourceErrors: string[];
+  /**
+   * 🔵 ACCESS-STATE(CPO 2026-12-27 · C) — **보안 확인(CAPTCHA 등)으로 검색하지 못한 국내 판매처 이름.**
+   * 🔴 「후보 없음」이 아니다 — 그 판매처는 **확인하지 못했다**. 우회하지 않는다 · 등록부에서 지우지 않는다.
+   * 🔴 optional — 기존 호출부 불변.
+   */
+  accessBlockedShops?: string[];
   /**
    * 🔵🔵 **취급 제외 브랜드라 «검색을 시도하지 않았다»**(CEO 결정 2026-11-07 · CPO §1①).
    *
@@ -1414,6 +1426,7 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
 
 export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Promise<DomesticPriceCheckResult> {
   const sourceErrors: string[] = [];
+  const accessBlockedShops: string[] = [];
   let linksCreatedOrUpdated = 0;
   // N-4.18-Q3 PART H-3-11 STEP 7 — 아래 fetchDomesticModelCode 호출을 감싸는
   // 카운터 하나만 잰다(판정 로직에는 관여하지 않음). P-28(2026-09-03)에서
@@ -2316,6 +2329,8 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
   for (const result of searchResults) {
     if (result.status === "error") {
       sourceErrors.push(`${result.shopName}: ${result.error ?? "검색 실패"}`);
+      /** 🔵 ACCESS-STATE — 차단(`errorKind: BLOCKED`)은 «접근 제한» 으로 따로 센다(일시 샵 제외). */
+      if (result.errorKind === "BLOCKED" && !isTransientShopId(result.shopId)) accessBlockedShops.push(result.shopName);
       // N-4.18-M STEP M-8 — fetch/parser 예외를 같은 catch로 묶어 던지므로 더
       // 세분화된 코드(FETCH_FAILED 등)를 추측하지 않고 실제 예외 메시지만 남긴다.
       recordCheckAttempt(result.shopId, { code: "SEARCH_ERROR", message: result.error ?? "검색 실패" });
@@ -2452,6 +2467,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
       weakCandidateEvidence.push({
         dropGate: judgement.gate,
         source: evidenceSource,
+        fromRegistry: !isTransientShopId(result.shopId),
         domain: result.domain,
         title: o.candidate.title,
         imageUrl: o.candidate.imageUrl ?? null,
@@ -3076,6 +3092,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
     linksCreatedOrUpdated,
     pricesRecorded: saveResult.ok ? saveResult.count : 0,
     sourceErrors,
+    accessBlockedShops,
     domesticModelCodeFetchCount,
     domesticStageMetrics,
     /** 🔴 flag OFF 면 `null` — 「Gemini 0회」가 아니라 「경로가 안 돌았다」다(§7). */

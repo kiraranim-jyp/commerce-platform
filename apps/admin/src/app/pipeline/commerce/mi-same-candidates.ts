@@ -386,6 +386,17 @@ export function rowInScope(row: GeminiTransientRow, scope: CandidateListScope): 
  * 🔴 owner 는 `candidate-eligibility` 하나다 — 검토 대기와 소싱 후보 목록이 **같은 술어** 를 쓴다
  *    (두 벌이면 같은 후보를 두 목록이 다르게 말한다 — 실측: 검토 대기 0건인데 후보 목록에 Hugo Boss 재킷).
  */
+/**
+ * 🔵 WEAK-EVIDENCE-KEEP(CPO 2026-12-27 · D ④) — **자격 술어가 판단할 수 없는 국내 행.**
+ * 🔴 자격 술어는 한국어 음역(「보보쇼즈 허그 헤어리 몬스터」)을 영문 원상품과 잇지 못한다(WU-150 실측:
+ *    복원 국내분 전건 `GENERIC_TOKENS_ONLY`). 그 «판단 불가» 를 「무관」으로 취급해 검토 대기에서 지우면
+ *    진짜 국내 동일상품(사람 SAME)이 사람에게 닿지 않는다 ⟹ 해외가 아닌 행 + 한글 제목이면 검토 대기에 남긴다.
+ * 🔴 **검토 대기 진입만** 이다 — 판정·가격 집계·동일상품 인정과 무관하다.
+ */
+export function isUnjudgeableKoreanTitle(row: GeminiTransientRow): boolean {
+  return row.market !== "OVERSEAS" && /[가-힣]/.test(row.title ?? "");
+}
+
 export function rowPassesOriginEligibility(
   row: GeminiTransientRow,
   origin: { brand?: string | null; modelCode?: string | null; title?: string | null },
@@ -681,7 +692,7 @@ export function selectReviewQueue(
      *    🔴 「확인 불가」는 **거르지 않는다**(술어가 `EXCLUDED` 만 막는다) —
      *       원문을 못 받은 것을 「무관」으로 취급하면 CPO §2 를 어긴다.
      */
-    if (origin && !rowPassesOriginEligibility(row, origin)) continue;
+    if (origin && !rowPassesOriginEligibility(row, origin) && !isUnjudgeableKoreanTitle(row)) continue;
 
     const reasons: ReviewReason[] = [];
     if ((row.crossSellerConflicts?.length ?? 0) > 0) reasons.push("EVIDENCE_CONFLICT");
@@ -2765,6 +2776,8 @@ export interface LastSearchView {
   failed: boolean;
   httpStatus: number | null;
   candidates: { KR: number; OVERSEAS: number };
+  /** 🔵 ACCESS-STATE — 접근 제한으로 검색하지 못한 국내 판매처 수(없으면 0 · 과거 기록은 칸 없음). */
+  domesticAccessBlocked?: number;
 }
 export interface DomesticPriceEvidenceView {
   included: readonly DomesticPriceEvidenceItemView[];
@@ -2797,7 +2810,14 @@ export function lastSearchEmptyText(lastSearch: LastSearchView | null | undefine
     const tail = n > 0 ? ` 같은 조사에서 다른 경로로 모은 ${label} 후보 ${n}건은 저장된 후보가 아니라 이 목록에 없습니다.` : "";
     return `${when}이 실패해 ${label} 후보가 실제로 없는지는 확인되지 않았습니다.${tail}`;
   }
-  if (n > 0) return `${when}에서 ${label} 후보 ${n}건을 모았지만, 저장된 동일상품 후보가 아니라 이 목록에 없습니다.`;
+  /**
+   * 🔵 ACCESS-STATE(CPO 2026-12-27 · C) — 국내 판매처가 접근을 제한했으면 「후보를 찾지 못했다」고 말하지 않는다.
+   *    🔴 그 판매처는 «확인하지 못했다» — 국내 동일상품이 없다는 뜻이 아니다.
+   */
+  const blocked = market === "KR" ? (lastSearch.domesticAccessBlocked ?? 0) : 0;
+  const blockedTail = blocked > 0 ? ` 국내 판매처 ${blocked}곳은 접근이 제한돼 확인하지 못했습니다 — 국내 동일상품이 없다는 뜻은 아닙니다.` : "";
+  if (n > 0) return `${when}에서 ${label} 후보 ${n}건을 모았지만, 저장된 동일상품 후보가 아니라 이 목록에 없습니다.${blockedTail}`;
+  if (blocked > 0) return `${when}에서 ${label} 후보를 찾지 못했습니다.${blockedTail}`;
   return `${when}은 정상 실행됐고 ${label} 후보를 찾지 못했습니다.`;
 }
 

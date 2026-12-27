@@ -175,8 +175,11 @@ describe("WU-150 B — 🔴 국내 복원 후보는 검토 대기에 «들어가
     });
     /** 🟢 원상품 없이는 선다 — 즉 `hasIdentityEvidence` 는 통과한다(사유·판정이 있다). */
     expect(noOrigin.length).toBeGreaterThan(0);
-    /** 🔴 원상품을 넘기면 **전건 탈락** 한다. */
-    expect(withOrigin.length).toBe(0);
+    /**
+     * 🔵 WEAK-EVIDENCE-KEEP(CPO 2026-12-27 · D ④) — **방향 전환.** 전에는 원상품을 넘기면 전건 탈락했다
+     *    (이 하니스가 측정한 그 구멍). 이제 한글 제목 국내 행은 술어가 판단할 수 없어 **검토 대기에 남는다.**
+     */
+    expect(withOrigin.length).toBe(noOrigin.length);
   });
 
   it("B-2 🟢 **품번이 있으면 선다** — 막는 것이 품번임을 양방향으로 잠근다", () => {
@@ -192,8 +195,15 @@ describe("WU-150 B — 🔴 국내 복원 후보는 검토 대기에 «들어가
       title: ORIGIN.title,
     });
     expect(withCode.length).toBe(1);
-    /** 🔴 브랜드만으로는 **서지 않는다**(실측 EXCLUDED). */
-    expect(brandOnly.length).toBe(0);
+    /** 🔵 D ④ — 술어는 여전히 EXCLUDED 지만 한글 제목 국내 행이라 검토 대기에 남는다(판정·집계 무관). */
+    expect(brandOnly.length).toBe(1);
+    /** 🔴 영문 제목 국내 행은 술어 판단을 그대로 따른다(무관한 영문 후보가 새로 들어오지 않는다). */
+    const englishGeneric = selectReviewQueue([{ ...base, title: "Kids T-shirt Basic" }] as any, "KR", {
+      brand: ORIGIN.brand,
+      modelCode: ORIGIN.modelCode,
+      title: ORIGIN.title,
+    });
+    expect(englishGeneric.length).toBe(0);
   });
 
   it("B-3 🔴 마운트 DOM 이 「검토 대기 후보가 없습니다」를 말한다(복원분)", () => {
@@ -201,13 +211,12 @@ describe("WU-150 B — 🔴 국내 복원 후보는 검토 대기에 «들어가
     m.openAll();
     const t = m.text();
     expect(t).toContain(REVIEW_QUEUE_HEADING);
-    /** 🔴 영역은 있는데 **0건** 이다 — 「화면이 있다」와 「후보가 선다」는 다른 사실이다. */
-    expect(t).toMatch(/검토 대기 후보가 없습니다/);
-    /** 🔴 그래서 사람 판정 버튼이 **렌더되지 않는다**. */
+    /** 🔵 D ④ — 방향 전환: 복원 국내 후보가 검토 대기에 서고 사람 판정 버튼이 **렌더된다**. */
+    expect(t).not.toMatch(/검토 대기 후보가 없습니다/);
     const btn = [...m.host.querySelectorAll("button")].find((b) =>
       (b.textContent ?? "").includes(HUMAN_REVIEW_BUTTON.SAME),
     );
-    expect(btn).toBeUndefined();
+    expect(btn).toBeDefined();
     m.cleanup();
   });
 
