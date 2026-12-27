@@ -683,15 +683,19 @@ export function MarketPriceComparison({
    *    가격이 뜨는 후보가 이 리스트에서 **사라질 수 없다**(계약 CAND-07 이 양쪽 시장에서
    *    `priced ⊆ list` 를 단언한다). 🔴 가격 집계 정책은 **변경 0** 이다.
    */
-  const domesticList = selectCandidateList(rows, "KR");
-  const overseasList = selectCandidateList(rows, "OVERSEAS");
+  /** 🔵 INTAKE-ELIGIBILITY — 검토 대기와 같은 원상품 자격 입력(같은 칸 · 같은 술어). */
+  const candidateListOrigin = originIdentity
+    ? { brand: originIdentity.brand, modelCode: originIdentity.modelCode, title: originIdentity.title }
+    : null;
+  const domesticList = selectCandidateList(rows, "KR", candidateListOrigin);
+  const overseasList = selectCandidateList(rows, "OVERSEAS", candidateListOrigin);
   /**
    * 🔵 MI-P0-CROSS-MARKET-COMPLETION-01 D — **전체 축은 «같은 선택기» 에서 나온다.**
    * 🔴 합으로 만들지 않는다(`kr + overseas`) — 시장 미확정 후보가 그 합에서 빠진다.
    *    그 차이를 드러내는 것이 이 축의 목적이다.
    * 🔴 등급·제외 규칙·판정은 그대로다 — 범위만 넓힌다(`rowInScope`).
    */
-  const allList = selectCandidateList(rows, "ALL");
+  const allList = selectCandidateList(rows, "ALL", candidateListOrigin);
   const unresolvedMarketCount = allList.length - domesticList.length - overseasList.length;
   /**
    * 🔵🔵🔵 CORE-E2E-CLOSE-04 — **후보 선택의 활성 owner 가 여기다.**

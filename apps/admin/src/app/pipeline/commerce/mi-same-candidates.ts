@@ -382,6 +382,30 @@ export function rowInScope(row: GeminiTransientRow, scope: CandidateListScope): 
 }
 
 /**
+ * 🔵🔵 MI-CANDIDATE-ELIGIBILITY-01 · INTAKE-ELIGIBILITY(CPO 승인 2026-12-27) — **원상품과의 연결 자격.**
+ * 🔴 owner 는 `candidate-eligibility` 하나다 — 검토 대기와 소싱 후보 목록이 **같은 술어** 를 쓴다
+ *    (두 벌이면 같은 후보를 두 목록이 다르게 말한다 — 실측: 검토 대기 0건인데 후보 목록에 Hugo Boss 재킷).
+ */
+export function rowPassesOriginEligibility(
+  row: GeminiTransientRow,
+  origin: { brand?: string | null; modelCode?: string | null; title?: string | null },
+): boolean {
+  return isCandidateInMiList({
+    originBrand: origin.brand ?? null,
+    originModelCode: origin.modelCode ?? null,
+    originTitle: origin.title ?? null,
+    candidateBrand: row.brand ?? null,
+    candidateModelCode: row.modelCode ?? null,
+    candidateTitle: row.title ?? null,
+    /** 🟢 MCQ-02 — 운영 품번 확인 건초더미의 한 칸(`confirmBrandCodeInEvidence`). */
+    candidateUrl: row.discoveredUrl ?? null,
+    /** 🟢 제목이 손상돼도 **설명 원문** 으로 살아날 수 있다(coupleshot 실측). */
+    candidateDescription: row.description ?? null,
+    conflicts: identityConflictTokens(row),
+  });
+}
+
+/**
  * 🔵 CANDIDATE-EVIDENCE-VISIBILITY-01 — **셀러가 보는 후보 리스트.**
  *
  * 🔴 제외(C 군): `CONFLICT` · 등급을 못 낸 행 · Evidence 없는 `UNKNOWN`.
@@ -391,6 +415,11 @@ export function rowInScope(row: GeminiTransientRow, scope: CandidateListScope): 
 export function selectCandidateList(
   rows: readonly GeminiTransientRow[] | null | undefined,
   market: CandidateListScope,
+  /**
+   * 🔵 INTAKE-ELIGIBILITY — 원상품을 받으면 «동일상품 추정» 군에 검토 대기와 같은 자격 검사를 건다.
+   * 🔴 선택 인자다 — 안 넘기면 동작 불변. 🔴 판정(verdict)·가격 집계는 바꾸지 않는다.
+   */
+  origin?: { brand?: string | null; modelCode?: string | null; title?: string | null } | null,
 ): Array<{ row: GeminiTransientRow; group: CandidateListGroup }> {
   const out: Array<{ row: GeminiTransientRow; group: CandidateListGroup }> = [];
   if (!rows || rows.length === 0) return out;
@@ -412,6 +441,13 @@ export function selectCandidateList(
      *    `SIMILAR` 에만 달았고, 여기에 더하면 **후보가 줄어든다**(Recall 유지가 원칙).
      */
     if (PRESUMED_TIERS.includes(tier)) {
+      /**
+       * 🔵 INTAKE-ELIGIBILITY — 원상품과 연결 근거가 없는 «해외» 추정(다른 브랜드·일반 상품)은 세우지 않는다.
+       * 🔴🔴 **해외 행에만 건다.** 자격 술어는 한국어 음역(「보보쇼즈 허그 헤어리 몬스터」)을 영문 원상품과
+       *    잇지 못한다(WU-150 실측: 복원 국내분 전건 `GENERIC_TOKENS_ONLY`). 국내에 걸면 **진짜 국내 동일상품**
+       *    (donokids·biskuit — 사람 SAME)이 목록에서 사라진다 ⟹ 국내·시장 미확정 행은 기존 동작 그대로.
+       */
+      if (origin && row.market === "OVERSEAS" && !rowPassesOriginEligibility(row, origin)) continue;
       out.push({ row, group: "PRESUMED" });
       continue;
     }
@@ -645,19 +681,7 @@ export function selectReviewQueue(
      *    🔴 「확인 불가」는 **거르지 않는다**(술어가 `EXCLUDED` 만 막는다) —
      *       원문을 못 받은 것을 「무관」으로 취급하면 CPO §2 를 어긴다.
      */
-    if (origin && !isCandidateInMiList({
-      originBrand: origin.brand ?? null,
-      originModelCode: origin.modelCode ?? null,
-      originTitle: origin.title ?? null,
-      candidateBrand: row.brand ?? null,
-      candidateModelCode: row.modelCode ?? null,
-      candidateTitle: row.title ?? null,
-      /** 🟢 MCQ-02 — 운영 품번 확인 건초더미의 한 칸(`confirmBrandCodeInEvidence`). */
-      candidateUrl: row.discoveredUrl ?? null,
-      /** 🟢 제목이 손상돼도 **설명 원문** 으로 살아날 수 있다(coupleshot 실측). */
-      candidateDescription: row.description ?? null,
-      conflicts: identityConflictTokens(row),
-    })) continue;
+    if (origin && !rowPassesOriginEligibility(row, origin)) continue;
 
     const reasons: ReviewReason[] = [];
     if ((row.crossSellerConflicts?.length ?? 0) > 0) reasons.push("EVIDENCE_CONFLICT");
