@@ -282,6 +282,8 @@ import {
    */
   REFERENCE_PROFITABILITY_TITLE,
   REFERENCE_PROFITABILITY_BASIS_NOTE,
+  REFERENCE_PROFITABILITY_BASIS_NOTE_CONFIRMED,
+  REFERENCE_PROFITABILITY_PRICE_BASIS_NOTE,
   REFERENCE_PROFITABILITY_NOT_A_VERDICT_NOTE,
   referenceProfitabilityBasisCount,
   referenceProfitabilityTargetLine,
@@ -1745,7 +1747,9 @@ export function MarketPriceComparison({
             data-testid="reference-profitability-basis-note"
             className="mt-0.5 text-[11px] text-text-tertiary"
           >
-            {REFERENCE_PROFITABILITY_BASIS_NOTE}
+            {referenceProfitability.basisIdentityConfirmed === true
+              ? REFERENCE_PROFITABILITY_BASIS_NOTE_CONFIRMED
+              : REFERENCE_PROFITABILITY_BASIS_NOTE}
           </p>
           <p
             data-testid="reference-profitability-margin"
@@ -1765,6 +1769,13 @@ export function MarketPriceComparison({
               excludedUnverified: referenceProfitability.excludedUnverified,
               excludedObservedDifference: referenceProfitability.excludedObservedDifference,
             })}
+          </p>
+          {/** 🔵 TRUTH-PARITY-01 B — 판매 판단 마진과 기준 판매가가 다르다는 것을 말한다(금액 0). */}
+          <p
+            data-testid="reference-profitability-price-basis"
+            className="mt-0.5 text-[11px] text-text-tertiary"
+          >
+            {REFERENCE_PROFITABILITY_PRICE_BASIS_NOTE}
           </p>
           {/** 🔴 목표마진 비교는 **사실 한 줄** 이다(권고가 아니다) · 없으면 안 선다. */}
           {(() => {

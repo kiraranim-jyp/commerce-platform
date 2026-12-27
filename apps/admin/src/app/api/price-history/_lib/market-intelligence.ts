@@ -12,6 +12,7 @@ import {
    * 🔴 판정을 다시 하지 않는다 — 생산자가 이미 낸 verdict 를 **읽기만** 한다.
    */
   isPresumedSameVerdict,
+  isAllPriceBasisIdentityConfirmed,
   type CandidateOverseasPriceRecord,
 } from "./candidate-market";
 /**
@@ -2575,6 +2576,12 @@ export async function computeMarketIntelligence(
       sellerCount: marginBasisSummary.byCurrency.KRW?.count ?? 0,
       excludedUnverified: marginBasisSummary.unverifiedCount,
       excludedObservedDifference: marginBasisSummary.observedDifferenceCount,
+      /**
+       * 🔵 MI-REFERENCE-PROFITABILITY-TRUTH-PARITY-01 — 근거 레코드가 **전부** `EXACT`(동일상품
+       *    확정 · 사람 SAME 포함)인지. `byPriceTier` 는 금액에서 빠진 레코드까지 세므로 하나라도
+       *    다른 등급이면 `false` 다(보수적) · 집계·마진 계산 변경 0.
+       */
+      allBasisIdentityConfirmed: isAllPriceBasisIdentityConfirmed(marginBasisSummary),
     }),
     /** 🔴 원본 목록도 같이 돌려준다 — 집계만 주면 「어느 후보였나」를 잃는다. */
     candidateOverseasEvidence: overseasEvidence,

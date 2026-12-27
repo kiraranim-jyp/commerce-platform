@@ -52,6 +52,12 @@ export interface ReferenceProfitabilityInput {
   excludedUnverified: number;
   /** 🔴 「관측된 차이」로 금액에서 빠진 수(집계기의 `observedDifferenceCount`). */
   excludedObservedDifference: number;
+  /**
+   * 🔵 MI-REFERENCE-PROFITABILITY-TRUTH-PARITY-01 — 근거 레코드가 **전부** 동일상품 확정
+   *    등급(`EXACT`)인가. 호출부가 집계기의 `byPriceTier` 로 판단해 넘긴다.
+   * 🔴 생략하면 `false` — 기존 전제(「동일상품 미검증」)를 그대로 둔다. 판정·계산 변경 0.
+   */
+  allBasisIdentityConfirmed?: boolean;
 }
 
 export interface ReferenceProfitabilityResult {
@@ -82,6 +88,11 @@ export interface ReferenceProfitabilityResult {
   excludedObservedDifference: number;
   /** 🔴 그대로 되돌려 준다 — 화면이 금액을 **다시 찾지 않게** 한다(owner 하나). */
   referencePriceKrw: number | null;
+  /**
+   * 🔵 MI-REFERENCE-PROFITABILITY-TRUTH-PARITY-01 — 비율이 섰고 근거가 **전부** 동일상품
+   *    확정일 때만 `true`. 화면은 이 값으로 전제 문구 하나만 고른다(비율·계산은 그대로).
+   */
+  basisIdentityConfirmed?: boolean;
 }
 
 /**
@@ -114,5 +125,7 @@ export function computeReferenceProfitability(
     excludedUnverified: input.excludedUnverified,
     excludedObservedDifference: input.excludedObservedDifference,
     referencePriceKrw: computable ? referencePriceKrw : null,
+    basisIdentityConfirmed:
+      marginPercent != null && input.sellerCount > 0 && input.allBasisIdentityConfirmed === true,
   };
 }

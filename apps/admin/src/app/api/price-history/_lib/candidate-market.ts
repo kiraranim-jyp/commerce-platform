@@ -530,6 +530,19 @@ export function isPresumedSameVerdict(verdict: string | null | undefined): boole
   return verdict === "PRESUMED_SAME";
 }
 
+/**
+ * 🔵 MI-REFERENCE-PROFITABILITY-TRUTH-PARITY-01 — 집계 근거 레코드가 **전부** 동일상품 확정
+ *    등급(`EXACT` · 사람 SAME 은 `priceTierWithVerifiedSame` 가 이미 올린다)인가.
+ * 🔴 `byPriceTier` 는 금액에서 빠진 레코드까지 센다 ⟹ 다른 등급이 하나라도 있으면 `false`(보수적).
+ * 🔴 순수 함수 — 판정·집계·tier 변경 0. 화면의 전제 문구를 고르는 데만 쓴다.
+ */
+export function isAllPriceBasisIdentityConfirmed(
+  summary: Pick<CandidateOverseasPriceSummary, "byPriceTier">,
+): boolean {
+  const entries = Object.entries(summary.byPriceTier);
+  return (summary.byPriceTier.EXACT ?? 0) > 0 && entries.every(([tier, n]) => tier === "EXACT" || n === 0);
+}
+
 export function summarizeCandidateOverseasPrices(
   records: CandidateOverseasPriceRecord[],
 ): CandidateOverseasPriceSummary {
