@@ -8,6 +8,7 @@ import {
   type SnapshotReadiness,
 } from "../../snapshots/_lib/compute-readiness";
 import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
+import { isReadonlyVerify } from "@/lib/readonly-verify";
 import { classifyPriorityTier, buildHeadline, tierMeta, type DashboardPriorityTier } from "./_lib/priority";
 
 export const runtime = "nodejs";
@@ -52,7 +53,7 @@ export async function GET(request: Request) {
 
   const snapshots = await listRecentSnapshotsFull(auth.user.workspaceId, limit);
   /** 🔵 MI-CODE-01 — 원가는 분석 시점 환율 하나로 만든다(목록 전체에 1회 · 상품 상세와 같은 공급원). */
-  const { rates } = await fetchLiveExchangeRates();
+  const { rates } = await fetchLiveExchangeRates({ persist: !isReadonlyVerify(request) });
 
   const cards: DashboardProductCard[] = [];
   const concurrency = 3;

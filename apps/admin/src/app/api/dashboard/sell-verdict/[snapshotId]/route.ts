@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { computeMarketIntelligence } from "../../../price-history/_lib/market-intelligence";
+import { isReadonlyVerify } from "@/lib/readonly-verify";
 import { backfillCanonicalProduct } from "@commerce/shared";
 import { getSnapshotRaw } from "../../../snapshots/_lib/snapshot";
 import { countDomesticReviewPending } from "@/app/pipeline/commerce/review-pending-count";
@@ -21,7 +22,7 @@ export const maxDuration = 120;
  *    한 함수 실행 시간 안에 계산해야 한다.
  * 🟢 `marketCompetitiveness` 는 국내 «평균가» 기준 참고 지표(`computeSellability`)다 — 판매 판단이 아니다.
  */
-export async function GET(_request: Request, { params }: { params: Promise<{ snapshotId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ snapshotId: string }> }) {
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
 
@@ -29,6 +30,8 @@ export async function GET(_request: Request, { params }: { params: Promise<{ sna
   const data = await computeMarketIntelligence(snapshotId, auth.user.workspaceId, null, {
     restoreSavedCandidates: true,
     readOnlySnapshot: true,
+    /** 🔵 READONLY-VERIFY-01 — `?verify=readonly` 일 때만 캐시를 저장하지 않는다(기본 동작 불변). */
+    persistCaches: !isReadonlyVerify(request),
   });
   if (!data) {
     return NextResponse.json({ ok: false, error: "스냅샷을 찾을 수 없습니다." }, { status: 404 });

@@ -422,6 +422,11 @@ export async function computeMarketIntelligence(
      *    「최근 작업」 순서(`last_opened_at`)가 바뀌지 않는다. 계산은 한 글자도 다르지 않다.
      */
     readOnlySnapshot?: boolean;
+    /**
+     * 🔵 READONLY-VERIFY-01(CPO 승인 범위 · P0 읽기 전용 검증) — `false` 면 환율·검색 관심도 캐시를 «저장하지 않는다».
+     *    기본값(저장)은 그대로다. 계산 값은 같다(같은 외부 값을 읽고 저장만 건너뛴다).
+     */
+    persistCaches?: boolean;
   },
 ) {
   const snapshot = options?.readOnlySnapshot
@@ -894,7 +899,7 @@ export async function computeMarketIntelligence(
    * 🔴 `source === "fallback"` 은 **비상 고정표** 다(`FIXED_RATES_TO_KRW`) ⟹ 환산값과
    *    **같이 내보낸다**. 숨기면 셀러가 고정표 환산을 실제 환율로 오인한다.
    */
-  const exchangeRates = await fetchLiveExchangeRates();
+  const exchangeRates = await fetchLiveExchangeRates({ persist: options?.persistCaches !== false });
   const candidateRates = exchangeRates.rates;
 
   const aggregationEvidence: AggregationEvidence[] =
@@ -1892,7 +1897,7 @@ export async function computeMarketIntelligence(
   // 계산된 domesticSummary.sellerCount를 재사용(신규 검색 없음), 검색 관심만
   // Naver DataLab을 브랜드당 캐시로 호출한다(CEO API 호출량 보호 정책 —
   // P-30부터 TTL이 결과 상태별로 다르다, market-signals-cache.ts 참조).
-  const searchInterest = await getSearchInterestRatio(product.brand.value);
+  const searchInterest = await getSearchInterestRatio(product.brand.value, { persist: options?.persistCaches !== false });
   const marketSignals = deriveMarketSignals({
     domesticSellerCount: domesticSummary.sellerCount,
     // P-31 — 국내 가격 확인 자체를 못 한 상태(tier NONE + 판매처 0)에서는
