@@ -312,7 +312,12 @@ export function savedCandidateRowsToEvidence(
   if (!rows) return [];
   const out: AggregationEvidence[] = [];
   for (const r of rows) {
-    if (!r.priceTier) continue;
+    /**
+     * 🔵 HUMAN-SAME-RESCUE-01(CPO 2026-12-28 ③) — 등급 없이 보존된 약한 후보(D)도 **이 스냅샷에서 사람이 SAME 으로
+     *    확정했으면** 집계 입력이 된다(등급은 아래 `priceTierWithVerifiedSame` 이 EXACT 로 낸다 · 기존 사람 SAME 정책).
+     * 🔴 사람 판정이 없으면 기존대로 건너뛴다(미확정 후보 가격 집계 0).
+     */
+    if (!r.priceTier && r.ceoConfirmedSame !== true) continue;
     out.push({
       domain: r.domain,
       discoveredUrl: r.discoveredUrl,

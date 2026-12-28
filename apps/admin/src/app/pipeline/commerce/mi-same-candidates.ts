@@ -45,6 +45,7 @@ import type { OverseasPriceSummary } from "./overseas-reference";
 import { OVERSEAS_REFERENCE_TITLE } from "./overseas-reference";
 /** 🔴 WU-133 — 축의 «말» 은 별 모듈이 소유한다(가드를 엄격하게 유지하기 위해 · 그 파일 머리 주석). */
 import { isCandidateInMiList } from "./candidate-eligibility";
+import { candidateRelevance, isWeakCandidateRow } from "./candidate-relevance";
 import { blockerText } from "./blocker-text";
 
 /**
@@ -693,6 +694,11 @@ export function selectReviewQueue(
      *       원문을 못 받은 것을 「무관」으로 취급하면 CPO §2 를 어긴다.
      */
     if (origin && !rowPassesOriginEligibility(row, origin) && !isUnjudgeableKoreanTitle(row)) continue;
+    /**
+     * 🔵 CANDIDATE-RELEVANCE-01(CPO 2026-12-28) — 약한 후보는 «관련성 최소 기준» 을 넘어야 검토 대기에 선다.
+     *    🔴 저장(D)은 그대로 · 판정·가격 집계 무관 · 정식 판정 행은 이 줄을 타지 않는다.
+     */
+    if (isWeakCandidateRow(row) && candidateRelevance(row, origin) === "EXCLUDE") continue;
 
     const reasons: ReviewReason[] = [];
     if ((row.crossSellerConflicts?.length ?? 0) > 0) reasons.push("EVIDENCE_CONFLICT");

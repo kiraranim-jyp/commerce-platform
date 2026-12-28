@@ -1293,6 +1293,12 @@ export interface JudgeDomesticInput {
   foreignColor: string | null;
   /** 🔴 주입받는다 — 호출부가 fetch 횟수를 센다. */
   fetchModelCode: (url: string) => Promise<string | null>;
+  /**
+   * 🔵 HUMAN-SAME-RESCUE-01(CPO 2026-12-28 ③) — **이 스냅샷에서 사람이 SAME 으로 확정한 URL 키.**
+   *    약한 후보 게이트(⑧ · NOT_MATCHED)가 그 URL 을 «평가할 가치 없음» 으로 버리지 않게 한다.
+   * 🔴 사람 판정이 있을 때만 · 스냅샷 한정 · 시스템 판정·점수는 그대로 · 없으면 동작 불변.
+   */
+  verifiedSameUrlKeys?: readonly string[];
 }
 
 export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise<DomesticJudgement> {
@@ -1320,7 +1326,14 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
   }
   if (candidates.length === 0) return { kind: "NO_CANDIDATES", selfReferenceExcluded, brandExcluded };
 
-  const worthwhile = isEvidenceEvaluationWorthwhile(candidates, input.foreignModelCode, input.domain);
+  const worthwhileBySystem = isEvidenceEvaluationWorthwhile(candidates, input.foreignModelCode, input.domain);
+  /** 🔵 HUMAN-SAME-RESCUE-01 — 시스템이 버리려는 묶음에 사람 SAME URL 이 있으면 그 URL 만으로 평가한다. */
+  const humanSameCandidates =
+    !worthwhileBySystem && input.verifiedSameUrlKeys && input.verifiedSameUrlKeys.length > 0
+      ? candidates.filter((c) => input.verifiedSameUrlKeys!.includes(reviewKey(c.url)))
+      : [];
+  const rescuedByHuman = humanSameCandidates.length > 0;
+  const worthwhile = worthwhileBySystem || rescuedByHuman;
   const top = candidates[0]!;
   if (!worthwhile) {
     return {
@@ -1335,7 +1348,7 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
 
   const { candidate: best, modelCodeEvidence, domesticModelCode, skippedConflictCount } =
     await selectDomesticCandidate(
-      candidates,
+      rescuedByHuman ? humanSameCandidates : candidates,
       input.domain,
       input.foreignModelCode,
       input.fetchModelCode,
@@ -1354,6 +1367,10 @@ export async function judgeDomesticCandidate(input: JudgeDomesticInput): Promise
     matchType === "NOT_MATCHED" &&
     (best.crossSellerVerdict === "SAME" || best.crossSellerVerdict === "PRESUMED_SAME")
   ) {
+    matchType = "REVIEW_REQUIRED";
+  }
+  /** 🔵 HUMAN-SAME-RESCUE-01 — 사람이 SAME 으로 확정한 URL 은 텍스트 점수로 버리지 않는다(판정 등급은 그대로). */
+  if (matchType === "NOT_MATCHED" && input.verifiedSameUrlKeys?.includes(reviewKey(best.url))) {
     matchType = "REVIEW_REQUIRED";
   }
   if (matchType === "NOT_MATCHED") {
@@ -2409,6 +2426,7 @@ export async function runDomesticPriceCheck(input: DomesticPriceCheckInput): Pro
         domesticModelCodeFetchCount += 1;
         return fetchDomesticModelCode(result.domain, url);
       },
+      verifiedSameUrlKeys: input.verifiedSameUrlKeys,
     });
     if (judgement.selfReferenceExcluded > 0) {
       console.log(

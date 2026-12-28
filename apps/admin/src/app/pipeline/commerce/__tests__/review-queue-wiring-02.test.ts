@@ -163,7 +163,11 @@ describe("REV-02 A — 실데이터가 비교목록표에 오른다", () => {
      *    🟢 라이브 경로는 설명을 행에 싣는다(그 배선은 들어갔다).
      */
     const rows = q(host, '[data-testid="mi-review-row"]');
-    expect(rows, "🔴 화면에 검토 행이 1개가 아니다").toHaveLength(1);
+    /**
+     * 🔵 방향 전환(CPO 2026-12-28 ① 「관련성 최소 기준」 — 브랜드 일치 + 상품 유형 일치는 검토 후보로 보존 · 한글 제목이라는 이유로 제거하지 않는다).
+     *    MCQ-02(2026-11-23)가 뺐던 kids-world 「Bobo Choses 맨투맨」(브랜드 + 상품 유형 맨투맨=sweatshirt)이 다시 선다.
+     */
+    expect(rows, "🔴 화면에 검토 행이 2개가 아니다").toHaveLength(2);
     /**
      * 🔴 **범위를 검토 행으로 좁힌다** — 1차에 `host.textContent` 전체를 봤고
      *    접힌 **후보 구역**(`GeminiTransientCandidates`)이 전건을 렌더하므로
@@ -173,8 +177,8 @@ describe("REV-02 A — 실데이터가 비교목록표에 오른다", () => {
     for (const keep of ["junioredition.com"]) {
       expect(text, `🔴🔴 연결 근거가 있는 후보가 사라졌다: ${keep}`).toContain(keep);
     }
-    /** 🔴 브랜드 단독은 목록에 서지 않는다(CPO 판정) — 🟢 원본은 보존된다. */
-    expect(text, "🔴🔴 브랜드 단독 후보가 아직 선다").not.toContain("kids-world.com");
+    /** 🔵 CPO 2026-12-28 ① — 브랜드 + 상품 유형이 맞는 한글 제목 국내 후보는 검토 대기에 선다(동일상품 인정 아님). */
+    expect(text, "🔴🔴 한글 제목 국내 후보가 사라졌다").toContain("kids-world.com");
     for (const gone of ["kidbizkid.com", "shoppiccoliandco.com", "petitemaisonkids.com"]) {
       expect(text, `🔴🔴 무관 후보가 아직 선다: ${gone}`).not.toContain(gone);
     }
@@ -184,7 +188,7 @@ describe("REV-02 A — 실데이터가 비교목록표에 오른다", () => {
     const host = mount({ rows: realRows(), originIdentity: realOrigin() });
     const summary = text(host.querySelector('[data-testid="mi-review-queue-summary"]'));
     expect(summary).toContain(REVIEW_QUEUE_HEADING);
-    expect(summary, "🔴 건수가 화면에 없다").toContain("1");
+    expect(summary, "🔴 건수가 화면에 없다").toContain("2");
   });
 
   it("A-4 🔴 **확정 SAME 은 검토 행에 없다** — 자동 판정이 끝난 것을 다시 묻지 않는다", () => {

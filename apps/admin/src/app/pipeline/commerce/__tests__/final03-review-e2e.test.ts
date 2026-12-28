@@ -185,7 +185,8 @@ describe("FINAL-03 ④ — 최종 검증 덤프", () => {
         *    (`kids-world` 「Bobo Choses 맨투맨 …」)가 하나 더 빠졌다.
         *    🔴 사유는 **다국어가 아니다** — 원상품 식별어 `pop` 이 그 제목에 없다.
         */
-      expect(reviewRows, "🔴 화면 검토 행이 1개가 아니다").toHaveLength(1);
+      /** 🔵 CPO 2026-12-28 ① 「관련성 최소 기준」 — 브랜드 일치 + 상품 유형 일치는 검토 후보로 보존 · 한글 제목이라는 이유로 제거하지 않는다 ⟹ kids-world 가 다시 선다(1 → 2). */
+      expect(reviewRows, "🔴 화면 검토 행이 2개가 아니다").toHaveLength(2);
       expect(kr.length + os.length + unresolved.length, "🔴 구역 합이 전체와 다르다").toBe(all.length);
       /** ① 세 축이 **행마다** 원상품/후보 둘 다 채워져 있다(빈 칸 0). */
       for (const r of table) {
