@@ -1,0 +1,265 @@
+[
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "repetto.kr",
+    "title": "PRODUCT - 레페토 - 공식 온라인 스토어",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Repetto",
+    "originTitle": "Legging en côtes"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "repetto.kr",
+    "title": "PRODUCT - 레페토 - 공식 온라인 스토어",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Repetto",
+    "originTitle": "Mules Camille"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "trenbe.com",
+    "title": "트렌비",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Mini Rodini",
+    "originTitle": "E.T. Broderad T-Shirt"
+  },
+  {
+    "market": "KR",
+    "source": "WEB_SEARCH",
+    "d": "miniamall.kr",
+    "title": "[반투명 실리콘몰드] 원석7종[택1] | 미니어몰",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Mini Rodini",
+    "originTitle": "Starfall Vävd Skjorta"
+  },
+  {
+    "market": "KR",
+    "source": "WEB_SEARCH",
+    "d": "web.joongna.com",
+    "title": "데상트 레플리카 후리스 사이즈L",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Mp denmark",
+    "originTitle": "Julia socks"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "ulsan.firstmall.kr",
+    "title": "제이니 304스텐 냉장고 사각용기세트 9종 18P",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Mp denmark",
+    "originTitle": "Julia socks"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "fashionfit.co.kr",
+    "title": "단아하고 예쁜 데이트룩, 하객룩, 데일리룩 원피스",
+    "crossSellerBlockers": [
+      "CATEGORY"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "카테고리 불일치"
+    ],
+    "originBrand": "Mp denmark",
+    "originTitle": "Julia socks"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "DOMESTIC_REGISTRY",
+    "d": "foretforet.com",
+    "title": "AW25 3차[콩제슬래드]NUKA 자켓_AMOUR JAZZY-KS25KAJAC3522AJA",
+    "crossSellerBlockers": [
+      "BRAND_MISMATCH"
+    ],
+    "matchReasons": [
+      "모델명 유사도 17%",
+      "카테고리 일치",
+      "SKU 불일치",
+      "브랜드 불일치"
+    ],
+    "originBrand": "Konges Sløjd",
+    "originTitle": "Nuka Jacket in Coeur Amour by Konges Sløjd"
+  },
+  {
+    "market": "KR",
+    "source": "WEB_SEARCH",
+    "d": "miniamall.kr",
+    "title": "[반투명 실리콘몰드] 원석7종[택1] | 미니어몰",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Mini a ture",
+    "originTitle": "Matduc Fleecetrøje"
+  },
+  {
+    "market": "KR",
+    "source": "WEB_SEARCH",
+    "d": "luksusbaby.kr",
+    "title": "Mini A ture Zinc Purple Matliff Teddyfleece Jacket. GRS",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "브랜드 일치"
+    ],
+    "originBrand": "Mini a ture",
+    "originTitle": "Matduc Fleecetrøje"
+  },
+  {
+    "market": "KR",
+    "source": "DOMESTIC_REGISTRY",
+    "d": "foretforet.com",
+    "title": "AW26[루이스미샤]로지 원피스 Blush-LM26KADRE0021BSH",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "브랜드 일치"
+    ],
+    "originBrand": "Louise Misha",
+    "originTitle": "Robe Hyacinte"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "coupleshot.com",
+    "title": "�̴�Ŀ�ü�",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "Louise Misha",
+    "originTitle": "Robe Hyacinte"
+  },
+  {
+    "market": "KR",
+    "source": "DOMESTIC_REGISTRY",
+    "d": "foretforet.com",
+    "title": "WN26[콩제슬래드]쉬나 리본 원피스 BLACK-KS26KADRE6599BLK",
+    "crossSellerBlockers": [
+      "BRAND_MISMATCH",
+      "NO_TITLE_OVERLAP"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "카테고리 일치",
+      "SKU 불일치",
+      "브랜드 불일치"
+    ],
+    "originBrand": "Konges Sløjd",
+    "originTitle": "Ditzy Dress in Ditzy Dot by Konges Sløjd"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "kids-world.com",
+    "title": "Konges Sløjd 멜빵바지 - 데님 - 뤽 - 블루 스트라이프",
+    "crossSellerBlockers": [
+      "BRAND_MISMATCH",
+      "NO_TITLE_OVERLAP"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "브랜드 불일치"
+    ],
+    "originBrand": "Konges Sløjd",
+    "originTitle": "Luc Overalls in Blue Stripe by Konges Sløjd"
+  },
+  {
+    "market": "KR",
+    "source": "WEB_SEARCH",
+    "d": "m.ntusamall.com",
+    "title": "[1+1]켈로그 라이스 크리스피 시리얼바 버라이어티팩 16개입 KELLOGG'S RICE KRISPIES TREATS CRISPY MARSHMELLOW SQUARES, 무료배송",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "브랜드 일치(제목 내 확인)"
+    ],
+    "originBrand": "Rice",
+    "originTitle": "Snoopy Latte Ske"
+  },
+  {
+    "market": "KR",
+    "source": "DOMESTIC_REGISTRY",
+    "d": "foretforet.com",
+    "title": "SS26캡슐[타오]애플앤트 코튼팬츠 그린-TA26KSPAN6009GRN",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%",
+      "카테고리 일치",
+      "브랜드 일치"
+    ],
+    "originBrand": "The Animals Observatory",
+    "originTitle": "Red Ant Pants"
+  },
+  {
+    "market": "UNKNOWN",
+    "source": "WEB_SEARCH",
+    "d": "m.bunjang.co.kr",
+    "title": "번개장터",
+    "crossSellerBlockers": [
+      "NO_TITLE_OVERLAP",
+      "CANDIDATE_BRAND_UNCONFIRMED"
+    ],
+    "matchReasons": [
+      "모델명 유사도 0%"
+    ],
+    "originBrand": "The Animals Observatory",
+    "originTitle": "Red Ant Pants"
+  }
+]
