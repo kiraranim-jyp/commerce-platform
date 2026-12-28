@@ -14,7 +14,7 @@
  *   브랜드도 유형·상품명 근거도 없음(키보드 ↔ 아동복) → EXCLUDE
  *   색상·시즌만 다름                              → 이 함수는 그 축을 **보지 않는다**(자동 제외 0)
  */
-import { lookupBrandAlias } from "@commerce/crawler/src/comparison-search/brand-alias";
+import { findBrandAliasMentions, lookupBrandAlias } from "@commerce/crawler/src/comparison-search/brand-alias";
 import type { GeminiTransientRow } from "./GeminiTransientCandidates";
 
 export type CandidateRelevance = "KEEP" | "HOLD" | "EXCLUDE";
@@ -26,15 +26,63 @@ export function isWeakCandidateRow(row: Pick<GeminiTransientRow, "matchTruth" | 
 
 const norm = (s: string) => s.toLowerCase().normalize("NFKC").replace(/[^\p{L}\p{N}]/gu, "");
 
-/** 원상품 브랜드(또는 등록된 한글 별칭)가 후보 제목에 그대로 있는가 — 「윙켄(WYNKEN)」 같은 국내 표기. */
+/**
+ * 🔵 CANDIDATE-RELEVANCE-02(CPO 2026-12-28) — 브랜드 표기 «접기».
+ * 악센트(é→e)는 NFKD 가 벗기지만 북유럽 문자(ø·æ·đ·ł·ß)는 분해되지 않는다 ⟹ 「Sløjd」 ≠ 「Slojd」 이 됐다.
+ * 🔴 이 접기는 **관련성 판정 안에서만** 쓴다 — 별칭 사전·Identity 의 정규화는 바꾸지 않는다.
+ */
+const LETTER_FOLD: Record<string, string> = { ø: "o", æ: "ae", đ: "d", ł: "l", ß: "ss", þ: "th", ð: "d" };
+function foldBrandText(s: string): string {
+  return s
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[øæđłßþð]/g, (c) => LETTER_FOLD[c] ?? c);
+}
+const brandTokens = (s: string) => foldBrandText(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/**
+ * 같은 브랜드의 두 표기인가 — 토큰이 같거나, 짧은 쪽(2토큰 이상)이 긴 쪽의 «앞부분» 이다.
+ * 「Konges Sløjd」 ↔ 별칭 사전 키 「Konges Slojd Clothing」. 🔴 1토큰 접두(「Mini」 ⊂ 「Mini Rodini」)는 인정하지 않는다.
+ */
+export function isSameBrandSpelling(a: string | null | undefined, b: string | null | undefined): boolean {
+  if (!a || !b) return false;
+  const x = brandTokens(a);
+  const y = brandTokens(b);
+  if (!x.length || !y.length) return false;
+  const [s, l] = x.length <= y.length ? [x, y] : [y, x];
+  if (s.length === l.length) return s.every((t, i) => t === l[i]);
+  return s.length >= 2 && s.every((t, i) => t === l[i]);
+}
+
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const W = String.raw`[\p{L}\p{N}]`;
+
+/**
+ * 원상품 브랜드가 후보 제목에 «브랜드로서» 적혀 있는가.
+ *
+ * 🔴 RELEVANCE-02 — 제목에 문자열이 있다는 것만으로 브랜드 일치를 인정하지 않는다.
+ *   ⒜ 등록 한글 별칭(「콩제슬래드」·「루이스미샤」)                     → 인정(실측 등록 표기)
+ *   ⒝ 2토큰 이상 라틴 브랜드(「Konges Sløjd」·「Mini Rodini」), 낱말 경계 일치 → 인정
+ *   ⒞ 1토큰 라틴 브랜드(「Rice」·「Wynken」) — 일반 낱말과 겹칠 수 있다 ⟹
+ *      **브랜드 표기 자리**(제목 맨 앞 · `[ ]` · `( )` 안)에 있을 때만 인정.
+ *      「KELLOGG'S RICE KRISPIES」 의 RICE 는 상품명 안의 낱말이라 인정하지 않는다.
+ */
 export function titleCarriesOriginBrand(title: string | null | undefined, originBrand: string | null | undefined): boolean {
   if (!title || !originBrand) return false;
-  const t = norm(title);
-  const names = [originBrand, lookupBrandAlias(originBrand)].filter((x): x is string => Boolean(x));
-  return names.some((n) => {
-    const k = norm(n);
-    return k.length >= 3 && t.includes(k);
-  });
+  // ⒜ 등록 한글 별칭 — 원상품 브랜드와 같은 브랜드의 별칭이면(표기 차이 포함) 인정.
+  const alias = lookupBrandAlias(originBrand);
+  if (alias && norm(alias).length >= 3 && norm(title).includes(norm(alias))) return true;
+  if (findBrandAliasMentions(title).some((m) => m.via === "ALIAS" && isSameBrandSpelling(m.brand, originBrand))) return true;
+
+  const tokens = brandTokens(originBrand);
+  if (!tokens.length) return false;
+  const ft = foldBrandText(title);
+  const body = tokens.map(escapeRe).join(String.raw`[^\p{L}\p{N}]+`);
+  if (tokens.length >= 2) return new RegExp(`(?<!${W})${body}(?!${W})`, "u").test(ft);
+  if (tokens[0].length < 3) return false;
+  const labelled = new RegExp(String.raw`(?:^\s*${body}(?!${W})|[\[(（【「]\s*${body}\s*[\])）】」])`, "u");
+  return labelled.test(ft);
 }
 
 /**
@@ -42,7 +90,11 @@ export function titleCarriesOriginBrand(title: string | null | undefined, origin
  * 점수기(「브랜드 일치」·「카테고리 일치」·「모델명 유사도 N%」)와 교차판매처 근거(「근거: 브랜드 X」·「근거: 품번 X」·
  * 「근거: 핵심 상품명 …」·「핵심 상품명 일부 일치」·「상품군」).
  */
-const BRAND_MATCH_REASON = /^브랜드 일치|^근거: 브랜드/;
+/**
+ * 🔴 RELEVANCE-02 — 「브랜드 일치(제목 내 확인)」는 **제목 문자열만** 본 근거다 ⟹ 그 자체로 세지 않고
+ *    `titleCarriesOriginBrand` 로 다시 확인한다(Kellogg 「RICE」 오탐의 경로).
+ */
+const BRAND_MATCH_REASON = /^브랜드 일치(?!\(제목 내 확인\))|^근거: 브랜드/;
 const TYPE_MATCH_REASON = /^카테고리 일치|상품군/;
 const NAME_EVIDENCE_REASON = /^근거: 품번|핵심 상품명/;
 const NAME_SIMILARITY_REASON = /^모델명 유사도 (\d+)%/;
