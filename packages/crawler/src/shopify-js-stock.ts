@@ -245,3 +245,52 @@ export async function fetchShopifyJsStock(
   }
   return judgeShopifyJsStock(text, { requestUrl: t.requestUrl, expectedHandle: t.handle, sizes, observedAt, httpStatus: res.status });
 }
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵 ORIGIN-STOCK-JS-01(CPO 승인 2026-12-28) — 원본 상품 재고의 `.js` 보조 판정. 순수.
+ * ════════════════════════════════════════════════════════════════════════════
+ *
+ * 원본 재고는 `.json` 으로 판정한다(`shopifyVariantStockState`). 실측 — Shopify 매장 6곳이
+ * `inventory_management:"shopify"` 는 주면서 `inventory_quantity` 를 «숨긴다» ⟹ 전부 UNKNOWN.
+ * `.js` 는 변형별 `available` 을 준다. 그 둘을 «변형 id 로» 합쳐 기존 `judgeVariantStock` 에 넣는다.
+ *
+ * 🔴 지키는 것:
+ *   ⒜ `.js` 응답이 «있다» 는 것만으로 판정하지 않는다 — outcome OK + 변형 판정이 필요하다
+ *   ⒝ 옵션을 «지정» 했으면 그 변형 하나로만 답한다 — 다른 옵션의 재고를 빌려 오지 않는다
+ *   ⒞ 변형 id 가 `.json` 과 맞지 않으면 그 변형은 UNKNOWN(옵션 불일치)
+ *   ⒟ `.json` 이 «재고 추적 안 함»(inventory_management:null)이라 한 변형의 `available:false` 는
+ *      품절이 아니다 — `judgeVariantStock` 의 UNTRACKED_UNAVAILABLE 이 UNKNOWN 으로 둔다
+ *   ⒠ 결과는 true(판매 가능 확인) · false(품절 확인) · undefined(모른다) 셋뿐이다
+ */
+export type OriginJsStockReason =
+  | "RESOLVED"
+  | "JS_NOT_OK"
+  | "VARIANT_NOT_FOUND"
+  | "VARIANT_UNKNOWN"
+  | "PRODUCT_UNKNOWN";
+
+export function resolveOriginStockFromJs(
+  evidence: ShopifyStockEvidence,
+  jsonVariants: ReadonlyArray<{ id: number | null; inventory_management?: string | null; inventory_policy?: string | null }>,
+  requestedVariantId: string | null,
+): { available: boolean | undefined; reason: OriginJsStockReason } {
+  if (evidence.outcome !== "OK") return { available: undefined, reason: "JS_NOT_OK" };
+  const merged: VariantStock[] = evidence.variants.map((v) => {
+    const jv = v.id == null ? undefined : jsonVariants.find((j) => j.id === v.id);
+    if (!jv) return { ...v, state: "UNKNOWN" as const, basis: "MISSING" as const };
+    const raw: RawVariant = { available: v.rawAvailable ?? undefined };
+    if ("inventory_management" in jv) raw.inventory_management = jv.inventory_management;
+    if ("inventory_policy" in jv) raw.inventory_policy = jv.inventory_policy;
+    return { ...v, ...judgeVariantStock(raw) };
+  });
+  const toAvailable = (s: ShopifyStockState) => (s === "IN_STOCK" ? true : s === "OUT_OF_STOCK" ? false : undefined);
+  if (requestedVariantId) {
+    const hit = merged.find((v) => v.id != null && String(v.id) === requestedVariantId);
+    if (!hit) return { available: undefined, reason: "VARIANT_NOT_FOUND" };
+    const a = toAvailable(hit.state);
+    return { available: a, reason: a === undefined ? "VARIANT_UNKNOWN" : "RESOLVED" };
+  }
+  const a = toAvailable(productStockState(merged));
+  return { available: a, reason: a === undefined ? "PRODUCT_UNKNOWN" : "RESOLVED" };
+}
