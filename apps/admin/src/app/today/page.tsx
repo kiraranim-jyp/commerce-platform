@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { reviewQueueHref } from "@/app/pipeline/commerce/review-pending-count";
+import { withReadonlyVerify } from "@/lib/readonly-verify";
 import type { RegistrationReadinessState } from "@/app/pipeline/commerce/readiness-state";
 import {
   resolveSellVerdictCopy,
@@ -156,7 +157,7 @@ export default function TodayPage() {
     setLoading(true);
     setErrored(false);
     try {
-      const res = await fetch("/api/dashboard/readiness?limit=20");
+      const res = await fetch(withReadonlyVerify("/api/dashboard/readiness?limit=20", window.location.search));
       if (!res.ok) throw new Error(String(res.status));
       const json = (await res.json()) as DashboardResponse;
       setData(json);
@@ -183,7 +184,7 @@ export default function TodayPage() {
           ids.slice(i, i + concurrency).map(async (id) => {
             let next: SellVerdictState = { status: "ERROR" };
             try {
-              const res = await fetch(`/api/dashboard/sell-verdict/${id}`);
+              const res = await fetch(withReadonlyVerify(`/api/dashboard/sell-verdict/${id}`, window.location.search));
               const json = await res.json();
               if (res.ok && json.ok && json.finalVerdict) {
                 next = {

@@ -163,7 +163,8 @@ describe("T3 🔵🔵 UI 는 환산하지 않는다 — 표시 KRW == 확정 KRW
 
 describe("T4 🔵 POST/GET — 두 경로가 «같은» 환율을 쓴다", () => {
   it("T4-1 🔴🔴 환율 조회가 후보 evidence 생산 **앞** 이다", () => {
-    const rates = INTEL.indexOf("await fetchLiveExchangeRates()");
+    /** 🔵 READONLY-VERIFY-01 — 호출에 저장 여부 인자가 붙었다(검증 모드). 의도(순서·1회)는 그대로 본다. */
+    const rates = INTEL.indexOf("await fetchLiveExchangeRates(");
     const produce = INTEL.indexOf("savedCandidateRowsToEvidence(savedCandidateRows)");
     expect(rates, "🔴 환율 조회가 없다").toBeGreaterThan(-1);
     expect(produce, "🔴 GET 복원 생산 지점이 없다").toBeGreaterThan(-1);
@@ -174,7 +175,7 @@ describe("T4 🔵 POST/GET — 두 경로가 «같은» 환율을 쓴다", () =>
   });
 
   it("T4-2 🔴 환율 조회는 **1회** 다", () => {
-    const calls = INTEL.match(/fetchLiveExchangeRates\(\)/g) ?? [];
+    const calls = INTEL.match(/fetchLiveExchangeRates\(/g) ?? [];
     expect(calls.length, "🔴 두 번 받으면 두 숫자가 다른 환율 위에 선다").toBe(1);
   });
 

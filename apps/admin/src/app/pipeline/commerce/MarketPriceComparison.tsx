@@ -2597,6 +2597,10 @@ function MarketBlock({
  *    (새 API 0 · `source` 는 그 경로가 이미 들고 있다 · 079 CHECK 확장 0).
  * 🔴 **값을 만들지 않는다** — 원상품은 prop, 후보는 행이 들고 온 값과 판정이 낸 축 문장이다.
  */
+/** 🔵 REVIEW-ENTRY-01 후속 — 저장 성공 안내(셀러에게 «저장됐다» 를 말한다). */
+export const REVIEW_SAVED_HEADING = "방금 저장한 판정";
+export const REVIEW_SAVED_NOTE = "동일상품·다른 상품으로 저장한 후보는 검토 대기에서 빠집니다. 남은 후보를 이어서 검토하세요.";
+
 function ReviewQueueSection({
   rows,
   originIdentity,
@@ -2675,6 +2679,33 @@ function ReviewQueueSection({
         <p data-testid="mi-review-queue-note" className="text-[11px] text-text-tertiary">
           {REVIEW_QUEUE_NOTE}
         </p>
+        {/**
+         * 🔵 REVIEW-ENTRY-01 후속(CPO 2026-12-29) — **저장 성공을 셀러에게 말한다.**
+         *    동일상품·다른 상품으로 저장하면 화면이 다시 계산되며 그 후보가 검토 대기에서 빠진다 ⟹
+         *    행 옆 「저장됨」 표시도 같이 사라진다. 그래서 이 영역 머리에 «방금 저장한 판정» 을 남긴다.
+         * 🔴 새 상태 0 — 기존 검토 훅(api.saveState · api.review)을 읽기만 한다 · 저장 정책·범위 불변.
+         */}
+        {(() => {
+          const saved = Object.entries(api?.saveState ?? {}).filter(([, st]) => st === "SAVED");
+          if (saved.length === 0 || !api) return null;
+          return (
+            <div data-testid="mi-review-saved" className="mt-1 rounded bg-success-soft px-2 py-1 text-[11px] text-success">
+              <p>
+                ✅ {REVIEW_SAVED_HEADING} {saved.length}건 · 남은 검토 대기 {all.length}건
+              </p>
+              {saved.map(([url]) => {
+                const v = api.review[url];
+                const r = rows.find((x) => x.discoveredUrl === url);
+                return (
+                  <p key={url} data-testid="mi-review-saved-row">
+                    {r?.title ?? url} → {v ? HUMAN_REVIEW_BUTTON[v] : "저장됨"}
+                  </p>
+                );
+              })}
+              <p className="text-text-tertiary">{REVIEW_SAVED_NOTE}</p>
+            </div>
+          );
+        })()}
         {evidence.length > 0 && (
           <div data-testid="mi-review-origin-evidence" className="mt-1">
             <p className="text-[11px] font-medium text-text-secondary">{DESCRIPTION_EVIDENCE_HEADING}</p>

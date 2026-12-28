@@ -13,8 +13,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
-import { MarketPriceComparison } from "../MarketPriceComparison";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { MarketPriceComparison, REVIEW_SAVED_HEADING } from "../MarketPriceComparison";
 import { applyDomesticPriceEligibility, selectReviewQueue, type OriginIdentity } from "../mi-same-candidates";
 import type { GeminiTransientRow } from "../GeminiTransientCandidates";
 import { countDomesticReviewPending, REVIEW_QUEUE_ANCHOR_ID, reviewQueueHref } from "../review-pending-count";
@@ -143,5 +143,37 @@ describe("⒟ 목록 배지 → 상세 검토 영역", () => {
     const host = mount(rowsWithKr(4));
     const d = host.querySelector(`#${REVIEW_QUEUE_ANCHOR_ID}`) as HTMLDetailsElement | null;
     expect(d!.open).toBe(true);
+  });
+});
+
+describe("⒠ 저장 성공 안내 — 판정 후 후보가 빠져도 «저장됐다» 를 말한다", () => {
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) await act(async () => { await Promise.resolve(); });
+  };
+  const json = (b: unknown) => Promise.resolve(new Response(JSON.stringify(b), { status: 200, headers: { "content-type": "application/json" } }));
+  afterEach(() => vi.unstubAllGlobals());
+  it("R-11 동일상품 저장 성공 → 「방금 저장한 판정 1건」과 그 후보 제목이 검토 영역에 선다", async () => {
+    vi.stubGlobal("fetch", vi.fn((_u: unknown, init?: RequestInit) => ((init?.method ?? "GET").toUpperCase() === "POST" ? json({ ok: true }) : json({ ok: true, reviews: [] }))));
+    const host = mount(rowsWithKr(4));
+    await flush();
+    expect(host.querySelector('[data-testid="mi-review-saved"]')).toBeNull();
+    const group = host.querySelector('[data-testid="mi-review-group-kr"]');
+    const same = [...group!.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.textContent ?? "").includes("동일상품"));
+    expect(same).toBeTruthy();
+    act(() => same!.click());
+    await flush();
+    const notice = host.querySelector('[data-testid="mi-review-saved"]');
+    expect(notice?.textContent ?? "").toContain(`${REVIEW_SAVED_HEADING} 1건`);
+    expect(host.querySelectorAll('[data-testid="mi-review-saved-row"]').length).toBe(1);
+  });
+  it("R-12 🔴 저장 실패면 «저장됨» 안내를 세우지 않는다", async () => {
+    vi.stubGlobal("fetch", vi.fn((_u: unknown, init?: RequestInit) => ((init?.method ?? "GET").toUpperCase() === "POST" ? Promise.resolve(new Response("{}", { status: 500 })) : json({ ok: true, reviews: [] }))));
+    const host = mount(rowsWithKr(4));
+    await flush();
+    const group = host.querySelector('[data-testid="mi-review-group-kr"]');
+    const same = [...group!.querySelectorAll<HTMLButtonElement>("button")].find((b) => (b.textContent ?? "").includes("동일상품"));
+    act(() => same!.click());
+    await flush();
+    expect(host.querySelector('[data-testid="mi-review-saved"]')).toBeNull();
   });
 });

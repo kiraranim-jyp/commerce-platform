@@ -130,7 +130,8 @@ function logNoCall(
 /** brand(정규화 키) 기준 검색 관심 상대지수를 상태와 함께 반환한다. 캐시가
  * 신선하면 DB만 읽고 API를 부르지 않는다 — DataLab 자격증명이 없으면(env
  * 미설정) 애초에 캐시 miss여도 API를 시도하지 않는다. */
-export async function getSearchInterestRatio(brand: string): Promise<SearchInterestResult> {
+/** 🔵 READONLY-VERIFY-01 — `persist:false` 면 캐시(`market_signal_cache`)에 저장하지 않는다(기본값 저장 · 반환값 동일). */
+export async function getSearchInterestRatio(brand: string, options?: { persist?: boolean }): Promise<SearchInterestResult> {
   const brandKey = normalizeBrandKey(brand);
   if (!brandKey) {
     logNoCall(brandKey, "EMPTY_BRAND", "NONE");
@@ -200,6 +201,7 @@ export async function getSearchInterestRatio(brand: string): Promise<SearchInter
     ratio: outcome.ratio,
   });
 
+  if (options?.persist === false) return { ratio: outcome.ratio, status: outcome.status };
   // 캐시 저장 실패(마이그레이션 전/DB 오류)는 조용히 무시 — 이번 요청
   // 결과는 그대로 반환하되, 다음 요청이 다시 API를 부르게 될 뿐 전체
   // 요청을 막지 않는다.

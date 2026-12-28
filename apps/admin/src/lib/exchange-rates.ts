@@ -103,7 +103,11 @@ async function readLastKnownRates(): Promise<ExchangeRates | null> {
  * ECB는 하루 1회(평일 16:00 CET)만 고시한다 — 실측으로 확인했다(09-11에 요청해도
  * 응답의 date는 09-10). 그래서 이 함수는 "실시간 환율"이 아니라 "마지막으로
  * 고시된 환율"을 돌려주며, 호출부는 fetchedAt을 반드시 함께 보여줘야 한다. */
-export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
+/**
+ * 🔵 READONLY-VERIFY-01 — `persist:false` 면 실시간 환율을 «읽기만» 하고 DB(`exchange_rates`)에 저장하지 않는다.
+ *    기본값(저장)은 그대로다 — 셀러 화면 동작 불변. 계산에 쓰는 환율 값은 두 경우가 같다.
+ */
+export async function fetchLiveExchangeRates(options?: { persist?: boolean }): Promise<ExchangeRates> {
   try {
     const res = await fetch(
       `https://api.frankfurter.dev/v1/latest?base=EUR&symbols=KRW,${TRACKED_CURRENCIES.filter((c) => c !== "EUR").join(",")}`,
@@ -125,7 +129,7 @@ export async function fetchLiveExchangeRates(): Promise<ExchangeRates> {
        ECB 는 평일 1회만 고시하므로 오늘 요청해도 어제·그제 날짜가 정상이다.
        그 사실을 숨기지 않고 `rateDate` 로 그대로 내보낸다. */
     const rateDate = data.date;
-    await saveLastKnownRates(rates, `${rateDate}T00:00:00Z`);
+    if (options?.persist !== false) await saveLastKnownRates(rates, `${rateDate}T00:00:00Z`);
     return { rates, fetchedAt: new Date().toISOString(), rateDate, source: "frankfurter" };
   } catch (error) {
     console.warn("[exchange-rates] Frankfurter 조회 실패:", error);
