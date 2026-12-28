@@ -1,6 +1,8 @@
 "use client";
 
 import type { JSX } from "react";
+import { REVIEW_QUEUE_ANCHOR_ID } from "./review-pending-count";
+import { useReviewQueueAnchor } from "./review-queue-anchor";
 import { OverseasReferencePrice } from "./OverseasReferencePrice";
 /**
  * 🔵🔵 MI-IDENTITY-REVIEW-COMPLETION-02 — **상세설명 근거는 «표시 전용 어댑터» 로만 온다.**
@@ -2610,6 +2612,11 @@ function ReviewQueueSection({
    *    「확인했는데 없다」로 읽힌다 — 두 사실은 다르다(WU-130 ② 계약과 같은 축).
    * 🟢 그래서 그때는 **영역을 그리지 않는다**(빈 결론을 만들지 않는다).
    */
+  /**
+   * 🔵 REVIEW-ENTRY-01(CPO 승인 2026-12-28) — 목록의 「국내 검토 대기 N건」을 누르고 들어온 경우에만 펼치고 그 자리로 간다.
+   * 🔴 평소에는 접힘 그대로다(JSX 에 열림 속성을 붙이지 않는다 — 보류 후보가 「유력 후보」로 읽히는 2026-09-19 사고 기전).
+   */
+  const queueRef = useReviewQueueAnchor(rows != null);
   if (rows == null) return null;
 
   /**
@@ -2652,7 +2659,12 @@ function ReviewQueueSection({
   ];
 
   return (
-    <details data-testid="mi-review-queue" className="mt-3 rounded border border-border/60">
+    <details
+      ref={queueRef}
+      id={REVIEW_QUEUE_ANCHOR_ID}
+      data-testid="mi-review-queue"
+      className="mt-3 rounded border border-border/60"
+    >
       <summary
         data-testid="mi-review-queue-summary"
         className="cursor-pointer px-2 py-1 text-[11px] font-medium text-text-secondary"

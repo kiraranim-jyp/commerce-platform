@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/layout/PageHeader";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { reviewQueueHref } from "@/app/pipeline/commerce/review-pending-count";
 import type { RegistrationReadinessState } from "@/app/pipeline/commerce/readiness-state";
 import {
   resolveSellVerdictCopy,
@@ -116,6 +117,8 @@ type SellVerdictState =
       finalVerdict: SellerFinalVerdict;
       representativeCode: SellVerdictRepresentativeCode | null;
       reason: string | null;
+      /** 🔵 REVIEW-ENTRY-01 — 상세 화면과 같은 선택 함수로 센 국내 검토 대기 후보 수(모르면 null). */
+      reviewPendingKr: number | null;
     };
 
 function sourceSiteName(url: string): string {
@@ -188,6 +191,7 @@ export default function TodayPage() {
                   finalVerdict: json.finalVerdict,
                   representativeCode: json.representativeCode ?? null,
                   reason: json.reason ?? null,
+                  reviewPendingKr: typeof json.reviewPendingKr === "number" ? json.reviewPendingKr : null,
                 };
               }
             } catch {
@@ -507,6 +511,25 @@ export default function TodayPage() {
                           >
                             판매판단 {copy.icon} {copy.title}
                           </span>
+                        );
+                      })()}
+                      {(() => {
+                        /**
+                         * 🔵 REVIEW-ENTRY-01(CPO 승인 2026-12-28) — 「어느 상품에 검토할 국내 후보가 있는가」를 목록에서 보인다.
+                         * 🔴 0건·모름(null)이면 서지 않는다 · 누르면 그 상품의 검토 영역으로 간다(판정은 거기서 셀러가 한다).
+                         */
+                        const v = sellVerdicts[product.id];
+                        const n = v?.status === "OK" ? v.reviewPendingKr : null;
+                        if (!n || n <= 0) return null;
+                        return (
+                          <button
+                            type="button"
+                            data-testid="today-review-pending"
+                            className="rounded bg-warning-soft px-1.5 py-0.5 font-medium text-warning"
+                            onClick={() => router.push(reviewQueueHref(product.id))}
+                          >
+                            국내 검토 대기 {n}건
+                          </button>
                         );
                       })()}
                       {(() => {

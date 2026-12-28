@@ -353,6 +353,19 @@ export interface ShopifyProductResult {
    * shopify-market-probe.ts가 별도로 /meta.json을 다시 fetch하지 않고 이 값을
    * 그대로 재사용하도록 노출한다. */
   shopMeta: ShopifyShopMeta | null;
+  /**
+   * 🔵 ORIGIN-STOCK-JS-01(CPO 승인 2026-12-28) — 이미 받은 `.json` 변형의 «재고 관리» 칸만 옮긴다.
+   *    `.js` 응답에는 `inventory_management` 가 없어서, `.js` 의 `available:false` 가 «품절» 인지
+   *    «재고 추적 안 함» 인지 가를 근거가 이 값뿐이다. 🔴 칸이 «없던» 변형은 키를 만들지 않는다
+   *    (없음 ↔ 명시적 null 은 `judgeVariantStock` 에서 의미가 다르다). 추가 요청 0.
+   */
+  stockVariants?: ShopifyJsonStockFields[];
+}
+
+export interface ShopifyJsonStockFields {
+  id: number | null;
+  inventory_management?: string | null;
+  inventory_policy?: string | null;
 }
 
 export interface ShopifyShopMeta {
@@ -742,6 +755,11 @@ export async function fetchShopifyProductJson(
   return {
     images,
     shopMeta,
+    stockVariants: (product.variants ?? []).map((v) => ({
+      id: typeof v.id === "number" ? v.id : null,
+      ...("inventory_management" in v ? { inventory_management: v.inventory_management ?? null } : {}),
+      ...("inventory_policy" in v ? { inventory_policy: v.inventory_policy ?? null } : {}),
+    })),
     productData: {
       title: product.title,
       brand: product.vendor,

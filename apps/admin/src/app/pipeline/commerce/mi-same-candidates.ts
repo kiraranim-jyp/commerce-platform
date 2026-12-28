@@ -669,6 +669,12 @@ export function selectReviewQueue(
     if (seen.has(row.discoveredUrl)) continue;
     seen.add(row.discoveredUrl);
     /** 🔴 등급은 **운영 owner** 가 낸 값이다 — 복제 계산 0. */
+    /**
+     * 🔵 REVIEW-ENTRY-01(CPO 승인 2026-12-28) — **사람이 이미 판정한 후보는 «검토 대기» 가 아니다.**
+     *    전에는 이 선택기가 사람 판정을 보지 않아 보류·유사 후보가 SAME/DIFFERENT 저장 뒤에도 남았다.
+     *    🔴 판정 자체(가격 적격성·MI)는 바꾸지 않는다 — 검토 대기 목록(상세·목록 배지 공통)에서만 빠진다.
+     */
+    if (isCeoConfirmedSame(row) || isCeoConfirmedDifferent(row)) continue;
     const tier = transientDisplayTier(row);
     /**
      * 🟢 확정 SAME 은 자동 판정이 끝났다 — 검토 대기에 넣지 않는다.

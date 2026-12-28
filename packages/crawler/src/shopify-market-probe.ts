@@ -7,7 +7,12 @@ import {
   fetchShopifyShopMeta,
   shipsToCountry,
   type ShopifyShopMeta,
+  type ShopifyJsonStockFields,
 } from "./shopify-product-json";
+import { fetchShopifyJsStock, resolveOriginStockFromJs } from "./shopify-js-stock";
+
+/** 🔵 ORIGIN-STOCK-JS-01 — probe 결과 객체 → 그 요청이 받은 `.json` 변형 재고 칸. */
+const JSON_STOCK_FIELDS = new WeakMap<object, ShopifyJsonStockFields[]>();
 
 /**
  * Sprint N-3.2 — 한 상품 URL에 대해 여러 Shopify Markets locale(예: "en-kr")을
@@ -103,7 +108,7 @@ async function probeMarket(
   const result = await fetchShopifyProductJson(`${base}${variantQuery}`);
   const price = result?.productData.price;
   if (!price || !price.currency) return null;
-  return {
+  const probe: ShopifyMarketProbeResult = {
     marketCode,
     amount: price.amount,
     currency: price.currency,
@@ -113,6 +118,9 @@ async function probeMarket(
     regularPrice: result?.productData.regularPrice ?? null,
     available: result?.productData.available,
   };
+  /** 🔵 ORIGIN-STOCK-JS-01 — 이미 받은 `.json` 재고 칸(추가 요청 0). 결과 모양은 바꾸지 않는다. */
+  JSON_STOCK_FIELDS.set(probe, result?.stockVariants ?? []);
+  return probe;
 }
 
 /** 기본 조회 — 원본(사이트 기본, 프리픽스 없음) + 한국(en-kr) 두 곳만.
@@ -149,6 +157,19 @@ export async function probeOriginAndKrMarkets(
     const viaLanguage = await probeMarket(origin, handle, "", requested.id, languagePath);
     const base = viaLanguage?.shopMeta?.currency?.toUpperCase();
     if (viaLanguage && base && viaLanguage.currency.toUpperCase() === base) originProbe = viaLanguage;
+  }
+  /**
+   * 🔵 ORIGIN-STOCK-JS-01(CPO 승인 2026-12-28) — **원본** 재고가 `.json` 으로 «모른다» 일 때만 `.js` 를 «1회» 묻는다.
+   *    🔴 한국(en-kr)·확장 시장에는 붙이지 않는다(상품 확인당 최대 1회) · 재시도 없음.
+   *    🔴 판정은 `resolveOriginStockFromJs` 한 곳 — 실패·옵션 불일치·추적 안 함은 그대로 «모른다» 다.
+   */
+  if (originProbe && originProbe.available === undefined) {
+    const jsonFields = JSON_STOCK_FIELDS.get(originProbe) ?? [];
+    const evidence = await fetchShopifyJsStock(`${origin}/products/${handle}`, null, new Date().toISOString());
+    const r = resolveOriginStockFromJs(evidence, jsonFields, requested.id);
+    // eslint-disable-next-line no-console
+    console.log(`[ORIGIN-STOCK-JS] ${JSON.stringify({ host: new URL(origin).hostname, outcome: evidence.outcome, httpStatus: evidence.httpStatus, reason: r.reason, available: r.available ?? null })}`);
+    if (r.available !== undefined) originProbe = { ...originProbe, available: r.available };
   }
   return { origin: originProbe, kr: krResult };
 }
