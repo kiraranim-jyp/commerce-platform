@@ -527,7 +527,7 @@ export default function TodayPage() {
                             type="button"
                             data-testid="today-review-pending"
                             className="rounded bg-warning-soft px-1.5 py-0.5 font-medium text-warning"
-                            onClick={() => router.push(reviewQueueHref(product.id))}
+                            onClick={() => router.push(withReadonlyVerify(reviewQueueHref(product.id), window.location.search))}
                           >
                             국내 검토 대기 {n}건
                           </button>

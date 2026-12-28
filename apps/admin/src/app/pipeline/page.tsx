@@ -38,6 +38,7 @@ import { parseSuppliedUrlsParam, SUPPLIED_URL_PARAM } from "./supplied-url-hando
 import type { PipelineProgressEvent, PipelineResponse, TabKey, WorkspaceItem } from "./types";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { downloadWorkspaceZip, resizeToSquare } from "./zip";
+import { isReadonlyVerifySearch, withReadonlyVerify } from "@/lib/readonly-verify";
 
 export default function PipelinePage() {
   const [url, setUrl] = useState("");
@@ -259,7 +260,7 @@ export default function PipelinePage() {
       try {
         const resumeId = new URLSearchParams(window.location.search).get("resume");
         if (resumeId) {
-          const res = await fetch(`/api/snapshots/${resumeId}`);
+          const res = await fetch(withReadonlyVerify(`/api/snapshots/${resumeId}`, window.location.search));
           const data = (await res.json()) as { ok: boolean; snapshot?: ProductSnapshot };
           if (data.ok && data.snapshot) {
             const ws = data.snapshot.workspace;
@@ -485,6 +486,8 @@ export default function PipelinePage() {
 
   async function saveSnapshotToServer(options?: { force?: boolean }) {
     if (!result || !product) return;
+    /** 🔵 READONLY-VERIFY-02 — 검증 모드(`?verify=readonly`)는 스냅샷을 저장하지 않는다(보기 전용). */
+    if (isReadonlyVerifySearch(window.location.search)) return;
     /** 🔴 STALE-SAVE-LOCK ③ — 충돌 중에는 자동 저장하지 않는다(셀러가 고른 «지금 화면으로 저장» 만 통과). */
     if (saveConflictRef.current && !options?.force) return;
     // P-13C-2 NEXT P0 재조사 — isFirstInsert는 함수 시작 시점에 ref에서 한 번만
