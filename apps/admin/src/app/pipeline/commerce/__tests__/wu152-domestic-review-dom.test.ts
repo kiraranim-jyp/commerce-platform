@@ -141,7 +141,7 @@ describe("WU-152 국내 검토 대기 — 실제 저장분 제목", () => {
     }
   });
 
-  it("D-2 🟢 같은 컴포넌트에 «품번 없는 손수 제목» 을 주면 그때는 비어 있다(원인 격리)", () => {
+  it("D-2 🔵 «품번 없는 한글 제목»(브랜드 별칭 + 상품 유형)도 이제 검토 대기에 선다(CPO 2026-12-28 ①)", () => {
     const { sid, origin } = pickDomesticSnapshot();
     const invented = toSavedCandidateRows([
       toReviewRow({
@@ -162,11 +162,14 @@ describe("WU-152 국내 검토 대기 — 실제 저장분 제목", () => {
         last_seen_at: "2026-12-01T00:00:00.000Z",
       }),
     ]) as unknown as GeminiTransientRow[];
-    /** 🔴 같은 선별기·같은 원상품인데 **0** 이다 ⟹ 차이는 **제목 문자열** 하나다. */
-    expect(selectReviewQueue(invented, "KR", origin).length).toBe(0);
+    /**
+     * 🔵 방향 전환 — 전에는 0 이었다(자격 술어가 한글 음역을 영문 원상품과 잇지 못했다).
+     *    CPO 2026-12-28 ① 「한글 제목이라는 이유로 후보를 제거하지 않는다」 ⟹ 검토 대기에 선다(동일상품 인정 아님).
+     */
+    expect(selectReviewQueue(invented, "KR", origin).length).toBe(1);
     const m = mount(invented, origin, sid);
     try {
-      expect(m.text()).toContain(REVIEW_QUEUE_EMPTY);
+      expect(m.text()).not.toContain(REVIEW_QUEUE_EMPTY);
     } finally {
       m.cleanup();
     }

@@ -1,0 +1,901 @@
+[
+ {
+  "d": "29cm.co.kr",
+  "market": "KR",
+  "title": "윙켄(WYNKEN) 윙켄 NY포엣보머자켓 (76A7A-120-43) - 모든 취향 곁에, 29CM",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Collared Studio Down Bomber - Autumn Mix",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "29cm.co.kr",
+  "market": "KR",
+  "title": "윙켄(WYNKEN) 윙켄 NY치노스커트 (76A7A-430-17) - 모든 취향 곁에, 29CM",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "TWK Chino Skirt - Navy",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "29cm.co.kr",
+  "market": "KR",
+  "title": "쎄미(SSEMI) RACCOON BUCKLE CARDIGAN(GR) - 모든 취향 곁에, 29CM",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 13%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Red Racoon Cardigan",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "beaumonde.co.kr",
+  "market": "KR",
+  "title": "[윙켄] wynken 키즈 스커트 Cresta Skirt WK13W72",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP",
+   "CANDIDATE_BRAND_UNCONFIRMED"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "카테고리 일치",
+   "브랜드 일치(제목 내 확인)"
+  ],
+  "originTitle": "TWK Chino Skirt - Navy",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "beaumonde.co.kr",
+  "market": "KR",
+  "title": "[윙켄] Wynken 23SS 키즈 팬츠 Drawcord Panel Pant WK14W108-BRICK",
+  "crossSellerBlockers": [
+   "CANDIDATE_BRAND_UNCONFIRMED"
+  ],
+  "matchReasons": [
+   "모델명 유사도 11%",
+   "브랜드 일치(제목 내 확인)"
+  ],
+  "originTitle": "Knee Patch Pant - Ecru",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "beaumonde.co.kr",
+  "market": "KR",
+  "title": "[윙켄] wynken 키즈 덕다운 패딩 Short Down Coat WK13W102_BR",
+  "crossSellerBlockers": [
+   "CANDIDATE_BRAND_UNCONFIRMED"
+  ],
+  "matchReasons": [
+   "모델명 유사도 10%",
+   "브랜드 일치(제목 내 확인)"
+  ],
+  "originTitle": "Collared Studio Down Bomber - Autumn Mix",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "donokids.com",
+  "market": "KR",
+  "title": "[[미포넷] Julieta Swimwear #1904.31 ]",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Hearts aop ss woven body",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "eqlstore.com",
+  "market": "KR",
+  "title": "Collar Cardigan_Red",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 50%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Red Racoon Cardigan",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "foretforet.com",
+  "market": "KR",
+  "title": "AW26[루이스미샤]로지 원피스 Blush-LM26KADRE0021BSH",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Barboteuse Ilaria",
+  "originBrand": "Louise Misha"
+ },
+ {
+  "d": "foretforet.com",
+  "market": "KR",
+  "title": "AW26[헬로시모네]트위기 터틀넥 래빗블루-HE26KALSVTWIGRBL",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "SKU 불일치",
+   "브랜드 일치"
+  ],
+  "originTitle": "Twiggy Turtleneck in Kitty Aqua by Hello Simone",
+  "originBrand": "Hello Simone"
+ },
+ {
+  "d": "foretforet.com",
+  "market": "KR",
+  "title": "SS26ET[미니로디니]ET 패치 럭비셔츠-MR26KSSWE0442RED",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "카테고리 일치",
+   "브랜드 일치"
+  ],
+  "originTitle": "E.T patch rugby shirt",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "foretforet.com",
+  "market": "KR",
+  "title": "SS24[타오]RACOON 가디건-TA24KSCAR4097NVY",
+  "crossSellerBlockers": [],
+  "matchReasons": [
+   "모델명 유사도 20%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Red Racoon Cardigan",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "foretforet.com",
+  "market": "KR",
+  "title": "SS26LW[보보쇼즈]Reading Crocodile 롱삭스 블루-BB26KSSOCI008BLU",
+  "crossSellerBlockers": [
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Bobo Choses sherpa set",
+  "originBrand": "Bobo Choses"
+ },
+ {
+  "d": "foretforet.com",
+  "market": "KR",
+  "title": "AW26 2차[타오]포니 비니 로우화이트-TA26KAHAT619122L",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Navy Pony Beanie",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "freeship.co.kr",
+  "market": "KR",
+  "title": "프로그래머 키보드만 U 겨울 귀 따뜻한 케이블 니트 모피 양털 아르머 야외 필요",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP",
+   "CANDIDATE_BRAND_UNCONFIRMED"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%"
+  ],
+  "originTitle": "Navy Pony Beanie",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "kohganemultishop.org",
+  "market": "KR",
+  "title": "LIEWOOD KAI tritan straw cup - Berry / Pale Tuscany 리우드 컵 빨대컵 - KOHGANE MULTISHOP 고가네멀티샵",
+  "crossSellerBlockers": [],
+  "matchReasons": [
+   "모델명 유사도 55%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Kai Tritan Straw Cup - Sweethearts / Pale tuscany",
+  "originBrand": "Liewood"
+ },
+ {
+  "d": "kurate.co.kr",
+  "market": "KR",
+  "title": "Squab Kids Top in Soft Blue by The Animals Observatory",
+  "crossSellerBlockers": [
+   "COLOR_VARIANT",
+   "AUDIENCE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Navy Koi Sweatshirt for Woman",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "luksusbaby.kr",
+  "market": "KR",
+  "title": "Name It Green Milieu Nbmkardio Long John",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Nmmben Pants",
+  "originBrand": "Name it"
+ },
+ {
+  "d": "luksusbaby.kr",
+  "market": "KR",
+  "title": "Name It Satellite Nbfwang Wool Needle Ls Body Solid Noos",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP",
+   "MATERIAL"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 일치"
+  ],
+  "originTitle": "Nmmwang Undershirt",
+  "originBrand": "Name it"
+ },
+ {
+  "d": "luksusbaby.kr",
+  "market": "KR",
+  "title": "Mikk-Line Sparrow Polyester Gloves",
+  "crossSellerBlockers": [
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 33%",
+   "카테고리 일치",
+   "브랜드 일치"
+  ],
+  "originTitle": "Gloves",
+  "originBrand": "Mikk-line"
+ },
+ {
+  "d": "m.fashionplus.co.kr",
+  "market": "KR",
+  "title": "[1시까지 당일 출고] 렉스 방한 부츠 - 패션플러스",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Veste Réversible Renée",
+  "originBrand": "Louise Misha"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Picos Pink Body",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 14%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Hearts aop ss woven body",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Teddy Navy Blue Hat",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "AUDIENCE_LINE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Navy Pony Beanie",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Nautical Boy Navy Blue Knitted Sailor Cardigan Sweater",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "CATEGORY"
+  ],
+  "matchReasons": [
+   "모델명 유사도 10%",
+   "카테고리 불일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Navy Dromedary Sweatpants",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Crochet Knee-High Socks",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 14%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "2 Pack Heart Jacquard Socks in Heart Mix by Konges Sløjd",
+  "originBrand": "Konges Sløjd"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Louis Girl Navy Coat",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "GARMENT_FORM"
+  ],
+  "matchReasons": [
+   "모델명 유사도 11%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Elina Winter & Ski Trousers - Classic navy",
+  "originBrand": "Liewood"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Aida Pink Floral 4-Piece Set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 10%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Alien travel agency sp baby set",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Picos Pink Body",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "AUDIENCE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 25%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Body Bodysuit",
+  "originBrand": "Joha"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Knitted Pants for Andy Initial Knitted set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Knee Patch Pant - Ecru",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Knitted Pants for Andy Initial Knitted set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Nmmben Pants",
+  "originBrand": "Name it"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Blue Blossoms Gingham Travel Bag",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 20%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Travel agency split color sp onesie bag",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Louis Girl Navy Coat",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "MATERIAL"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "waistcoat",
+  "originBrand": "Huttelihut"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Crochet Knee-High Socks",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Red Snail Socks",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Storybook Mermaid Aqua Handsmocked Organza Dress",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "CATEGORY"
+  ],
+  "matchReasons": [
+   "모델명 유사도 11%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Twiggy Turtleneck in Kitty Aqua by Hello Simone",
+  "originBrand": "Hello Simone"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Carl Number Colorful Boy 2-PC Shirt set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 9%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Alien City FC Print T-Shirt",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Victoria 3-piece Dusty Pink Double Collar Knitted Set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Collared Studio Down Bomber - Autumn Mix",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Delilah White Smocked Shirt",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "E.T patch rugby shirt",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Harry Pompom Mittens",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Gloves",
+  "originBrand": "Mikk-line"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Merry Flowers Swimsuit",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 20%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Flower halterneck swimsuit",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Violette Ivory and Lilac 3-Piece Knitted Set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "AUDIENCE_LINE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 14%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Bobo Choses sherpa set",
+  "originBrand": "Bobo Choses"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Julie Ivory Lace Blouse",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Justaucorps larges bretelles - Enfant",
+  "originBrand": "Repetto"
+ },
+ {
+  "d": "shoppiccoliandco.com",
+  "market": "OVERSEAS",
+  "title": "Teddy Navy Blue Hat",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "AUDIENCE_LINE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 14%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "TWK Chino Skirt - Navy",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Pink Diamante Logo T-shirt",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "MATERIAL"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Justaucorps larges bretelles - Enfant",
+  "originBrand": "Repetto"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Navy Sequin Cardigan",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COLOR"
+  ],
+  "matchReasons": [
+   "모델명 유사도 20%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Red Racoon Cardigan",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Navy & Ivory Striped Trousers",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 25%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Elina Winter & Ski Trousers - Classic navy",
+  "originBrand": "Liewood"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Black Hooded Down Puffer Jacket",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 10%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Collared Studio Down Bomber - Autumn Mix",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Pale Pink Pom Pom Beanie Hat & Gloves",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Gloves",
+  "originBrand": "Mikk-line"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Navy Blue 5 Piece Set",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 11%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Alien travel agency sp baby set",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Red & White Hello Kitty Swimsuit",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 13%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Twiggy Turtleneck in Kitty Aqua by Hello Simone",
+  "originBrand": "Hello Simone"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Yellow Polo Bear Bodysuit",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "AUDIENCE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 20%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Body Bodysuit",
+  "originBrand": "Joha"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Multi Coloured Striped Rugby Shirt",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 33%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "E.T patch rugby shirt",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Tan Cargo Trousers",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Knee Patch Pant - Ecru",
+  "originBrand": "Wynken"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Pink 'Frilly' Socks",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COLOR"
+  ],
+  "matchReasons": [
+   "모델명 유사도 20%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Red Snail Socks",
+  "originBrand": "The Animals Observatory"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Beige Hoodie Tracksuit",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "COMPOSITION"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Bobo Choses sherpa set",
+  "originBrand": "Bobo Choses"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Maroon Wide Leg Sweat Pants",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP"
+  ],
+  "matchReasons": [
+   "모델명 유사도 17%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Nmmben Pants",
+  "originBrand": "Name it"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Red & Ivory Hearts Dress",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "GARMENT_FORM"
+  ],
+  "matchReasons": [
+   "모델명 유사도 13%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Hearts aop ss woven body",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Navy Logo T-Shirt",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "AUDIENCE_LINE"
+  ],
+  "matchReasons": [
+   "모델명 유사도 14%",
+   "카테고리 일치",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Alien City FC Print T-Shirt",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Red Bag",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 13%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Travel agency split color sp onesie bag",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Multi Flower Swimsuit",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH"
+  ],
+  "matchReasons": [
+   "모델명 유사도 50%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "Flower halterneck swimsuit",
+  "originBrand": "Mini Rodini"
+ },
+ {
+  "d": "villagekids.co.uk",
+  "market": "OVERSEAS",
+  "title": "Olive Padded Shield Gilet",
+  "crossSellerBlockers": [
+   "BRAND_MISMATCH",
+   "NO_TITLE_OVERLAP",
+   "MATERIAL"
+  ],
+  "matchReasons": [
+   "모델명 유사도 0%",
+   "브랜드 불일치"
+  ],
+  "originTitle": "waistcoat",
+  "originBrand": "Huttelihut"
+ }
+]

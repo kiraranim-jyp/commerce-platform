@@ -76,8 +76,15 @@ describe("D — 약한 후보 Evidence 보존", () => {
     const rows = toSavedCandidateRows([dbRow({})]);
     expect(rows).toHaveLength(1);
     expect(savedCandidateRowsToEvidence(rows)).toEqual([]);
-    /** 🔴 사람 SAME 이어도 tier 를 지어내지 않는다 — 동일상품 인정은 기존 경로 몫이다. */
-    expect(savedCandidateRowsToEvidence(toSavedCandidateRows([dbRow({ humanVerdict: "SAME" } as never)]))).toEqual([]);
+    /** 🔴 사람 DIFFERENT 도 집계 입력이 되지 않는다. */
+    expect(savedCandidateRowsToEvidence(toSavedCandidateRows([dbRow({ humanVerdict: "DIFFERENT" } as never)]))).toEqual([]);
+    /**
+     * 🔵 HUMAN-SAME-RESCUE-01(CPO 2026-12-28 ③) — **방향 전환.** 이 스냅샷에서 사람이 SAME 으로 확정하면
+     *    기존 사람 SAME 정책(EXACT)으로 집계 입력이 된다 — 사람 판정 없이는 여전히 0(위 단언).
+     */
+    const same = savedCandidateRowsToEvidence(toSavedCandidateRows([dbRow({ humanVerdict: "SAME" } as never)]));
+    expect(same).toHaveLength(1);
+    expect(same[0]!.priceTier).toBe("EXACT");
   });
   it("🟢 한글 제목 국내 약한 후보는 검토 대기에 선다(판정 불명 사유)", () => {
     const rows = toSavedCandidateRows([dbRow({})]) as never[];

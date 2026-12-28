@@ -214,7 +214,11 @@ describe("B. 🔵 ② 집계 입력이 POST/GET 에서 «각각 하나» 다 (�
     const at = INTEL.indexOf("function savedCandidateRowsToEvidence");
     expect(at).toBeGreaterThan(0);
     const body = INTEL.slice(at, INTEL.indexOf("\n}\n", at));
-    expect(body, "🔴 tier 없는 저장분을 집계로 들여보낸다").toContain("if (!r.priceTier) continue");
+    /**
+     * 🔵 HUMAN-SAME-RESCUE-01(CPO 2026-12-28 ③) — 예외는 «이 스냅샷의 사람 SAME» 하나다. 그때도 tier 를 지어내지 않고
+     *    기존 사람 SAME owner(`priceTierWithVerifiedSame`)가 낸다(아래 금지 문자열 단언 유지).
+     */
+    expect(body, "🔴 tier 없는 저장분을 집계로 들여보낸다").toContain("if (!r.priceTier && r.ceoConfirmedSame !== true) continue");
     /** 🔴 기본값을 주면 **우리가** 그 후보에게 가격 버킷 자격을 준 것이 된다. */
     for (const banned of ['priceTier: "COMPARISON"', 'priceTier: "EXACT"', '?? "COMPARISON"']) {
       expect(body, `🔴 tier 를 지어냈다: ${banned}`).not.toContain(banned);
