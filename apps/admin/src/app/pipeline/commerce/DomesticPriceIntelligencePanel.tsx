@@ -168,6 +168,7 @@ import type { MarketSignal as WorkflowMarketSignal } from "./workflow";
 // UX 2.2 — 이 패널을 어느 무게로 그릴지는 화면이 아니라 단계가 정한다.
 import type { MiPresentation } from "./stage-focus";
 import type { SourcingCostResult } from "@/app/api/price-history/_lib/overseas-sourcing-cost";
+import { withReadonlyVerify } from "@/lib/readonly-verify";
 
 interface SampleListing {
   mallName: string | null;
@@ -3095,7 +3096,7 @@ export function DomesticPriceIntelligencePanel({
   }
 
   function loadPriceHistory(): Promise<void> {
-    return fetch(`/api/price-history/${snapshotId}`)
+    return fetch(withReadonlyVerify(`/api/price-history/${snapshotId}`, window.location.search))
       .then((res) => res.json())
       .then((json) => {
         setData(json.ok ? json : null);
@@ -3159,7 +3160,7 @@ export function DomesticPriceIntelligencePanel({
     void (async () => {
       let ok = false;
       try {
-        const res = await fetch(`/api/price-history/${snapshotId}`);
+        const res = await fetch(withReadonlyVerify(`/api/price-history/${snapshotId}`, window.location.search));
         const json = res.ok ? ((await res.json()) as PriceHistoryResponse & { ok?: boolean }) : null;
         if (seq !== reviewRefreshSeqRef.current) return;
         if (json?.ok) {

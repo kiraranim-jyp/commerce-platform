@@ -129,7 +129,8 @@ describe("⒟ 목록 배지 → 상세 검토 영역", () => {
   it("R-8 배지는 0건·모름이면 서지 않고, 누르면 그 상품의 검토 영역 주소로 간다", () => {
     expect(today).toContain('data-testid="today-review-pending"');
     expect(today).toMatch(/if \(!n \|\| n <= 0\) return null;/);
-    expect(today).toContain("router.push(reviewQueueHref(product.id))");
+    /** 🔵 READONLY-VERIFY-02 — 검증 표시를 이어 붙이는 감싸기가 생겼다. 이동 목적지(그 상품의 검토 영역)는 그대로다. */
+    expect(today).toContain("router.push(withReadonlyVerify(reviewQueueHref(product.id), window.location.search))");
     expect(reviewQueueHref("abc")).toBe(`/pipeline?resume=abc#${REVIEW_QUEUE_ANCHOR_ID}`);
   });
   it("R-9 🔴 평소에는 접혀 있다", () => {

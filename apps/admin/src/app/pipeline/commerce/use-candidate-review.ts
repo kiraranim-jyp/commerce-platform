@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { HumanReview, ReviewHistoryRow, ReviewSaveState } from "./GeminiTransientCandidates";
+import { withReadonlyVerify } from "@/lib/readonly-verify";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -109,7 +110,7 @@ export function useCandidateReview(
      */
     if (!enabled || !snapshotId) return;
     try {
-      const res = await fetch(`/api/price-history/${snapshotId}/candidate-reviews`);
+      const res = await fetch(withReadonlyVerify(`/api/price-history/${snapshotId}/candidate-reviews`, window.location.search));
       if (!res.ok) return;
       const json = (await res.json()) as { ok?: boolean; reviews?: ReviewHistoryRow[] };
       if (!json.ok || !Array.isArray(json.reviews)) return;

@@ -195,6 +195,7 @@ import {
 } from "./commerce/workflow";
 import { SourceDataView } from "./commerce/SourceDataView";
 import type { WorkspaceItem } from "./types";
+import { withReadonlyVerify } from "@/lib/readonly-verify";
 
 /**
  * LOTTEON COMMERCE SPRINT 2 Phase 3(CPO 확정, 2026-09-14) — "lotteon"은
@@ -1149,7 +1150,7 @@ export function CommerceWorkspace({
   async function fetchExchangeRates() {
     setExchangeRatesLoading(true);
     try {
-      const res = await fetch("/api/exchange-rates");
+      const res = await fetch(withReadonlyVerify("/api/exchange-rates", window.location.search));
       const data = await res.json();
       setExchangeRates(data);
     } catch {

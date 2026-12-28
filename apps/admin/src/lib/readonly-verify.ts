@@ -19,7 +19,15 @@ export function isReadonlyVerify(request: Request): boolean {
 
 /** 화면이 자기 주소에 표시가 있으면 API 호출에도 같은 표시를 붙인다. */
 export function withReadonlyVerify(apiPath: string, pageSearch: string): string {
-  const on = new URLSearchParams(pageSearch).get(READONLY_VERIFY_PARAM) === READONLY_VERIFY_VALUE;
-  if (!on) return apiPath;
-  return `${apiPath}${apiPath.includes("?") ? "&" : "?"}${READONLY_VERIFY_PARAM}=${READONLY_VERIFY_VALUE}`;
+  if (!isReadonlyVerifySearch(pageSearch)) return apiPath;
+  /** 🔵 READONLY-VERIFY-02 — 주소에 `#앵커` 가 있으면 그 «앞» 에 붙인다(뒤에 붙이면 서버가 못 본다). */
+  const hashAt = apiPath.indexOf("#");
+  const base = hashAt >= 0 ? apiPath.slice(0, hashAt) : apiPath;
+  const hash = hashAt >= 0 ? apiPath.slice(hashAt) : "";
+  return `${base}${base.includes("?") ? "&" : "?"}${READONLY_VERIFY_PARAM}=${READONLY_VERIFY_VALUE}${hash}`;
+}
+
+/** 🔵 READONLY-VERIFY-02 — 화면(브라우저) 주소에 검증 표시가 있는가. */
+export function isReadonlyVerifySearch(pageSearch: string): boolean {
+  return new URLSearchParams(pageSearch).get(READONLY_VERIFY_PARAM) === READONLY_VERIFY_VALUE;
 }

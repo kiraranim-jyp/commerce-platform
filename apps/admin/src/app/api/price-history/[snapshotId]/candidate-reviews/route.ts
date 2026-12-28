@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
 import { backfillCanonicalProduct, buildProductIdentityDna } from "@commerce/shared";
-import { getSnapshot } from "../../../snapshots/_lib/snapshot";
+import { getSnapshot, getSnapshotRaw } from "../../../snapshots/_lib/snapshot";
+import { isReadonlyVerify } from "@/lib/readonly-verify";
 import {
   isHumanVerdict,
   listCandidateReviews,
@@ -62,8 +63,9 @@ import {
  *    ⟹ `origin_code` 로만 매달린 과거 GT 이력은 그 스냅샷에서 **보이지 않는다**.
  *    🟢 그래도 「화면이 통째로 500」보다 낫고, **저장은 정상 동작** 한다.
  */
-async function resolveOrigin(snapshotId: string, workspaceId: string) {
-  const snapshot = await getSnapshot(snapshotId, workspaceId);
+async function resolveOrigin(snapshotId: string, workspaceId: string, readonly = false) {
+  /** 🔵 READONLY-VERIFY-02 — 검증 모드는 열람 시각을 갱신하지 않는 같은 조회(getSnapshotRaw)를 쓴다. */
+  const snapshot = readonly ? await getSnapshotRaw(snapshotId, workspaceId) : await getSnapshot(snapshotId, workspaceId);
   if (!snapshot) return null;
   try {
     const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
@@ -79,12 +81,12 @@ async function resolveOrigin(snapshotId: string, workspaceId: string) {
   }
 }
 
-export async function GET(_request: Request, { params }: { params: Promise<{ snapshotId: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ snapshotId: string }> }) {
   const auth = await requireUser();
   if (!auth.ok) return auth.response;
   const { snapshotId } = await params;
 
-  const origin = await resolveOrigin(snapshotId, auth.user.workspaceId);
+  const origin = await resolveOrigin(snapshotId, auth.user.workspaceId, isReadonlyVerify(request));
   if (!origin) {
     return NextResponse.json({ ok: false, error: "스냅샷을 찾을 수 없습니다." }, { status: 404 });
   }

@@ -740,7 +740,8 @@ describe("D. 🔴 원본 ↔ 후보 이미지 비교 (CPO ④)", () => {
      * 🟢 코드의 형태는 **둘뿐** 이다 — 이력 **GET** 하나 · 저장 **POST** 하나.
      * 🔴 정규식을 쉘로 쓰지 않는다(메모가 금지한 그 행위 — 1차에 백슬래시가 날아갔다).
      */
-    expect(HOOK_SRC.split("/candidate-reviews`)").length - 1).toBe(1);
+    /** 🔵 READONLY-VERIFY-02 — 이력 GET 에 검증 표시를 이어 붙이는 감싸기가 생겼다. 형태(GET 하나)는 그대로다. */
+    expect(HOOK_SRC.split("/candidate-reviews`, window.location.search))").length - 1).toBe(1);
     expect(HOOK_SRC.split("/candidate-reviews`, {").length - 1).toBe(1);
   });
 
