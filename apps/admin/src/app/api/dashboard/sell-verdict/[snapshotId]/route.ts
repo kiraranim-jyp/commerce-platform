@@ -4,6 +4,7 @@ import { computeMarketIntelligence } from "../../../price-history/_lib/market-in
 import { isReadonlyVerify } from "@/lib/readonly-verify";
 import { backfillCanonicalProduct } from "@commerce/shared";
 import { getSnapshotRaw } from "../../../snapshots/_lib/snapshot";
+import { buildFirstScreenFacts, type FirstScreenSource } from "../../_lib/first-screen-facts";
 import { countDomesticReviewPending } from "@/app/pipeline/commerce/review-pending-count";
 import type { GeminiTransientRow } from "@/app/pipeline/commerce/GeminiTransientCandidates";
 
@@ -43,6 +44,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ snap
     reason: data.sellerDecision.reasons?.[0] ?? null,
     marketCompetitiveness: data.sellability,
     reviewPendingKr: await reviewPendingKr(snapshotId, auth.user.workspaceId, data),
+    /** 🔵 FIRST-SCREEN-FACTS-01 — 같은 MI 결과의 칸을 옮긴다(판정·계산 불변 · 위 칸들도 그대로). */
+    firstScreen: buildFirstScreenFacts(data as unknown as FirstScreenSource),
   });
 }
 
