@@ -13,7 +13,12 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { reviewQueueHref } from "@/app/pipeline/commerce/review-pending-count";
 import { withReadonlyVerify } from "@/lib/readonly-verify";
-import type { RegistrationReadinessState } from "@/app/pipeline/commerce/readiness-state";
+import {
+  EXTERNAL_CHECK_UNAVAILABLE_META,
+  externalCheckUnavailableReason,
+  isExternalCheckUnavailable,
+  type RegistrationReadinessState,
+} from "@/app/pipeline/commerce/readiness-state";
 import {
   resolveSellVerdictCopy,
   type SellerFinalVerdict,
@@ -33,7 +38,7 @@ interface DashboardPlatform {
   supported: boolean;
   categoryConfirmed: boolean;
   state: RegistrationReadinessState;
-  priorityItems: { key: string; label: string }[];
+  priorityItems: { key: string; label: string; retryable?: boolean }[];
   kcStatus?: string;
   /** N-3.57 STEP9 — registration_attempts에 실제로 연결된 이력이 있으면
    * true. true면 state 배지 대신 "이미 등록됨"으로 보여준다. */
@@ -467,6 +472,15 @@ export default function TodayPage() {
                           return (
                             <span key={p.platform} className="text-text-secondary">
                               {PLATFORM_ADAPTERS[p.platform].label} ✅ 등록됨
+                            </span>
+                          );
+                        }
+                        /* 🔵 READINESS-EXTERNAL-UNAVAILABLE-01 — 외부 응답 실패는 「등록 불가」가 아니라 「확인 불가」다(state 는 BLOCKED 그대로). */
+                        if (isExternalCheckUnavailable(p.state, p.priorityItems)) {
+                          return (
+                            <span key={p.platform} className="text-text-secondary" data-testid="today-platform-external-unavailable">
+                              {PLATFORM_ADAPTERS[p.platform].label} {EXTERNAL_CHECK_UNAVAILABLE_META.icon} {EXTERNAL_CHECK_UNAVAILABLE_META.label}
+                              <span className="text-text-tertiary"> · {externalCheckUnavailableReason(p.priorityItems)}</span>
                             </span>
                           );
                         }

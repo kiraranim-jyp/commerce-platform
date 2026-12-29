@@ -69,6 +69,32 @@ export interface PriorityItem {
   retryable?: boolean;
 }
 
+/**
+ * 🔵 READINESS-EXTERNAL-UNAVAILABLE-01(CPO 승인 2026-12-29) — 「상품 결함으로 등록 불가」와
+ *    「외부 서비스가 응답하지 않아 확인 불가」를 **화면에서** 가른다.
+ *
+ * 🔴 **표시 술어다 — 상태를 바꾸지 않는다.** state 는 그대로 `BLOCKED` 이고(등록 차단·tier·
+ *    등록 API 안전장치 불변), 확인되지 않은 상품을 등록 가능하게 만들지 않는다.
+ * 🔴 «전부» retryable 일 때만 참이다 — 하나라도 데이터 결함(retryable 없음)이 섞이면 그것은
+ *    셀러가 고칠 문제이므로 기존 「등록 불가」를 그대로 보인다. 항목이 0개면 거짓(근거 없음).
+ */
+export function isExternalCheckUnavailable(
+  state: RegistrationReadinessState,
+  items: readonly Pick<PriorityItem, "retryable">[],
+): boolean {
+  return state === "BLOCKED" && items.length > 0 && items.every((i) => i.retryable === true);
+}
+
+export const EXTERNAL_CHECK_UNAVAILABLE_META = {
+  icon: "🟡",
+  label: "확인 불가(일시적 외부 서비스 응답 오류)",
+} as const;
+
+/** 상세 사유 한 줄 — 항목 라벨(「네이버 서버 응답 확인」)을 그대로 쓴다(문구를 지어내지 않는다). */
+export function externalCheckUnavailableReason(items: readonly Pick<PriorityItem, "label">[]): string {
+  return `${items.map((i) => `${i.label} 실패`).join(" · ")} / 다시 시도`;
+}
+
 /** N-4.12 STEP2(대표님 지시: "무엇을 고쳐야 하는지 구체적으로 보여준다" —
  * 예시: "스마트스토어 3개 항목 확인 필요: •원산지 •KC인증정보 •모델명") —
  * "N개 입력"처럼 개수만 보여주면 사용자가 아코디언을 다 열어봐야 한다.
