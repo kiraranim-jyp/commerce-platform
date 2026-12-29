@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { reviewQueueHref } from "@/app/pipeline/commerce/review-pending-count";
 import { withReadonlyVerify } from "@/lib/readonly-verify";
+import { firstScreenLines, type FirstScreenFacts } from "@/app/api/dashboard/_lib/first-screen-facts";
 import {
   EXTERNAL_CHECK_UNAVAILABLE_META,
   externalCheckUnavailableReason,
@@ -125,6 +126,8 @@ type SellVerdictState =
       reason: string | null;
       /** 🔵 REVIEW-ENTRY-01 — 상세 화면과 같은 선택 함수로 센 국내 검토 대기 후보 수(모르면 null). */
       reviewPendingKr: number | null;
+      /** 🔵 FIRST-SCREEN-FACTS-01 — 국내 동일상품 · 도착원가 · 원본 재고(같은 MI 결과 · 없으면 null). */
+      firstScreen: FirstScreenFacts | null;
     };
 
 function sourceSiteName(url: string): string {
@@ -198,6 +201,7 @@ export default function TodayPage() {
                   representativeCode: json.representativeCode ?? null,
                   reason: json.reason ?? null,
                   reviewPendingKr: typeof json.reviewPendingKr === "number" ? json.reviewPendingKr : null,
+                  firstScreen: json.firstScreen && typeof json.firstScreen === "object" ? (json.firstScreen as FirstScreenFacts) : null,
                 };
               }
             } catch {
@@ -518,14 +522,31 @@ export default function TodayPage() {
                         }
                         const copy = resolveSellVerdictCopy(v.finalVerdict, v.representativeCode);
                         if (!copy) return null;
+                        const lines = v.firstScreen ? firstScreenLines(v.firstScreen) : null;
                         return (
-                          <span
-                            className="font-medium text-text-primary"
-                            title={v.reason ?? undefined}
-                            data-testid="today-sell-verdict"
-                          >
-                            판매판단 {copy.icon} {copy.title}
-                          </span>
+                          <>
+                            <span
+                              className="font-medium text-text-primary"
+                              title={v.reason ?? undefined}
+                              data-testid="today-sell-verdict"
+                            >
+                              판매판단 {copy.icon} {copy.title}
+                            </span>
+                            {/**
+                             * 🔵 FIRST-SCREEN-FACTS-01(CPO §4-2) — 상품을 열기 전에 «왜 이 판단인지» 를 본다.
+                             * 🔴 사유를 툴팁에만 두지 않는다(모바일에서 보이지 않는다) · 값은 상세와 같은 MI 결과다.
+                             */}
+                            {(v.reason || lines) && (
+                              <div className="basis-full space-y-0.5 text-[11px] text-text-secondary" data-testid="today-first-screen">
+                                {v.reason && <p data-testid="today-first-screen-reason">{v.reason}</p>}
+                                {lines && (
+                                  <p data-testid="today-first-screen-facts">
+                                    {lines.domestic} · {lines.cost} · {lines.stock}
+                                  </p>
+                                )}
+                              </div>
+                            )}
+                          </>
                         );
                       })()}
                       {(() => {
