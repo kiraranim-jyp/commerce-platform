@@ -14,6 +14,7 @@ import {
 } from "@commerce/pricing";
 import { listDomesticProductLinks } from "../../domestic-price-sources/_lib/domestic-product-link";
 import { resolveNaverContext } from "../../naver/_lib/resolve-context";
+import type { NaverReadinessSession } from "./naver-readiness-session";
 import { getRegisteredPlatforms } from "./registration-status";
 import {
   getPriceHistory,
@@ -248,16 +249,19 @@ async function computeSmartstoreReadiness(
   registered: boolean,
   /** PRODUCT-INFO-UX-06 — 없으면 기존과 동일한 블록이 나온다. */
   detailOverride?: ProductDetailOverride | null,
+  /** 🔵 TODAY-NAVER-504-01 — 목록 요청 하나가 공유하는 Naver 세션(토큰 1회 · 시간 상한). 없으면 기존 동작. */
+  naverSession?: NaverReadinessSession,
 ): Promise<PlatformReadiness> {
   const categoryConfirmed = isVerifiedCategorySelected(category);
   const leafCategoryId = categoryConfirmed && category.candidate?.platform === "smartstore" ? category.candidate.id : "";
 
-  const context = await resolveNaverContext({
+  const contextParams = {
     categoryId: leafCategoryId || null,
     countryOfOrigin: product.countryOfOrigin.value || null,
     brand: product.brand.value || null,
     detailOverride,
-  });
+  };
+  const context = naverSession ? await naverSession.resolve(contextParams) : await resolveNaverContext(contextParams);
 
   if (context.status !== "OK") {
     // N-4.12 STEP1 실측(대표님 지시: "Preview=Validation=Register 동일 소스인지
@@ -418,6 +422,8 @@ export async function computeSnapshotReadiness(
   detailOverride?: ProductDetailOverride | null,
   /** 🔵 MI-CODE-01 — 분석 시점 환율. 대시보드는 목록 전체에 1회만 받아 넘긴다. */
   rates?: Record<string, number>,
+  /** 🔵 TODAY-NAVER-504-01 — 대시보드는 목록 전체에 Naver 세션 하나를 넘긴다(토큰 1회 · 시간 상한). */
+  naverSession?: NaverReadinessSession,
 ): Promise<SnapshotReadiness> {
   const priceValid = isOriginalPriceUsable(product);
   const [registeredPlatforms, price] = await Promise.all([
@@ -430,7 +436,7 @@ export async function computeSnapshotReadiness(
       const category = categoryMappings?.[platform] ?? UNRESOLVED_CATEGORY;
       const registered = registeredPlatforms.has(platform);
       if (platform === "smartstore") {
-        return computeSmartstoreReadiness(product, category, registered, detailOverride);
+        return computeSmartstoreReadiness(product, category, registered, detailOverride, naverSession);
       }
       return computeMarketplaceReadiness(product, category, platform, registered);
     }),

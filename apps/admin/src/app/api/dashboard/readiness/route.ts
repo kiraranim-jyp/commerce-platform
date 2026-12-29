@@ -10,6 +10,7 @@ import {
 import { fetchLiveExchangeRates } from "@/lib/exchange-rates";
 import { isReadonlyVerify } from "@/lib/readonly-verify";
 import { classifyPriorityTier, buildHeadline, tierMeta, type DashboardPriorityTier } from "./_lib/priority";
+import { createNaverReadinessSession } from "../../snapshots/_lib/naver-readiness-session";
 
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -55,6 +56,8 @@ export async function GET(request: Request) {
   /** 🔵 MI-CODE-01 — 원가는 분석 시점 환율 하나로 만든다(목록 전체에 1회 · 상품 상세와 같은 공급원). */
   const { rates } = await fetchLiveExchangeRates({ persist: !isReadonlyVerify(request) });
 
+  /** 🔵 TODAY-NAVER-504-01 — Naver 인증은 이 요청에서 한 번 · 전체 확인 시간 상한(60초). */
+  const naverSession = createNaverReadinessSession();
   const cards: DashboardProductCard[] = [];
   const concurrency = 3;
   for (let i = 0; i < snapshots.length; i += concurrency) {
@@ -70,6 +73,7 @@ export async function GET(request: Request) {
             snapshot.workspace.categoryMappings,
             snapshot.workspace.detailOverride,
             rates,
+            naverSession,
           );
           const priorityTier = classifyPriorityTier(snapshot.status, readiness);
           return {
