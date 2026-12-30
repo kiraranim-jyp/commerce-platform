@@ -131,6 +131,12 @@ describe("AUTH-WORKSPACE-LOOKUP-01 · resolveDefaultWorkspace", () => {
     expect(r).toEqual({ ok: true, workspaceId: "ws-original", created: false });
   });
 
+  it("5-c. membership 삽입 실패 + 다른 membership 없음 → CREATE_FAILED(성공으로 단정하지 않는다)", async () => {
+    const db = fakeDb({ memberInsertFault: { code: "23503", message: "fk" } });
+    const r = await resolveDefaultWorkspace(db.client, USER);
+    expect(r).toMatchObject({ ok: false, reason: "CREATE_FAILED", detail: "23503" });
+  });
+
   it("6. 기존 사용자에 다른 workspace 가 여러 개 있어도 «가장 오래된» 것(스냅샷이 있는 원래 것)을 유지", async () => {
     const db = fakeDb({
       members: [

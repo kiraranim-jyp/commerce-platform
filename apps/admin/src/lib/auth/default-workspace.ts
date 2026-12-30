@@ -77,7 +77,10 @@ export async function resolveDefaultWorkspace(
   const settled = await lookupOldestMembership(admin, userId);
   if (!settled.ok) return { ok: false, reason: "LOOKUP_FAILED", detail: settled.detail };
   if (!settled.workspaceId) {
-    return { ok: false, reason: "CREATE_FAILED", detail: String(memberError?.code ?? "no-membership") };
+    // membership 삽입이 «성공» 했는데 재조회에 아직 안 보이면 방금 만든 것이 답이다.
+    // 삽입이 실패했고 다른 membership 도 없으면 확보 실패다.
+    if (!memberError) return { ok: true, workspaceId: (created as { id: string }).id, created: true };
+    return { ok: false, reason: "CREATE_FAILED", detail: String(memberError.code ?? "no-membership") };
   }
   return { ok: true, workspaceId: settled.workspaceId, created: settled.workspaceId === (created as { id: string }).id };
 }
