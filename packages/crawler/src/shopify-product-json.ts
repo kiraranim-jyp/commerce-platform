@@ -197,12 +197,59 @@ function canonicalCurrencyConflict(
   responseCurrency: string | undefined,
   localePrefix: string,
   shopCurrency: string | null,
+  pinnedCountryCurrency: string | null = null,
 ): boolean {
   if (localePrefix) return false;
   if (!shopCurrency) return false;
   const declared = responseCurrency?.trim().toUpperCase();
   if (!declared) return false;
+  if (pinnedCountryCurrency && declared === pinnedCountryCurrency) return false;
   return declared !== shopCurrency.trim().toUpperCase();
+}
+
+/**
+ * 🔵 ORIGIN-COUNTRY-CURRENCY-01 — 매장 국가로 «고정한» 요청이 그 나라의 공식 통화로 답하면
+ *    그것이 원본 국가 가격이다(CEO 2026-09-10 「원본 사이트 국가 기준」).
+ *
+ * 실측(2026-12-30 · liewood.com · houseofkids.com): `/meta.json` = {country: DK, currency: EUR}.
+ * `?country=DK` 요청은 **DKK** 가격을 준다(Shopify Markets — 덴마크 시장 통화). 그런데 A3 는
+ * 기준 통화(EUR)와만 비교해 그 가격을 거부했고, 100개 배치에서 두 매장 17/17 상품의
+ * 원가가 비었다.
+ * 🔴 A3 가 막는 것(접속 지역 통화 · KRW)은 그대로 막힌다 — 허용은 «우리가 고정한 그 나라의
+ *    공식 통화» 하나뿐이다. 표에 없는 나라는 예전처럼 거부한다(추정하지 않는다).
+ * 🔴 라벨은 응답이 밝힌 통화 그대로다 — DKK 금액에 EUR 라벨을 붙이지 않는다.
+ */
+const COUNTRY_CURRENCY: Readonly<Record<string, string>> = {
+  DK: "DKK", SE: "SEK", NO: "NOK", IS: "ISK", GB: "GBP", CH: "CHF", PL: "PLN", CZ: "CZK",
+  HU: "HUF", RO: "RON", US: "USD", CA: "CAD", AU: "AUD", NZ: "NZD", JP: "JPY",
+  AT: "EUR", BE: "EUR", DE: "EUR", EE: "EUR", ES: "EUR", FI: "EUR", FR: "EUR", GR: "EUR",
+  HR: "EUR", IE: "EUR", IT: "EUR", LT: "EUR", LU: "EUR", LV: "EUR", MT: "EUR", NL: "EUR",
+  PT: "EUR", SI: "EUR", SK: "EUR", CY: "EUR",
+};
+
+export function pinnedCountryCurrencyFor(country: string | null, localePrefix: string): string | null {
+  if (localePrefix || !country) return null;
+  return COUNTRY_CURRENCY[country.trim().toUpperCase()] ?? null;
+}
+
+/** 로케일 없는 요청의 가격 라벨 — 고정 국가 통화로 답했을 때만 응답 통화, 그 외 기존 규칙. */
+function canonicalPriceLabel(
+  declaredRaw: string | undefined,
+  localePrefix: string,
+  shopCurrency: string | null,
+  pinnedCountryCurrency: string | null,
+): string {
+  const declared = declaredRaw?.trim().toUpperCase();
+  if (localePrefix && declared) return declared;
+  if (
+    !localePrefix &&
+    pinnedCountryCurrency &&
+    declared === pinnedCountryCurrency &&
+    declared !== shopCurrency?.trim().toUpperCase()
+  ) {
+    return declared;
+  }
+  return shopCurrency ?? (declaredRaw ?? "").toUpperCase();
 }
 
 /**
@@ -267,6 +314,7 @@ function resolveRegularPrice(
   currentAmount: number | undefined,
   localePrefix: string,
   shopCurrency: string | null,
+  pinnedCountryCurrency: string | null = null,
 ): { amount: number; currency: string } | undefined {
   const raw = variant.compare_at_price;
   if (!raw) return undefined;
@@ -275,16 +323,13 @@ function resolveRegularPrice(
    *    여기를 열어 두면 거부한 가격이 `probe.regularPrice` → `original_price_krw`
    *    로 되돌아온다(= 「잘못된 가격이 canonicalProduct 에 남지 않아야 한다」 위반).
    */
-  if (canonicalCurrencyConflict(variant.compare_at_price_currency, localePrefix, shopCurrency)) {
+  if (canonicalCurrencyConflict(variant.compare_at_price_currency, localePrefix, shopCurrency, pinnedCountryCurrency)) {
     return undefined;
   }
   const amount = Number(raw);
   if (!Number.isFinite(amount) || amount <= 0) return undefined;
   if (currentAmount != null && amount <= currentAmount) return undefined;
-  const currency =
-    localePrefix && variant.compare_at_price_currency
-      ? variant.compare_at_price_currency.toUpperCase()
-      : (shopCurrency ?? (variant.compare_at_price_currency ?? "").toUpperCase());
+  const currency = canonicalPriceLabel(variant.compare_at_price_currency, localePrefix, shopCurrency, pinnedCountryCurrency);
   return { amount, currency };
 }
 interface ShopifyJsonOption {
@@ -580,6 +625,8 @@ export async function fetchShopifyProductJson(
       ? `?currency=${shopCurrency}`
       : "";
   const currencyParam = !localePrefix ? marketParam : "";
+  /** 🔵 ORIGIN-COUNTRY-CURRENCY-01 — 로케일 없이 `?country=` 로 고정한 요청(위 marketParam)에만 값이 있다. */
+  const pinnedCountryCurrency = pinnedCountryCurrencyFor(shopCountry, localePrefix);
 
   let response: Response;
   try {
@@ -660,7 +707,7 @@ export async function fetchShopifyProductJson(
    *    `canonicalCurrencyConflict` 주석 참고). 🟢 로그는 **그 결과를 관측** 할 뿐이다.
    */
   const representativeCurrencyConflict =
-    variant != null && canonicalCurrencyConflict(variant.price_currency, localePrefix, shopCurrency);
+    variant != null && canonicalCurrencyConflict(variant.price_currency, localePrefix, shopCurrency, pinnedCountryCurrency);
   if (representativeCurrencyConflict && shopCurrency && variant?.price_currency) {
     recordCanonicalCurrencyMismatch(url, shopCurrency, variant.price_currency.trim().toUpperCase());
   }
@@ -668,10 +715,7 @@ export async function fetchShopifyProductJson(
     variant?.price != null && !representativeCurrencyConflict
       ? {
           amount: Number(variant.price),
-          currency:
-            localePrefix && variant.price_currency
-              ? variant.price_currency.toUpperCase()
-              : (shopCurrency ?? (variant.price_currency ?? "").toUpperCase()),
+          currency: canonicalPriceLabel(variant.price_currency, localePrefix, shopCurrency, pinnedCountryCurrency),
         }
       : undefined;
   /**
@@ -682,7 +726,7 @@ export async function fetchShopifyProductJson(
   if (price && variant?.price != null && !variant.price_currency?.trim()) {
     recordShopifyCurrencyFallback(url, localePrefix, shopCurrency);
   }
-  const regularPrice = variant ? resolveRegularPrice(variant, price?.amount, localePrefix, shopCurrency) : undefined;
+  const regularPrice = variant ? resolveRegularPrice(variant, price?.amount, localePrefix, shopCurrency, pinnedCountryCurrency) : undefined;
   // P-12A(대표님/CPO 지시, 2026-08-31) — "구매 가능 variant가 하나라도 있으면
   // 판매중"(availableVariant가 이미 이 기준으로 골라져 있다, 위 참고). variants가
   // 아예 없으면(이론상 발생 안 하지만) undefined로 남긴다 — "판매중"을 지어내지
@@ -719,7 +763,7 @@ export async function fetchShopifyProductJson(
            * 🔴 로그는 **대표 variant 에서 한 번만** 남긴다(옵션마다 찍으면 소음이다).
            */
           const priceUsable =
-            v.price != null && !canonicalCurrencyConflict(v.price_currency, localePrefix, shopCurrency);
+            v.price != null && !canonicalCurrencyConflict(v.price_currency, localePrefix, shopCurrency, pinnedCountryCurrency);
           return {
           id: String(v.id),
           optionValues: buildOptionValues(v, optionNames),
@@ -728,10 +772,7 @@ export async function fetchShopifyProductJson(
           price: priceUsable
             ? {
                 amount: Number(v.price),
-                currency:
-                  localePrefix && v.price_currency
-                    ? v.price_currency.toUpperCase()
-                    : (shopCurrency ?? (v.price_currency ?? "").toUpperCase()),
+                currency: canonicalPriceLabel(v.price_currency, localePrefix, shopCurrency, pinnedCountryCurrency),
               }
             : undefined,
           priceSource: priceUsable ? "ORIGINAL" : undefined,

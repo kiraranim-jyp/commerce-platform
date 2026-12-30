@@ -141,8 +141,11 @@ describe("C. .json 통화 누락 폴백 — 계측만", () => {
     expect(JSON_SRC).toContain('stage: localePrefix ? "LOCALE_JSON" : "CANONICAL_JSON"');
   });
 
-  it("C-2 🔴 동작은 그대로 — 통화 결정식이 바뀌지 않았다", () => {
-    expect(JSON_SRC).toContain(': (shopCurrency ?? (variant.price_currency ?? "").toUpperCase()),');
+  it("C-2 🔴 동작은 그대로 — 통화가 없는 응답은 상점 기준 통화로 폴백한다", () => {
+    /** 🔵 ORIGIN-COUNTRY-CURRENCY-01(CPO B안 2026-12-30) — 통화 결정식은 `canonicalPriceLabel` 하나로 모였다.
+     *    통화 없는 응답의 폴백(상점 기준 통화)은 그대로이고, 대표가가 그 함수를 쓴다. */
+    expect(JSON_SRC).toContain("return shopCurrency ?? (declaredRaw ?? \"\").toUpperCase();");
+    expect(JSON_SRC).toContain("currency: canonicalPriceLabel(variant.price_currency, localePrefix, shopCurrency, pinnedCountryCurrency),");
   });
 
   it("C-3 🔴 로그에 가격 원문·전체 URL·handle 을 남기지 않는다", () => {
