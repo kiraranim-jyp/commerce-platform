@@ -770,7 +770,9 @@ export async function computeMarketIntelligence(
    * 🔵 MI-UI-CONSISTENCY-02 — 국내 «동일상품 등급»(EXACT·COMPARISON) 후보인데 가격 집계 조건으로
    *    빠진 판매처(도메인). 판정 사유 문장이 「찾지 못했다」고 말하지 않게 하는 표시 재료다(계산 0).
    */
-  const excludedDomesticSameDomains = new Set<string>();
+  const excludedDomesticSameDomains = new Map<string, string>();
+  /** 같은 판매처가 다른 URL 로 집계에 들어갔으면 «제외 판매처» 로 세지 않는다. */
+  const eligibleDomesticDomains = new Set<string>();
   const overseasEvidence: {
     domain: string;
     url: string;
@@ -1103,7 +1105,7 @@ export async function computeMarketIntelligence(
         domain: e.domain,
         reason: transientEligibility,
       });
-      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);
+      if ((e.priceTier === "EXACT" || e.priceTier === "COMPARISON") && !excludedDomesticSameDomains.has(e.domain)) excludedDomesticSameDomains.set(e.domain, transientEligibility);
       geminiPricedCount.domesticAggregationExcludedBySourceEligibility += 1;
       geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] =
         (geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] ?? 0) + 1;
@@ -1134,7 +1136,7 @@ export async function computeMarketIntelligence(
         domain: e.domain,
         reason: `BASIS_${e.domesticAggregationBasis}`,
       });
-      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") { if (!excludedDomesticSameDomains.has(e.domain)) excludedDomesticSameDomains.set(e.domain, `BASIS_${e.domesticAggregationBasis}`); }
       geminiPricedCount.domesticAggregationExcluded += 1;
       geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] =
         (geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] ?? 0) + 1;
@@ -1147,7 +1149,7 @@ export async function computeMarketIntelligence(
      */
     if (e.observedAt != null && !isDomesticObservationFresh(e.observedAt, freshnessNow)) {
       domesticPriceEligibility.excluded.push({ url: e.discoveredUrl.trim(), domain: e.domain, reason: "STALE_OVER_30_DAYS" });
-      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") { if (!excludedDomesticSameDomains.has(e.domain)) excludedDomesticSameDomains.set(e.domain, "STALE_OVER_30_DAYS"); }
       geminiPricedCount.domesticAggregationExcluded += 1;
       continue;
     }
@@ -1176,6 +1178,7 @@ export async function computeMarketIntelligence(
      */
     if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") {
       domesticPriceEligibility.eligibleUrls.push(e.discoveredUrl.trim());
+      eligibleDomesticDomains.add(e.domain);
       domesticTransientRecords.push({
         market: e.market,
         currency: "KRW",
@@ -1889,11 +1892,11 @@ export async function computeMarketIntelligence(
    *    🔴 판정 코드·등급·숫자는 그대로다 — 사유 «문장» 한 줄만 사실에 맞춘다.
    */
   const representativeVerdictWorded: typeof representativeVerdict =
-    excludedDomesticSameDomains.size > 0 && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)
+    [...excludedDomesticSameDomains.keys()].some((d) => !eligibleDomesticDomains.has(d)) && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)
       ? {
           ...representativeVerdict,
           reasons: representativeVerdict.reasons.map((r) =>
-            r === NO_DOMESTIC_SAME_FOUND_REASON ? domesticSameExcludedReason(excludedDomesticSameDomains.size) : r,
+            r === NO_DOMESTIC_SAME_FOUND_REASON ? domesticSameExcludedReason([...excludedDomesticSameDomains.keys()].filter((d) => !eligibleDomesticDomains.has(d)).length) : r,
           ),
         }
       : representativeVerdict;
@@ -2595,6 +2598,13 @@ export async function computeMarketIntelligence(
     candidateDomesticPrice: domesticCandidatePriceSummary,
     /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보 행별 MI 가격 집계 자격(화면 가격 블록이 따른다 · 판정 입력 아님). */
     domesticPriceEligibility,
+    /**
+     * 🔵 MI-SELLER-DECISION-CARD — 국내 «동일상품 등급» 후보인데 가격 집계에서 빠진 판매처(판매처당 첫 사유).
+     *    같은 판매처가 다른 URL 로 집계에 들어갔으면 빼고 센다. 표시 전용(판정·집계 입력 아님).
+     */
+    domesticSameExcluded: [...excludedDomesticSameDomains]
+      .filter(([domain]) => !eligibleDomesticDomains.has(domain))
+      .map(([domain, reason]) => ({ domain, reason })),
     /**
      * ══════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **별도 축**(CPO 승인 2026-11-09)

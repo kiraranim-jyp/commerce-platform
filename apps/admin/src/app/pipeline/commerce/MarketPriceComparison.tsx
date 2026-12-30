@@ -21,7 +21,7 @@ import {
   DESCRIPTION_EVIDENCE_STATE_LABEL,
   originDescriptionEvidence,
 } from "./origin-description-evidence";
-import {
+import { OVERSEAS_NOT_COST_NOTE,
   DOMESTIC_REFERENCE_NOTE,
   DOMESTIC_REFERENCE_SCOPE,
   DOMESTIC_REFERENCE_TITLE,
@@ -2562,6 +2562,9 @@ function MarketBlock({
         * 🔴 **편집하지 않는다** — 입력칸이 없고, 수정은 기존 `PriceEditor` 로 **보낸다**(§10).
         */}
         </>
+      )}
+      {isSummary && market === "OVERSEAS" && (
+        <p data-testid="overseas-not-cost-note" className="mt-1 text-[11px] text-text-tertiary">{OVERSEAS_NOT_COST_NOTE}</p>
       )}
     </div>
   );

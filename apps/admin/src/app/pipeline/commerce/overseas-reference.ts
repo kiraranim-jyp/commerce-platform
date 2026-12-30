@@ -117,6 +117,12 @@ export const OVERSEAS_REFERENCE_TITLE = "해외 최저 소싱가";
 export const OVERSEAS_REFERENCE_NOTE =
   "해외 판매처에서 확인한 가격입니다 — 원래 통화 그대로이고, 환율로 환산하지 않았습니다.";
 /** 🔴🔴 이 구역이 판매판정/국내 최저가에 **들어가지 않는다**는 사실을 화면이 말한다. */
+/**
+ * 🔵 MI-SELLER-DECISION-CARD — 이 블록의 가격은 «원가» 가 아니다. 원가·마진은 원본 판매처 구매원가로 계산한다
+ *    (상품 판단 요약의 「해외 구매원가」). 셀러가 이 최저가를 자기 원가로 읽지 않게 블록이 직접 말한다.
+ */
+export const OVERSEAS_NOT_COST_NOTE =
+  "다른 해외 판매처에서 관측한 가격이며 원가가 아닙니다 — 원가는 위 판매 판단 카드의 「해외 구매원가」(원본 판매처)입니다.";
 export const OVERSEAS_REFERENCE_SCOPE = "참고용입니다 — 판매판정과 국내 최저가에는 반영되지 않습니다.";
 
 /**

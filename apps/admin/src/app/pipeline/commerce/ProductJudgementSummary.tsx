@@ -5,7 +5,7 @@ import {
   JUDGEMENT_SUMMARY_HINT,
   JUDGEMENT_SUMMARY_PRICE_LABEL,
   JUDGEMENT_SUMMARY_TITLE,
-  purchaseLine,
+  buildDecisionCard,
   type JudgementSummaryInput,
 } from "./judgement-summary";
 
@@ -25,7 +25,8 @@ import {
  */
 export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Element | null {
   const rows = buildJudgementSummary(props);
-  if (rows.length === 0) return null;
+  const card = buildDecisionCard(props);
+  if (rows.length === 0 && card.length === 0) return null;
 
   /** 🔴 숫자가 아니거나 유한하지 않으면 **금액을 만들지 않는다**(지어내기 0). */
   /** 🔴 WEEK-CLOSE — 필수 도착원가가 미확정이면 «확정» 권장가를 그리지 않는다(CPO 2026-12-21). */
@@ -89,13 +90,23 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
         </p>
       )}
       {/**
-        * 🔵 MI-UI-CONSISTENCY-02 — 「해외에서 얼마에 · 실제 구매 가능한가」. 위 마진이 쓴 원가 그대로다.
-        * 🔴 rows(금액 0)와 다른 자리다 — 이 줄은 마진의 «원가 쪽» 을 밝히는 근거 줄이다.
+        * 🔵🔵 MI-SELLER-DECISION-CARD — 셀러 일곱 질문에 답하는 «판매 판단 카드». 값은 `buildDecisionCard`
+        *    (서버 값 + 기존 pricing 함수)만 그린다 — 이 컴포넌트는 계산하지 않는다.
         */}
-      {purchaseLine(props.purchase) && (
-        <p data-testid="judgement-summary-purchase" className="mt-1 text-[11px] text-text-secondary">
-          {purchaseLine(props.purchase)}
-        </p>
+      {card.length > 0 && (
+        <dl data-testid="seller-decision-card" className="mt-2 space-y-1 rounded border border-border/70 bg-background p-2">
+          {card.map((r) => (
+            <div key={r.key} data-testid={`seller-decision-${r.key}`} className="flex items-baseline justify-between gap-3">
+              <dt className="shrink-0 text-[11px] font-medium text-text-secondary">{r.label}</dt>
+              <dd
+                data-tone={r.tone}
+                className={`text-right text-[11px] font-medium ${r.tone === "bad" ? "text-red-600" : r.tone === "warn" ? "text-amber-700" : "text-text-primary"}`}
+              >
+                {r.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
       )}
       {(props.unreflectedArrivalCosts ?? []).length > 0 && (
         <p data-testid="judgement-summary-unreflected-costs" className="mt-1 text-[11px] text-text-secondary">
