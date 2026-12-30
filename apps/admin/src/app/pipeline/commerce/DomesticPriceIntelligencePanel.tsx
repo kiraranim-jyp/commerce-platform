@@ -164,7 +164,7 @@ import { buildMiVerdictEvidence } from "./mi-verdict-evidence";
 // 숫자다. 화면이 그 값을 다시 만들지 않는다는 것을 타입으로 못박는다.
 import type { ProfitabilityNumbers } from "./profitability";
 // UX 2.1 — 이 패널의 내부 진행 상태를 하나의 작업 Flow(② 시장 판단)로 올려보낸다.
-import type { MarketSignal as WorkflowMarketSignal } from "./workflow";
+import { hasDomesticMarketData, type MarketSignal as WorkflowMarketSignal } from "./workflow";
 // UX 2.2 — 이 패널을 어느 무게로 그릴지는 화면이 아니라 단계가 정한다.
 import type { MiPresentation } from "./stage-focus";
 import type { SourcingCostResult } from "@/app/api/price-history/_lib/overseas-sourcing-cost";
@@ -3262,7 +3262,12 @@ export function DomesticPriceIntelligencePanel({
     // 아래 세 항목은 같은 응답(/api/price-history/:id) 하나에서 나온다.
     // 요청을 쪼개서 가짜 순차 진행을 만들지 않는다 — 같은 시점에 함께 끝난다.
     const analysisDone = priceProbeDone;
-    const hasDomestic = (data?.domesticCompetition?.tier ?? "NONE") !== "NONE" || candidates.length > 0;
+    /** 🔵 SELLER-UI-CONSISTENCY-01 ① — 화면이 그리는 국내 후보 행도 «국내 데이터» 다(owner `hasDomesticMarketData`). */
+    const hasDomestic = hasDomesticMarketData({
+      competitionTier: data?.domesticCompetition?.tier,
+      linkCount: candidates.length,
+      rows: marketComparisonInput.rows,
+    });
     const hasDemandSignal = (data?.marketSignals?.signals ?? []).some((s) => s.level !== "unknown");
     const verdict = data?.sellerDecision?.finalVerdict ?? null;
     return {
@@ -3295,7 +3300,7 @@ export function DomesticPriceIntelligencePanel({
       // 로딩 중의 null을 실패로 읽으면 화면이 매번 실패부터 보여준다.
       loadFailed: !loading && !autoChecking && data === null,
     };
-  }, [autoChecking, loading, data, candidates, stepDone]);
+  }, [autoChecking, loading, data, candidates, stepDone, marketComparisonInput.rows]);
 
   useEffect(() => {
     onMarketSignalChange?.(marketSignal);

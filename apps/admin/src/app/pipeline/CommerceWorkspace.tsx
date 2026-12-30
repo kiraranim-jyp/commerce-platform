@@ -2367,6 +2367,9 @@ export function CommerceWorkspace({
         // 실제로 등록이 막히는 시점이 정확히 같다(둘 다 같은 함수의 판정이다).
         priceResolved: listingPrice.source !== "UNRESOLVED",
         priceKrw: listingPrice.priceKrw,
+        /** 🔵 SELLER-UI-CONSISTENCY-01 ②③ — 말만 고친다(등록가·판정 0). */
+        recommendedPriceKrw,
+        priceFromUnverifiedCost: displayCostBasis.kind === "UNRESOLVED" && product.priceOverrideKrw == null,
         requiredFieldBlockingCount: registerableBlocking,
       },
       register: { channels },
@@ -2380,6 +2383,8 @@ export function CommerceWorkspace({
     marketSignal,
     snapshotId,
     listingPrice,
+    recommendedPriceKrw,
+    displayCostBasis.kind,
   ]);
 
   /** 작업 Flow의 항목을 눌렀을 때의 이동. 탭 전환과 스크롤은 이미 있는 경로를 그대로 쓴다. */
