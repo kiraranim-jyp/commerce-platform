@@ -5,6 +5,7 @@ import {
   JUDGEMENT_SUMMARY_HINT,
   JUDGEMENT_SUMMARY_PRICE_LABEL,
   JUDGEMENT_SUMMARY_TITLE,
+  purchaseLine,
   type JudgementSummaryInput,
 } from "./judgement-summary";
 
@@ -85,6 +86,15 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
             const m = sellerMarginAt(price, props.landedCostKrw, props.expectedFeePercent);
             return `${JUDGEMENT_SUMMARY_PRICE_LABEL} ${formatKrw(price)} 기준 ${m.feeDeducted ? NET_MARGIN_LABEL : "예상 마진"} ${m.percent}%`;
           })()}
+        </p>
+      )}
+      {/**
+        * 🔵 MI-UI-CONSISTENCY-02 — 「해외에서 얼마에 · 실제 구매 가능한가」. 위 마진이 쓴 원가 그대로다.
+        * 🔴 rows(금액 0)와 다른 자리다 — 이 줄은 마진의 «원가 쪽» 을 밝히는 근거 줄이다.
+        */}
+      {purchaseLine(props.purchase) && (
+        <p data-testid="judgement-summary-purchase" className="mt-1 text-[11px] text-text-secondary">
+          {purchaseLine(props.purchase)}
         </p>
       )}
       {(props.unreflectedArrivalCosts ?? []).length > 0 && (

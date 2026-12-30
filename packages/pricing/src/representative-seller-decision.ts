@@ -249,6 +249,17 @@ export const MARGIN_SHORTFALL_REASON_PREFIX = "현재 시장가격으로는 목�
  *    `ADJUST`/`RED` 경로가 쓴다(그 경로의 의미는 바뀌지 않았다).
  */
 
+/** YELLOW 사유 — 국내 동일상품 후보를 «찾지 못했을 때» 의 문장. */
+export const NO_DOMESTIC_SAME_FOUND_REASON = "국내 자동 검색 기준 동일상품 판매 사례를 확인하지 못했습니다";
+
+/**
+ * 🔵 MI-UI-CONSISTENCY-02 — 국내 동일상품 후보를 찾았지만 가격 집계 조건(등록 판매처 · 식별 근거 ·
+ *    30일 이내 관측)을 충족하지 못해 국내 가격 비교에서 뺀 경우의 문장. 찾지 못한 것과 다르다.
+ */
+export function domesticSameExcludedReason(count: number): string {
+  return `국내 동일상품 후보 ${count}곳을 찾았지만 가격 집계 조건을 충족하지 않아 국내 가격 비교에는 쓰지 않았습니다 — 제외 사유는 국내 판매처 목록에서 확인하세요`;
+}
+
 export function deriveRepresentativeSellerVerdict(input: RepresentativeVerdictInput): RepresentativeVerdict {
   return applyMarketCaseGuard(deriveBaseVerdict(input), input);
 }
@@ -319,7 +330,7 @@ function deriveBaseVerdict(input: RepresentativeVerdictInput): RepresentativeVer
       ...VERDICT_COPY.MARKET_OPPORTUNITY,
       code: "MARKET_OPPORTUNITY",
       reasons: [
-        "국내 자동 검색 기준 동일상품 판매 사례를 확인하지 못했습니다",
+        NO_DOMESTIC_SAME_FOUND_REASON,
         "상품 원가와 예상 비용은 확인되었습니다",
       ],
     };
