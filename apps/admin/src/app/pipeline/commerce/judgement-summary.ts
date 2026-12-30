@@ -1,4 +1,6 @@
 import type { MarketEvidenceSummary } from "./market-evidence";
+import { formatKrw } from "@commerce/pricing";
+import { COST_UNRESOLVED_TEXT, type CostUnresolvedReason } from "./cost-basis";
 /** 🔴 WU-141-R3 — `priceText`/`priceConfidenceText` 는 **더 이상 쓰지 않는다**(가격 owner 분리). */
 import { verdictDisplay, type GeminiTransientRow } from "./GeminiTransientCandidates";
 
@@ -57,6 +59,12 @@ export interface JudgementSummaryInput {
   unreflectedArrivalCosts?: string[];
   /** 🔵 MI-CONSISTENCY-02 ② — 서버 도착원가(`cost.landedCostKrw`). 추천 판매가격 «기준» 마진에만 쓴다. */
   landedCostKrw?: number | null;
+  /**
+   * 🔵 MI-UI-CONSISTENCY-02 — 「해외에서 얼마에 살 수 있나 · 실제 구매 가능한가」(서버 값 그대로 · 계산 0).
+   *    원가(`currentPrice.costInput`·`costPriceKrw`) · 도착원가(`cost.landedCostKrw`) ·
+   *    미확정 사유(`costUnresolvedReason`) · 원본 재고(`currentPrice.originStock`).
+   */
+  purchase?: PurchaseFacts | null;
   /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율(`cost.feePercent`). 있으면 마진은 수수료 차감 후 값이다. */
   expectedFeePercent?: number | null;
   /** 국내/해외 시장 요약 — `market-evidence.ts` 가 낸 **그 객체** 다. */
@@ -181,6 +189,49 @@ export function priceBasisLines(applied: JudgementSummaryInput["priceBasisApplie
   /** 🔴 「참고」다 — A 권장가는 시장가를 **쓰지 않는다**(그 둘을 같은 말로 적지 않는다). */
   if (applied.domesticMarketReference) out.push("국내 시장가격 참고");
   return out;
+}
+
+export interface PurchaseFacts {
+  amount: number | null;
+  currency: string | null;
+  costKrw: number | null;
+  landedKrw: number | null;
+  unresolvedReason: CostUnresolvedReason | null;
+  originStock: "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED" | null;
+}
+
+export const ORIGIN_STOCK_TEXT: Record<NonNullable<PurchaseFacts["originStock"]>, string> = {
+  AVAILABLE: "원본 재고 판매중 확인",
+  SOLD_OUT: "원본 품절",
+  UNCONFIRMED: "원본 재고 확인 안 됨",
+};
+
+/**
+ * 🔵 MI-UI-CONSISTENCY-02 — 첫 화면의 «구매» 한 줄. 판정이 쓴 원가를 그대로 말한다.
+ *    🔴 원가가 미확정이면 금액을 만들지 않고 사유를 말한다(과거 가격을 현재 원가처럼 쓰지 않는다).
+ */
+export function purchaseLine(p: PurchaseFacts | null | undefined): string | null {
+  if (!p) return null;
+  const stock = p.originStock ? ORIGIN_STOCK_TEXT[p.originStock] : null;
+  if (p.unresolvedReason) {
+    const head = `해외 구매원가 미확정 — ${COST_UNRESOLVED_TEXT[p.unresolvedReason]}`;
+    return p.unresolvedReason === "SOURCE_SOLD_OUT" || !stock ? head : `${head} · ${stock}`;
+  }
+  /**
+   * 🔴 금액은 서버가 «실측 원가 입력»(`costInput` — 금액·통화)을 냈을 때만 말한다. 그 밖의 원가
+   *    (스냅샷 저장가 등)는 금액을 만들지 않고 재고만 말한다.
+   */
+  const hasMeasured =
+    typeof p.amount === "number" && Number.isFinite(p.amount) && p.amount > 0 && Boolean(p.currency) &&
+    typeof p.costKrw === "number" && Number.isFinite(p.costKrw) && p.costKrw > 0;
+  if (!hasMeasured) return stock;
+  const original = p.currency === "KRW" ? formatKrw(p.costKrw!) : `${p.currency} ${p.amount} (${formatKrw(p.costKrw!)})`;
+  const parts = [`해외 구매원가 ${original}`];
+  if (typeof p.landedKrw === "number" && Number.isFinite(p.landedKrw) && p.landedKrw > 0) {
+    parts.push(`도착원가 ${formatKrw(p.landedKrw)}`);
+  }
+  if (stock) parts.push(stock);
+  return parts.join(" · ");
 }
 
 export function buildJudgementSummary(input: JudgementSummaryInput): JudgementSummaryRow[] {

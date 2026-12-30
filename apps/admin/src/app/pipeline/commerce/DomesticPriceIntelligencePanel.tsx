@@ -757,6 +757,8 @@ export interface PriceHistoryResponse {
     costUnresolvedFacts?: ("SOURCE_PRICE_NOT_VERIFIED" | "SOURCE_SOLD_OUT" | "SOURCE_PRICE_STALE" | "SOURCE_PRICE_MISSING")[] | null;
     /** 🔵 MI-CODE-02 — 서버 최신 유효 원가 입력(실측 관측일 때만 · 서버 착지원가와 같은 금액·통화·환율). 권장가가 이것을 읽는다. */
     costInput?: MarketCostInput | null;
+    /** 🔵 MI-UI-CONSISTENCY-02 — 원본 판매처 재고(ORIGIN-STOCK-GATE 와 같은 관측). 구버전 응답에는 없다. */
+    originStock?: "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED" | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -2275,6 +2277,17 @@ export function buildJudgementSummaryInput(input: {
     landedCostKrw: cost?.landedCostKrw ?? null,
     /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율 그대로(새 계산 0). */
     expectedFeePercent: cost?.feePercent ?? null,
+    /** 🔵 MI-UI-CONSISTENCY-02 — 판정이 쓴 원가·재고를 그대로(계산 0). */
+    purchase: hasAnyData
+      ? {
+          amount: currentPrice.costInput?.amount ?? null,
+          currency: currentPrice.costInput?.currency ?? null,
+          costKrw: currentPrice.costPriceKrw,
+          landedKrw: cost?.landedCostKrw ?? null,
+          unresolvedReason: currentPrice.costUnresolvedReason ?? null,
+          originStock: currentPrice.originStock ?? null,
+        }
+      : null,
     /**
      * ══════════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 MI-SELLER-RESULT-UX-REFINE-1 C — **「가격 계산 기준」을 «사실» 로 공급한다**

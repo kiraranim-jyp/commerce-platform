@@ -74,7 +74,11 @@ describe("운영 배선(market-intelligence) — 주석 제외 소스", () => {
   it("READY 는 NEEDS_INFO 로 낮추고 셀러 판정은 기존 매핑을 지난다", () => {
     expect(code).toContain('representativeVerdictRaw.code === "READY"');
     expect(code).toContain('code: "NEEDS_INFO" as const');
-    expect(code).toContain("const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdict);");
+    /** 🔵 MI-UI-CONSISTENCY-02 — 사유 «문장» 한 줄만 바꾸는 단계가 사이에 들어왔다. 게이트를 거친 판정이
+     *    그대로 그 단계의 입력이고, 셀러 판정은 그 결과를 매핑한다(성질 불변). */
+    expect(code).toContain("const representativeVerdictWorded: typeof representativeVerdict =");
+    expect(code).toContain(": representativeVerdict;");
+    expect(code).toContain("const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdictWorded);");
   });
   it("응답에서 확정 권장가·참고 마진을 비운다", () => {
     expect(code).toContain("recommendation: arrivalCostGated ? null : recommendation,");

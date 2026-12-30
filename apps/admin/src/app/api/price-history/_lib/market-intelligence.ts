@@ -54,6 +54,8 @@ import {
   computeSellability,
   computeUnifiedPriceDecision,
   deriveRepresentativeSellerVerdict,
+  NO_DOMESTIC_SAME_FOUND_REASON,
+  domesticSameExcludedReason,
   toSellerFacingVerdict,
   deriveMarketSignals,
   buildSellingGuidance,
@@ -764,6 +766,11 @@ export async function computeMarketIntelligence(
     eligibleUrls: string[];
     excluded: { url: string; domain: string; reason: string }[];
   } = { eligibleUrls: [], excluded: [] };
+  /**
+   * 🔵 MI-UI-CONSISTENCY-02 — 국내 «동일상품 등급»(EXACT·COMPARISON) 후보인데 가격 집계 조건으로
+   *    빠진 판매처(도메인). 판정 사유 문장이 「찾지 못했다」고 말하지 않게 하는 표시 재료다(계산 0).
+   */
+  const excludedDomesticSameDomains = new Set<string>();
   const overseasEvidence: {
     domain: string;
     url: string;
@@ -1096,6 +1103,7 @@ export async function computeMarketIntelligence(
         domain: e.domain,
         reason: transientEligibility,
       });
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);
       geminiPricedCount.domesticAggregationExcludedBySourceEligibility += 1;
       geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] =
         (geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] ?? 0) + 1;
@@ -1126,6 +1134,7 @@ export async function computeMarketIntelligence(
         domain: e.domain,
         reason: `BASIS_${e.domesticAggregationBasis}`,
       });
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);
       geminiPricedCount.domesticAggregationExcluded += 1;
       geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] =
         (geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] ?? 0) + 1;
@@ -1138,6 +1147,7 @@ export async function computeMarketIntelligence(
      */
     if (e.observedAt != null && !isDomesticObservationFresh(e.observedAt, freshnessNow)) {
       domesticPriceEligibility.excluded.push({ url: e.discoveredUrl.trim(), domain: e.domain, reason: "STALE_OVER_30_DAYS" });
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);
       geminiPricedCount.domesticAggregationExcluded += 1;
       continue;
     }
@@ -1873,7 +1883,21 @@ export async function computeMarketIntelligence(
         reasons: [ORIGIN_STOCK_UNKNOWN_REASON, ...representativeVerdictCostGated.reasons],
       }
     : representativeVerdictCostGated;
-  const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdict);
+  /**
+   * 🔵 MI-UI-CONSISTENCY-02 — 「국내 동일상품 판매 사례를 확인하지 못했다」는 **후보를 찾지 못했을 때만** 참이다.
+   *    동일상품 등급 후보를 찾았지만 가격 집계 조건(등록부·식별 근거·30일)으로 뺀 경우는 그 사실을 말한다.
+   *    🔴 판정 코드·등급·숫자는 그대로다 — 사유 «문장» 한 줄만 사실에 맞춘다.
+   */
+  const representativeVerdictWorded: typeof representativeVerdict =
+    excludedDomesticSameDomains.size > 0 && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)
+      ? {
+          ...representativeVerdict,
+          reasons: representativeVerdict.reasons.map((r) =>
+            r === NO_DOMESTIC_SAME_FOUND_REASON ? domesticSameExcludedReason(excludedDomesticSameDomains.size) : r,
+          ),
+        }
+      : representativeVerdict;
+  const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdictWorded);
 
   // N-4.18-K STEP K-1/K-2 — computeMarketAlert()에 넘길 "변화량"은 국내는
   // domesticShopTrend7d(이미 sellerAction에도 쓰는 값과 동일 소스), 해외는
@@ -2373,6 +2397,16 @@ export async function computeMarketIntelligence(
               shippingKrw: shippingKrw ?? null,
             }
           : null,
+      /**
+       * 🔵 MI-UI-CONSISTENCY-02 — 원본 판매처 재고(표시 전용). ORIGIN-STOCK-GATE 가 읽는 **같은 관측**
+       *    (`latestOrigin.soldOut`)을 그대로 옮긴다 — 첫 화면이 「실제 구매 가능한가」를 답하는 재료.
+       *    🔴 판정·원가·권장가 입력이 아니다(계산 0).
+       */
+      originStock: (latestOrigin?.soldOut === false
+        ? "AVAILABLE"
+        : latestOrigin?.soldOut === true
+          ? "SOLD_OUT"
+          : "UNCONFIRMED") as "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED",
     },
     /**
      * UX 2.4(CEO 지시, 2026-09-11) — "원래 얼마고, 이 판매자는 한국/미국/유럽에서
@@ -2408,7 +2442,7 @@ export async function computeMarketIntelligence(
             reason: ORIGIN_STOCK_UNKNOWN_REASON,
           }
         : sellability,
-    representativeVerdict,
+    representativeVerdict: representativeVerdictWorded,
     sellerFacingVerdict,
     marketSignals,
     sellingGuidance,
