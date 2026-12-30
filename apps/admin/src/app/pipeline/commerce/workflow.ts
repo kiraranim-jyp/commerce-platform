@@ -219,6 +219,17 @@ export interface PrepareSignal {
   priceResolved: boolean;
   /** 그 판매가(KRW). 정해지지 않았으면 null — 0을 "가격"이라고 부르지 않는다. */
   priceKrw: number | null;
+  /**
+   * 🔵 SELLER-UI-CONSISTENCY-01 ② — 등록가는 비었지만 서버가 검증한 관측 원가로 낸 권장 판매가격이 있다.
+   *    🔴 판정·등록가를 바꾸지 않는다 — 「원본 가격을 확인할 수 없어」라는 «거짓 이유» 대신 할 일을 말한다.
+   */
+  recommendedPriceKrw?: number | null;
+  /**
+   * 🔵 SELLER-UI-CONSISTENCY-01 ③ — 등록가가 셀러가 정한 값이 아니라 **스냅샷 원본가로 계산된 값** 인데
+   *    서버가 현재 원가를 확정하지 못했다(원본 품절·30일 초과·미검증).
+   *    🔴 등록가(`listingPrice`)는 바꾸지 않는다(MI-CODE-02 · 원칙 5) — 그 값이 «검증된 원가» 로 읽히지 않게 말만 붙인다.
+   */
+  priceFromUnverifiedCost?: boolean;
   /** 실제로 등록 가능한 채널에서 아직 비어 있는 필수 항목 수. */
   requiredFieldBlockingCount: number;
 }
@@ -564,6 +575,27 @@ function buildMarketJudging(signal: MarketSignal, previousDone: boolean): BigSte
  * 흐름이 하나라는 건 "앞 단계가 끝날 때까지 손도 못 댄다"는 뜻이 아니라
  * "지금 어디에 서 있는지가 하나로 보인다"는 뜻이다.
  */
+/** 🔵 SELLER-UI-CONSISTENCY-01 ③ — 스냅샷 원본가로 계산된 등록가에 붙는 한 줄(현재 원가 미확정). */
+export const PRICE_FROM_UNVERIFIED_COST_NOTE = "최신 원가 미확정(과거 원본 가격 기준)";
+
+/**
+ * 🔵 SELLER-UI-CONSISTENCY-01 ① — ② 시장 판단의 「국내 시장 검색」 칩이 «데이터가 있었는가» 를 묻는 owner.
+ *
+ * 🔴 전에는 저장 링크(`/api/domestic-price-sources/links`)와 국내 경쟁 tier 만 봤다 ⟹ 같은 화면의
+ *    「🇰🇷 국내 동일상품 확정 3건」(웹 검색·저장 후보 행)이 있어도 칩은 「⚪ 검색 데이터 없음」이었다
+ *    (Production JOB-261222-001 실측). 🟢 화면이 이미 그리는 후보 행 중 시장 KR 이 있으면 «있다» 다.
+ * 🔴 판정·가격 집계와 무관하다 — 칩 하나의 말만 고친다.
+ */
+export function hasDomesticMarketData(input: {
+  competitionTier: string | null | undefined;
+  linkCount: number;
+  rows: ReadonlyArray<{ market?: string | null }> | null | undefined;
+}): boolean {
+  if ((input.competitionTier ?? "NONE") !== "NONE") return true;
+  if (input.linkCount > 0) return true;
+  return (input.rows ?? []).some((r) => r.market === "KR");
+}
+
 function buildRegistrationPreparing(signal: PrepareSignal, collectionDone: boolean): BigStep {
   const notReached = !collectionDone;
 
@@ -617,8 +649,12 @@ function buildRegistrationPreparing(signal: PrepareSignal, collectionDone: boole
       "price",
       "판매가격",
       signal.priceResolved,
-      signal.priceKrw != null ? `${formatKrw(signal.priceKrw)} · 모든 채널 동일` : "확정됨",
-      "원본 가격을 확인할 수 없어 판매가격을 정하지 못했습니다",
+      signal.priceKrw != null
+        ? `${formatKrw(signal.priceKrw)} · 모든 채널 동일${signal.priceFromUnverifiedCost ? ` · ${PRICE_FROM_UNVERIFIED_COST_NOTE}` : ""}`
+        : "확정됨",
+      signal.recommendedPriceKrw != null
+        ? `권장 판매가격 ${formatKrw(signal.recommendedPriceKrw)}을 적용하거나 판매가격을 직접 정해 주세요`
+        : "원본 가격을 확인할 수 없어 판매가격을 정하지 못했습니다",
       "price",
     ),
     item(

@@ -2,7 +2,6 @@
 
 import { useState, type ReactNode } from "react";
 import type { CanonicalProduct } from "@commerce/shared";
-import { isOriginalPriceUsable } from "@commerce/shared";
 import { formatKrw } from "@commerce/pricing";
 import { EditableText } from "./EditableField";
 import { PRICE_SECTION_TITLE } from "./price-hierarchy";
@@ -107,7 +106,15 @@ export function PriceEditor({
   // N-3.54(CPO 지시) — 원본 가격을 못 읽었으면 "얼마로 팔 것인가"를 물을 수
   // 없다. 경고 배너 원본과 원본 가격 입력칸은 상세 계산(PriceCalculationDetail)이
   // 갖는다 — 같은 경고를 두 카드가 각자 그리면 셀러는 문제가 둘인 줄 안다.
-  const priceUnresolved = !isOriginalPriceUsable(product) || recommendedPriceKrw == null;
+  /**
+   * 🔵 SELLER-UI-CONSISTENCY-01 ② — 판정 기준은 «권장 판매가격이 있는가» 하나다.
+   * 🔴 전에는 스냅샷 원본가가 비면(priceValidity MISSING) 서버가 검증한 관측 원가로 권장가가 있어도
+   *    「원본 상품 가격을 확인할 수 없어」를 세웠다 ⟹ 첫 화면은 권장가 ₩312,000 · 이 카드는 「확정 불가」
+   *    (Production JOB-261220-017 실측). 🟢 `recommendedPriceKrw` 가 이미 스냅샷 유효성을 품는다
+   *    (서버 원가가 없으면 스냅샷 유효성으로 계산하고 무효면 null) — 그 값 하나로 가른다.
+   * 🔴 자동 적용 0 — 아래 편집 UI 는 [최종 판매가격에 적용]을 눌러야 등록가가 된다고 이미 말한다.
+   */
+  const priceUnresolved = recommendedPriceKrw == null;
 
   // 최종 판매가격 표시값 — 아직 아무것도 확정하지 않았으면(priceOverrideKrw ==
   // null) 권장 판매가격을 그대로 비춰 보여주기만 한다(자동 커밋 아님).
