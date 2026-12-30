@@ -2786,6 +2786,8 @@ export type DomesticLinkReferenceView = DomesticPriceEvidenceItemView & {
 export interface LastSearchView {
   at: string | null;
   failed: boolean;
+  /** 🔵 SEARCH-INCOMPLETE-01 — 시간 초과로 일부만 실행됐다(과거 서버 응답엔 칸 없음 = false). */
+  incomplete?: boolean;
   httpStatus: number | null;
   candidates: { KR: number; OVERSEAS: number };
   /** 🔵 ACCESS-STATE — 접근 제한으로 검색하지 못한 국내 판매처 수(없으면 0 · 과거 기록은 칸 없음). */
@@ -2828,6 +2830,14 @@ export function lastSearchEmptyText(lastSearch: LastSearchView | null | undefine
    */
   const blocked = market === "KR" ? (lastSearch.domesticAccessBlocked ?? 0) : 0;
   const blockedTail = blocked > 0 ? ` 국내 판매처 ${blocked}곳은 접근이 제한돼 확인하지 못했습니다 — 국내 동일상품이 없다는 뜻은 아닙니다.` : "";
+  /**
+   * 🔵 SEARCH-INCOMPLETE-01 — 시간 초과로 일부만 실행된 검색을 「정상 실행 · 후보 없음」 으로 적지 않는다.
+   *    🔴 부재 ≠ 미확인 — 끝까지 돌지 못한 검색은 «없다» 의 근거가 아니다.
+   */
+  if (lastSearch.incomplete === true) {
+    const got = n > 0 ? ` 그 사이 ${label} 후보 ${n}건을 모았지만 저장된 동일상품 후보가 아니라 이 목록에 없습니다.` : "";
+    return `${when}이 시간 안에 끝나지 않아 일부만 실행됐습니다 — ${label} 후보가 실제로 없는지는 확인되지 않았습니다.${got}${blockedTail}`;
+  }
   if (n > 0) return `${when}에서 ${label} 후보 ${n}건을 모았지만, 저장된 동일상품 후보가 아니라 이 목록에 없습니다.${blockedTail}`;
   if (blocked > 0) return `${when}에서 ${label} 후보를 찾지 못했습니다.${blockedTail}`;
   return `${when}은 정상 실행됐고 ${label} 후보를 찾지 못했습니다.`;

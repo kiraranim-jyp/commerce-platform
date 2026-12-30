@@ -30,6 +30,8 @@ describe("A — 검색 기록 요약(관측 · 지어내지 않음)", () => {
     expect(summarizeLastSearchRun(HUG_SEARCH_RUN)).toEqual({
       at: "2026-11-14T02:19:13.652Z",
       failed: true,
+      /** 🔵 SEARCH-INCOMPLETE-01 — 시간 초과·부분 실행 표시가 없으면 false. */
+      incomplete: false,
       httpStatus: 401,
       candidates: { KR: 1, OVERSEAS: 9 },
       /** 🔵 ACCESS-STATE(C) — 접근 제한 판매처 수(과거 기록엔 칸이 없어 0). */
@@ -45,6 +47,7 @@ describe("A — 검색 기록 요약(관측 · 지어내지 않음)", () => {
     expect(summarizeLastSearchRun({ at: "2026-12-24T13:35:40.069Z", search: { failed: false } })).toEqual({
       at: "2026-12-24T13:35:40.069Z",
       failed: false,
+      incomplete: false,
       httpStatus: null,
       candidates: { KR: 0, OVERSEAS: 0 },
       /** 🔵 ACCESS-STATE(C) — 접근 제한 판매처 수(과거 기록엔 칸이 없어 0). */

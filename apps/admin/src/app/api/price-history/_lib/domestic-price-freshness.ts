@@ -81,6 +81,11 @@ export interface LastSearchSummary {
   at: string | null;
   /** AI 후보 검색 호출이 실패했다(`search.failed === true`). */
   failed: boolean;
+  /**
+   * 🔵 SEARCH-INCOMPLETE-01 — 검색이 시간 안에 끝나지 않아 일부만 실행됐다(`search.timeout` · `search.partial`).
+   *    실측(2026-12-27~28 배치 92건 중 45건): failed=false 라 「정상 실행 · 후보 없음」으로 읽혔다.
+   */
+  incomplete: boolean;
   httpStatus: number | null;
   /** 그 실행에서 모든 생산자가 모은 후보 수(시장별 · 판정 전). */
   candidates: { KR: number; OVERSEAS: number };
@@ -92,7 +97,7 @@ export function summarizeLastSearchRun(searchRun: unknown): LastSearchSummary | 
   if (!searchRun || typeof searchRun !== "object") return null;
   const r = searchRun as {
     at?: unknown;
-    search?: { failed?: unknown; errorStatus?: unknown } | null;
+    search?: { failed?: unknown; errorStatus?: unknown; timeout?: unknown; partial?: unknown } | null;
     funnel?: Record<string, { candidates?: unknown } | undefined> | null;
     domesticAccess?: { blockedShops?: unknown } | null;
   };
@@ -101,6 +106,7 @@ export function summarizeLastSearchRun(searchRun: unknown): LastSearchSummary | 
   return {
     at: typeof r.at === "string" ? r.at : null,
     failed: r.search?.failed === true,
+    incomplete: r.search?.timeout === true || r.search?.partial === true,
     httpStatus: status == null ? null : Number(status) || null,
     candidates: { KR: num(r.funnel?.KR?.candidates), OVERSEAS: num(r.funnel?.OVERSEAS?.candidates) },
     domesticAccessBlocked: Array.isArray(r.domesticAccess?.blockedShops) ? r.domesticAccess!.blockedShops.length : 0,
