@@ -40,7 +40,9 @@ describe("운영 배선(market-intelligence) — 주석 제외 소스", () => {
     expect(code).toContain('representativeVerdictCostGated.code === "READY"');
     expect(code).toContain("description: ORIGIN_STOCK_UNKNOWN_REASON");
     const gate = code.indexOf("const representativeVerdict: typeof representativeVerdictRaw = originStockGated");
-    const map = code.indexOf("const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdict);");
+    /** 🔵 MI-UI-CONSISTENCY-02 — 사유 문장 한 줄을 맞추는 단계가 사이에 있다(게이트 결과가 그 입력 · 성질 불변). */
+    expect(code).toContain("const representativeVerdictWorded: typeof representativeVerdict =");
+    const map = code.indexOf("const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdictWorded);");
     expect(gate).toBeGreaterThan(0);
     expect(map).toBeGreaterThan(gate);
   });
