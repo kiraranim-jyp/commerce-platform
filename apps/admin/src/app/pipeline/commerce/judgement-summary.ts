@@ -1,5 +1,5 @@
 import type { MarketEvidenceSummary } from "./market-evidence";
-import { formatKrw } from "@commerce/pricing";
+import { formatKrw, platformFeeKrwAt, sellerMarginAt } from "@commerce/pricing";
 import { COST_UNRESOLVED_TEXT, type CostUnresolvedReason } from "./cost-basis";
 /** 🔴 WU-141-R3 — `priceText`/`priceConfidenceText` 는 **더 이상 쓰지 않는다**(가격 owner 분리). */
 import { verdictDisplay, type GeminiTransientRow } from "./GeminiTransientCandidates";
@@ -65,6 +65,10 @@ export interface JudgementSummaryInput {
    *    미확정 사유(`costUnresolvedReason`) · 원본 재고(`currentPrice.originStock`).
    */
   purchase?: PurchaseFacts | null;
+  /** 🔵 MI-SELLER-DECISION-CARD — 국내 동일상품 비교 사실(서버 집계 그대로 · 계산 0). */
+  domesticFacts?: DomesticFacts | null;
+  /** 🔵 MI-SELLER-DECISION-CARD — 최종 판정 코드(`sellerDecision.finalVerdict`). */
+  verdictCode?: "RECOMMENDED" | "CONDITIONAL" | "NOT_RECOMMENDED" | null;
   /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율(`cost.feePercent`). 있으면 마진은 수수료 차감 후 값이다. */
   expectedFeePercent?: number | null;
   /** 국내/해외 시장 요약 — `market-evidence.ts` 가 낸 **그 객체** 다. */
@@ -194,6 +198,8 @@ export function priceBasisLines(applied: JudgementSummaryInput["priceBasisApplie
 export interface PurchaseFacts {
   amount: number | null;
   currency: string | null;
+  /** 서버 `costInput.exchangeRate` — 원가 환산에 쓴 그 환율(없으면 null). */
+  exchangeRate?: number | null;
   costKrw: number | null;
   landedKrw: number | null;
   unresolvedReason: CostUnresolvedReason | null;
@@ -232,6 +238,163 @@ export function purchaseLine(p: PurchaseFacts | null | undefined): string | null
   }
   if (stock) parts.push(stock);
   return parts.join(" · ");
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 MI-SELLER-DECISION-CARD(CPO 2026-12-31) — 첫 화면 «판매 판단 카드»
+ * ════════════════════════════════════════════════════════════════════════════
+ * 셀러의 일곱 질문(국내 동일상품? 국내 가격? 해외 구매원가? 구매 가능? 남는 돈? 결정 가능? 부족한 것?)에
+ * 한 카드로 답한다. 🔴 숫자는 전부 서버 값이거나 기존 pricing 함수(`sellerMarginAt`·`platformFeeKrwAt`)다
+ * — 새 계산식 0. 🔴 원가가 미확정이면 금액을 만들지 않는다.
+ */
+export interface DomesticFacts {
+  /** 국내 가격 집계에 실제로 들어간 판매처 수(`domesticCompetition.sellerCount`). */
+  includedCount: number;
+  lowestKrw: number | null;
+  basis: "EXACT" | "COMPARISON" | "NONE";
+  /** 동일상품 등급 후보인데 가격 집계에서 빠진 판매처(서버 `domesticSameExcluded`). */
+  excluded: { domain: string; reason: string }[];
+}
+
+export type PurchaseState = "AVAILABLE" | "SOLD_OUT" | "UNKNOWN" | "STALE";
+export const PURCHASE_STATE_TEXT: Record<PurchaseState, string> = {
+  AVAILABLE: "구매 가능 — 원본 판매처 판매중 확인",
+  SOLD_OUT: "구매 불가 — 원본 판매처 품절",
+  UNKNOWN: "확인 안 됨 — 원본 판매처 재고를 확인하지 못했습니다",
+  STALE: "확인 안 됨 — 원본 확인이 30일을 넘었습니다",
+};
+
+/** 서버 원가 미확정 사유와 같은 우선순위(품절 > 30일 초과)로 재고 상태를 가른다. */
+export function purchaseState(p: PurchaseFacts | null | undefined): PurchaseState | null {
+  if (!p) return null;
+  if (p.unresolvedReason === "SOURCE_SOLD_OUT" || p.originStock === "SOLD_OUT") return "SOLD_OUT";
+  if (p.unresolvedReason === "SOURCE_PRICE_STALE") return "STALE";
+  if (p.originStock === "AVAILABLE") return "AVAILABLE";
+  return "UNKNOWN";
+}
+
+const EXCLUSION_SHORT: Record<string, string> = {
+  NOT_REGISTERED: "등록부 외 판매처",
+  DISABLED: "비활성 판매처",
+  GLOBAL: "해외 판매처",
+  REGISTRY_UNAVAILABLE: "등록부 확인 불가",
+  STALE_OVER_30_DAYS: "30일 지난 가격",
+};
+export function exclusionShortText(reason: string): string {
+  if (Object.prototype.hasOwnProperty.call(EXCLUSION_SHORT, reason)) return EXCLUSION_SHORT[reason]!;
+  return reason.startsWith("BASIS_") ? "품번 미확인 · 판매자 확인 전" : "가격 집계 조건 미충족";
+}
+
+export type DecisionTone = "ok" | "warn" | "bad";
+export interface DecisionCardRow {
+  key: "domestic" | "cost" | "stock" | "profit" | "decision";
+  label: string;
+  value: string;
+  tone: DecisionTone;
+}
+
+function profitText(priceKrw: number, landedKrw: number, feePercent: number | null | undefined): { text: string; negative: boolean } {
+  const m = sellerMarginAt(priceKrw, landedKrw, feePercent);
+  if (!m.feeDeducted) return { text: `예상 마진 ${m.percent}%(수수료 미반영)`, negative: m.percent <= 0 };
+  const profit = priceKrw - landedKrw - platformFeeKrwAt(priceKrw, feePercent as number);
+  return { text: `순이익 ${formatKrw(profit)}(수수료 차감 후 ${m.percent}%)`, negative: profit <= 0 };
+}
+
+export function buildDecisionCard(input: JudgementSummaryInput): DecisionCardRow[] {
+  const d = input.domesticFacts ?? null;
+  const p = input.purchase ?? null;
+  if (!d && !p) return [];
+  const rows: DecisionCardRow[] = [];
+  const missing: string[] = [];
+
+  /* ① 국내 동일상품 — 후보 수와 가격 비교 판매처 수를 가른다. */
+  const excl = d?.excluded ?? [];
+  const reasons = [...new Set(excl.map((x) => exclusionShortText(x.reason)))].join(" · ");
+  if (d && d.includedCount > 0 && d.lowestKrw != null) {
+    const presumed = d.basis === "COMPARISON" ? "(추정 동일상품)" : "";
+    rows.push({
+      key: "domestic",
+      label: "국내 동일상품",
+      value: `가격 비교 ${d.includedCount}곳${presumed} · 국내 최저가 ${formatKrw(d.lowestKrw)}${excl.length > 0 ? ` · 후보 ${excl.length}곳은 비교 제외(${reasons})` : ""}`,
+      tone: d.basis === "EXACT" ? "ok" : "warn",
+    });
+  } else if (excl.length > 0) {
+    rows.push({
+      key: "domestic",
+      label: "국내 동일상품",
+      value: `후보 ${excl.length}곳 찾음 · 가격 비교 0곳 — 제외: ${reasons}`,
+      tone: "warn",
+    });
+    missing.push("국내 동일상품 가격(제외된 후보의 판매자 확인)");
+  } else {
+    rows.push({ key: "domestic", label: "국내 동일상품", value: "국내 동일상품을 찾지 못했습니다", tone: "warn" });
+    missing.push("국내 동일상품 가격");
+  }
+
+  /* ② 해외 구매원가 — 판정이 쓴 실측 원가 그대로. */
+  const measured =
+    p != null &&
+    p.unresolvedReason == null &&
+    typeof p.amount === "number" && p.amount > 0 && Boolean(p.currency) &&
+    typeof p.costKrw === "number" && p.costKrw > 0;
+  if (p?.unresolvedReason) {
+    rows.push({ key: "cost", label: "해외 구매원가", value: `미확정 — ${COST_UNRESOLVED_TEXT[p.unresolvedReason]}`, tone: "bad" });
+    if (p.unresolvedReason !== "SOURCE_SOLD_OUT" && p.unresolvedReason !== "SOURCE_PRICE_STALE") missing.push("원본 가격 확인");
+  } else if (measured) {
+    const fx = p!.currency === "KRW" || p!.exchangeRate == null ? "" : ` × 환율 ${p!.exchangeRate.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}`;
+    const original = p!.currency === "KRW" ? formatKrw(p!.costKrw!) : `${p!.currency} ${p!.amount}${fx} = ${formatKrw(p!.costKrw!)}`;
+    const landed = typeof p!.landedKrw === "number" && p!.landedKrw > 0 ? ` · 도착원가 ${formatKrw(p!.landedKrw)}` : "";
+    rows.push({ key: "cost", label: "해외 구매원가", value: `${original}${landed}`, tone: "ok" });
+  } else {
+    rows.push({ key: "cost", label: "해외 구매원가", value: "확인 안 됨", tone: "warn" });
+    missing.push("해외 구매원가");
+  }
+
+  /* ③ 구매 가능 — 네 상태. */
+  const st = purchaseState(p);
+  if (st) {
+    rows.push({ key: "stock", label: "구매 가능", value: PURCHASE_STATE_TEXT[st], tone: st === "AVAILABLE" ? "ok" : st === "SOLD_OUT" ? "bad" : "warn" });
+    if (st === "SOLD_OUT") missing.push("다른 구매처(원본 품절)");
+    else if (st === "STALE") missing.push("원본 가격·재고 재확인(30일 초과)");
+    else if (st === "UNKNOWN") missing.push("원본 재고 확인");
+  }
+
+  /* ④ 판매하면 남는 돈 — 미확정 원가로는 계산하지 않는다. */
+  const unresolvedCosts = input.unresolvedArrivalCosts ?? [];
+  const landed = measured && typeof p!.landedKrw === "number" && p!.landedKrw > 0 ? p!.landedKrw : null;
+  const price = unresolvedCosts.length === 0 && typeof input.recommendedPriceKrw === "number" && input.recommendedPriceKrw > 0 ? input.recommendedPriceKrw : null;
+  /**
+   * 🔴 남는 돈은 «권장 판매가» 하나로만 말한다 — 국내 최저가 기준 마진은 서버 「핵심 판단 이유」가
+   *    «국내 최저가에 맞춘 판매가» 로 이미 말한다(같은 화면에 기준이 다른 두 숫자를 세우지 않는다).
+   */
+  if (landed != null && price != null) {
+    const r = profitText(price, landed, input.expectedFeePercent);
+    rows.push({ key: "profit", label: "판매하면 남는 돈", value: `권장 판매가 ${formatKrw(price)} → ${r.text}`, tone: r.negative ? "bad" : "ok" });
+  } else {
+    rows.push({
+      key: "profit",
+      label: "판매하면 남는 돈",
+      value: unresolvedCosts.length > 0 ? `계산하지 않음 — 도착원가 미확정(${unresolvedCosts.join(" · ")})` : "계산하지 않음 — 해외 구매원가가 확정되지 않았습니다",
+      tone: "warn",
+    });
+    if (unresolvedCosts.length > 0) missing.push(`도착원가 항목(${unresolvedCosts.join(" · ")})`);
+  }
+
+  /* ⑤ 지금 결정할 수 있는가 — 부족한 것을 이름으로. */
+  const verdict = input.verdictLabel ?? "확인 중";
+  const decided = input.verdictCode === "RECOMMENDED" || input.verdictCode === "NOT_RECOMMENDED";
+  rows.push({
+    key: "decision",
+    label: "지금 결정",
+    value: decided && missing.length === 0
+      ? `결정 가능 — ${verdict}`
+      : missing.length > 0
+        ? `${verdict} — 부족: ${[...new Set(missing)].join(" · ")}`
+        : `${verdict} — 아래 핵심 판단 이유를 확인하세요`,
+    tone: input.verdictCode === "RECOMMENDED" && missing.length === 0 ? "ok" : input.verdictCode === "NOT_RECOMMENDED" ? "bad" : "warn",
+  });
+  return rows;
 }
 
 export function buildJudgementSummary(input: JudgementSummaryInput): JudgementSummaryRow[] {

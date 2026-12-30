@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 /**
- * MI-UI-CONSISTENCY-02 — 첫 화면이 「해외에서 얼마에 · 실제 구매 가능한가」를 답하고,
- * 국내 동일상품 후보를 «찾았지만 쓰지 않은» 경우를 「찾지 못했다」로 말하지 않는다.
- * 판정·원가·집계 계산 변경 0. 네트워크 0.
+ * MI-UI-CONSISTENCY-02/03 · MI-SELLER-DECISION-CARD — 첫 화면 «판매 판단 카드»가 셀러 일곱 질문에 답한다.
+ * 사례는 Production 12개 상품(2026-12-31 읽기 전용 실측)의 모양 그대로다. 판정·원가·집계 계산 변경 0. 네트워크 0.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -11,48 +10,139 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NO_DOMESTIC_SAME_FOUND_REASON, domesticSameExcludedReason } from "@commerce/pricing";
-import { purchaseLine, ORIGIN_STOCK_TEXT, type PurchaseFacts } from "../judgement-summary";
+import {
+  buildDecisionCard,
+  purchaseState,
+  PURCHASE_STATE_TEXT,
+  type DecisionCardRow,
+  type JudgementSummaryInput,
+  type PurchaseFacts,
+} from "../judgement-summary";
 import { COST_UNRESOLVED_TEXT } from "../cost-basis";
 import { ProductJudgementSummary } from "../ProductJudgementSummary";
+import { OVERSEAS_NOT_COST_NOTE } from "../overseas-reference";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const read = (rel: string) => strip(readFileSync(path.resolve(__dirname, rel), "utf8"));
+const value = (rows: DecisionCardRow[], key: DecisionCardRow["key"]) => rows.find((r) => r.key === key)?.value ?? null;
 
-/** Production 실측(JOB-261114-005 · 2026-12-31) 모양. */
-const MEASURED: PurchaseFacts = {
+/** JOB-261114-005(1b480412) — 국내 비교 1곳 · 원본 판매중 · 판매 추천. */
+const P_AVAILABLE: PurchaseFacts = {
   amount: 22.2,
   currency: "GBP",
+  exchangeRate: 1701.61,
   costKrw: 37776,
   landedKrw: 49776,
   unresolvedReason: null,
   originStock: "AVAILABLE",
 };
+const base = (over: Partial<JudgementSummaryInput> = {}): JudgementSummaryInput => ({
+  verdictLabel: "판매 추천",
+  verdictCode: "RECOMMENDED",
+  domestic: null,
+  overseas: null,
+  recommendedPriceKrw: 64000,
+  landedCostKrw: 49776,
+  expectedFeePercent: 10,
+  purchase: P_AVAILABLE,
+  domesticFacts: { includedCount: 1, lowestKrw: 88000, basis: "EXACT", excluded: [] },
+  ...over,
+});
 
-describe("P — purchaseLine(첫 화면 구매 줄)", () => {
-  it("P-1 실측 원가 · 도착원가 · 원본 재고를 서버 값 그대로 말한다", () => {
-    expect(purchaseLine(MEASURED)).toBe("해외 구매원가 GBP 22.2 (₩37,776) · 도착원가 ₩49,776 · 원본 재고 판매중 확인");
+describe("Q — 셀러 일곱 질문(사례별)", () => {
+  it("Q-1 판매 추천 사례 — 국내 가격·구매원가·구매 가능·남는 돈·결정 가능을 모두 답한다", () => {
+    const rows = buildDecisionCard(base());
+    expect(value(rows, "domestic")).toBe("가격 비교 1곳 · 국내 최저가 ₩88,000");
+    expect(value(rows, "cost")).toBe("GBP 22.2 × 환율 1,701.61 = ₩37,776 · 도착원가 ₩49,776");
+    expect(value(rows, "stock")).toBe(PURCHASE_STATE_TEXT.AVAILABLE);
+    /** 순이익 = 판매가 − 도착원가 − 수수료(기존 platformFeeKrwAt) — 64,000 − 49,776 − 6,400 = 7,824. */
+    expect(value(rows, "profit")).toBe("권장 판매가 ₩64,000 → 순이익 ₩7,824(수수료 차감 후 12.2%)");
+    expect(value(rows, "decision")).toBe("결정 가능 — 판매 추천");
   });
-  it("P-2 원본 재고 미확인이면 그렇게 말한다(판매중으로 읽히지 않는다)", () => {
-    expect(purchaseLine({ ...MEASURED, originStock: "UNCONFIRMED" })).toContain(ORIGIN_STOCK_TEXT.UNCONFIRMED);
-    expect(purchaseLine({ ...MEASURED, originStock: "UNCONFIRMED" })).not.toContain("판매중");
+
+  it("Q-2 후보는 찾았지만 가격 비교 0곳(b573a11c) — 후보 수와 비교 수를 가르고 제외 사유를 말한다", () => {
+    const rows = buildDecisionCard(
+      base({
+        verdictLabel: "조건부 판매",
+        verdictCode: "CONDITIONAL",
+        purchase: { ...P_AVAILABLE, amount: 28, currency: "EUR", exchangeRate: 1419.4, costKrw: 39743, landedKrw: 51743, originStock: "UNCONFIRMED" },
+        domesticFacts: {
+          includedCount: 0,
+          lowestKrw: null,
+          basis: "NONE",
+          excluded: [
+            { domain: "posty.kr", reason: "NOT_REGISTERED" },
+            { domain: "donokids.com", reason: "BASIS_BRAND_NAME" },
+            { domain: "web.croket.co.kr", reason: "NOT_REGISTERED" },
+          ],
+        },
+      }),
+    );
+    expect(value(rows, "domestic")).toBe("후보 3곳 찾음 · 가격 비교 0곳 — 제외: 등록부 외 판매처 · 품번 미확인 · 판매자 확인 전");
+    expect(value(rows, "stock")).toBe(PURCHASE_STATE_TEXT.UNKNOWN);
+    expect(value(rows, "profit")).toMatch(/^권장 판매가 ₩64,000 → 순이익 /);
+    expect(value(rows, "decision")).toBe("조건부 판매 — 부족: 국내 동일상품 가격(제외된 후보의 판매자 확인) · 원본 재고 확인");
   });
-  it("N-1 원본 품절이면 금액을 만들지 않고 미확정 사유만 말한다", () => {
-    const line = purchaseLine({ ...MEASURED, amount: null, currency: null, costKrw: null, landedKrw: null, unresolvedReason: "SOURCE_SOLD_OUT", originStock: "SOLD_OUT" })!;
-    expect(line).toBe(`해외 구매원가 미확정 — ${COST_UNRESOLVED_TEXT.SOURCE_SOLD_OUT}`);
-    expect(line).not.toMatch(/₩|\d{1,3},\d{3}/);
+
+  it("Q-3 원본 품절(9eb9c9de) — 구매 불가를 말하고 금액을 만들지 않는다", () => {
+    const rows = buildDecisionCard(
+      base({
+        verdictLabel: null,
+        verdictCode: null,
+        recommendedPriceKrw: null,
+        landedCostKrw: null,
+        purchase: { amount: null, currency: null, costKrw: null, landedKrw: null, unresolvedReason: "SOURCE_SOLD_OUT", originStock: "SOLD_OUT" },
+        domesticFacts: { includedCount: 0, lowestKrw: null, basis: "NONE", excluded: [] },
+      }),
+    );
+    expect(value(rows, "cost")).toBe(`미확정 — ${COST_UNRESOLVED_TEXT.SOURCE_SOLD_OUT}`);
+    expect(value(rows, "stock")).toBe(PURCHASE_STATE_TEXT.SOLD_OUT);
+    expect(value(rows, "profit")).toBe("계산하지 않음 — 해외 구매원가가 확정되지 않았습니다");
+    expect(value(rows, "decision")).toBe("확인 중 — 부족: 국내 동일상품 가격 · 다른 구매처(원본 품절)");
+    expect(rows.map((r) => r.value).join(" ")).not.toMatch(/₩/);
   });
-  it("N-2 원가 확인 30일 초과 — 과거 가격을 현재 원가처럼 쓰지 않는다", () => {
-    const line = purchaseLine({ amount: 140, currency: "EUR", costKrw: 198716, landedKrw: null, unresolvedReason: "SOURCE_PRICE_STALE", originStock: "UNCONFIRMED" })!;
-    expect(line).toContain(COST_UNRESOLVED_TEXT.SOURCE_PRICE_STALE);
-    expect(line).toContain(ORIGIN_STOCK_TEXT.UNCONFIRMED);
-    expect(line).not.toMatch(/₩|EUR 140/);
+
+  it("Q-4 원가 확인 30일 초과(c27d4727) — STALE 로 가르고 과거 가격을 원가처럼 쓰지 않는다", () => {
+    const rows = buildDecisionCard(
+      base({
+        verdictLabel: null,
+        verdictCode: null,
+        purchase: { amount: 140, currency: "EUR", costKrw: 198716, landedKrw: null, unresolvedReason: "SOURCE_PRICE_STALE", originStock: "UNCONFIRMED" },
+        domesticFacts: { includedCount: 0, lowestKrw: null, basis: "NONE", excluded: [] },
+      }),
+    );
+    expect(value(rows, "stock")).toBe(PURCHASE_STATE_TEXT.STALE);
+    expect(value(rows, "cost")).not.toMatch(/₩|EUR 140/);
+    expect(value(rows, "profit")).toMatch(/^계산하지 않음/);
   });
-  it("N-3 실측 원가 입력이 없으면 금액을 만들지 않는다(재고만)", () => {
-    expect(purchaseLine({ ...MEASURED, amount: null, currency: null })).toBe(ORIGIN_STOCK_TEXT.AVAILABLE);
-    expect(purchaseLine({ ...MEASURED, amount: null, currency: null, originStock: null })).toBeNull();
-    expect(purchaseLine(null)).toBeNull();
+
+  it("Q-5 국내 비교가 있어도 원본 재고 미확인이면 «결정 가능» 이 아니다(644db3b8)", () => {
+    const rows = buildDecisionCard(
+      base({
+        verdictLabel: "조건부 판매",
+        verdictCode: "CONDITIONAL",
+        purchase: { ...P_AVAILABLE, originStock: "UNCONFIRMED" },
+        domesticFacts: { includedCount: 1, lowestKrw: 138000, basis: "EXACT", excluded: [{ domain: "web.croket.co.kr", reason: "NOT_REGISTERED" }] },
+      }),
+    );
+    expect(value(rows, "domestic")).toBe("가격 비교 1곳 · 국내 최저가 ₩138,000 · 후보 1곳은 비교 제외(등록부 외 판매처)");
+    expect(value(rows, "decision")).toBe("조건부 판매 — 부족: 원본 재고 확인");
+  });
+
+  it("Q-6 도착원가 항목이 미확정이면 남는 돈을 계산하지 않는다", () => {
+    const rows = buildDecisionCard(base({ unresolvedArrivalCosts: ["국제배송비"] }));
+    expect(value(rows, "profit")).toBe("계산하지 않음 — 도착원가 미확정(국제배송비)");
+  });
+
+  it("Q-7 네 재고 상태는 서버 사유와 같은 우선순위로 갈린다", () => {
+    expect(purchaseState({ ...P_AVAILABLE })).toBe("AVAILABLE");
+    expect(purchaseState({ ...P_AVAILABLE, originStock: "SOLD_OUT" })).toBe("SOLD_OUT");
+    expect(purchaseState({ ...P_AVAILABLE, unresolvedReason: "SOURCE_PRICE_STALE", originStock: "AVAILABLE" })).toBe("STALE");
+    expect(purchaseState({ ...P_AVAILABLE, unresolvedReason: "SOURCE_SOLD_OUT", originStock: "UNCONFIRMED" })).toBe("SOLD_OUT");
+    expect(purchaseState({ ...P_AVAILABLE, originStock: null })).toBe("UNKNOWN");
+    expect(purchaseState(null)).toBeNull();
   });
 });
 
@@ -69,51 +159,63 @@ describe("D — 마운트 DOM", () => {
     container.remove();
   });
 
-  it("D-1 요약 블록에 구매 줄이 실제로 그려진다", async () => {
-    await act(async () =>
-      root.render(
-        createElement(ProductJudgementSummary, {
-          verdictLabel: "판매 추천",
-          domestic: null,
-          overseas: null,
-          purchase: MEASURED,
-        }),
-      ),
-    );
-    const el = container.querySelector('[data-testid="judgement-summary-purchase"]');
-    expect(el?.textContent).toBe(purchaseLine(MEASURED));
+  it("D-1 카드 다섯 줄이 실제로 그려지고 값은 builder 와 같다", async () => {
+    const input = base();
+    await act(async () => root.render(createElement(ProductJudgementSummary, input)));
+    const rows = buildDecisionCard(input);
+    for (const r of rows) {
+      expect(container.querySelector(`[data-testid="seller-decision-${r.key}"] dd`)?.textContent).toBe(r.value);
+    }
+    expect(rows.map((r) => r.key)).toEqual(["domestic", "cost", "stock", "profit", "decision"]);
   });
-  it("D-2 구매 재료가 없으면 줄이 DOM 에 없다", async () => {
+  it("D-2 카드 재료가 없으면 카드가 DOM 에 없다", async () => {
     await act(async () =>
       root.render(createElement(ProductJudgementSummary, { verdictLabel: "판매 추천", domestic: null, overseas: null })),
     );
-    expect(container.querySelector('[data-testid="judgement-summary-purchase"]')).toBeNull();
+    expect(container.querySelector('[data-testid="seller-decision-card"]')).toBeNull();
   });
 });
 
 describe("W — 배선(주석 제외 소스)", () => {
   const panel = read("../DomesticPriceIntelligencePanel.tsx");
   const mi = read("../../../api/price-history/_lib/market-intelligence.ts");
+  const mpc = read("../MarketPriceComparison.tsx");
 
-  it("W-1 요약 조립이 서버 원가·재고 칸을 그대로 넘긴다(계산 0)", () => {
-    expect(panel).toContain("amount: currentPrice.costInput?.amount ?? null,");
-    expect(panel).toContain("costKrw: currentPrice.costPriceKrw,");
-    expect(panel).toContain("unresolvedReason: currentPrice.costUnresolvedReason ?? null,");
-    expect(panel).toContain("originStock: currentPrice.originStock ?? null,");
+  it("W-1 요약 조립이 서버 원가·재고·국내 집계·제외 판매처·판정 코드를 그대로 넘긴다(계산 0)", () => {
+    for (const s of [
+      "amount: currentPrice.costInput?.amount ?? null,",
+      "exchangeRate: currentPrice.costInput?.exchangeRate ?? null,",
+      "costKrw: currentPrice.costPriceKrw,",
+      "unresolvedReason: currentPrice.costUnresolvedReason ?? null,",
+      "originStock: currentPrice.originStock ?? null,",
+      "includedCount: domesticCompetition.sellerCount,",
+      "lowestKrw: domesticCompetition.lowestPriceKrw,",
+      "excluded: data.domesticSameExcluded ?? [],",
+      "verdictCode: hasAnyData ? sellerDecision.finalVerdict : null,",
+      "purchase: hasAnyData || currentPrice.costUnresolvedReason != null",
+    ]) {
+      expect(panel).toContain(s);
+    }
   });
   it("W-2 originStock 은 ORIGIN-STOCK-GATE 와 같은 관측(latestOrigin.soldOut)에서 나온다", () => {
     expect(mi).toContain("isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: latestOrigin?.soldOut })");
     expect(mi).toMatch(/originStock: \(latestOrigin\?\.soldOut === false\s*\? "AVAILABLE"\s*: latestOrigin\?\.soldOut === true\s*\? "SOLD_OUT"\s*: "UNCONFIRMED"\)/);
   });
-  it("W-3 제외된 동일상품 후보는 «동일상품 등급» 일 때만 센다(세 제외 지점 모두)", () => {
-    const adds = mi.split('if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") excludedDomesticSameDomains.add(e.domain);').length - 1;
-    expect(adds).toBe(3);
+  it("W-3 제외 판매처는 «동일상품 등급» 후보만 · 세 제외 지점 모두 · 집계에 들어간 판매처는 빼고 센다", () => {
+    const sets = mi.match(/if \(\(?e\.priceTier === "EXACT" \|\| e\.priceTier === "COMPARISON"\)?/g) ?? [];
+    expect(sets.length).toBeGreaterThanOrEqual(3);
+    expect(mi).toContain("eligibleDomesticDomains.add(e.domain);");
+    expect(mi).toContain(".filter(([domain]) => !eligibleDomesticDomains.has(domain))");
   });
-  it("W-4 사유 교체는 «찾지 못했다» 문장일 때 · 제외 후보가 있을 때만이고 응답·셀러 판정이 같은 결과를 쓴다", () => {
-    expect(mi).toContain("excludedDomesticSameDomains.size > 0 && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)");
-    expect(mi).toContain("r === NO_DOMESTIC_SAME_FOUND_REASON ? domesticSameExcludedReason(excludedDomesticSameDomains.size) : r");
+  it("W-4 사유 교체는 «찾지 못했다» 문장 · 집계 밖 후보가 있을 때만이고 응답·셀러 판정이 같은 결과를 쓴다", () => {
+    expect(mi).toContain("r === NO_DOMESTIC_SAME_FOUND_REASON ? domesticSameExcludedReason(");
     expect(mi).toContain("const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdictWorded);");
     expect(mi).toContain("representativeVerdict: representativeVerdictWorded,");
+  });
+  it("W-5 해외 최저 소싱가 블록은 «원가가 아니다» 를 직접 말한다(요약 변형 · 해외만)", () => {
+    expect(mpc).toContain('{isSummary && market === "OVERSEAS" && (');
+    expect(mpc).toContain("{OVERSEAS_NOT_COST_NOTE}");
+    expect(OVERSEAS_NOT_COST_NOTE).toContain("원가가 아닙니다");
   });
 });
 

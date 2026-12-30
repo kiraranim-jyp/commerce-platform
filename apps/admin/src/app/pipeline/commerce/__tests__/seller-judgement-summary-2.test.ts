@@ -204,7 +204,9 @@ describe("SJS §1 — 조립 owner 는 하나이고 값을 지어내지 않는�
   it("①-f 🔴 가격 숫자를 **만들지 않는다** — 집계 금액이 없으면 요약에도 금액이 없다", async () => {
     const input = buildJudgementSummaryInput({ data: WITH_DATA, ...EMPTY_SOURCES });
     await act(async () => root.render(createElement(ProductJudgementSummary, input!)));
-    expect(container.textContent ?? "").not.toMatch(/₩|원/);
+    /** 🔵 MI-SELLER-DECISION-CARD — 판매 판단 카드의 항목 이름(「해외 구매원가」)에 「원」 글자가 있다. 계약의 대상은
+     *    «금액» 이다 — ₩ 표기와 「숫자+원」을 금지한다(금액을 만들지 않는다는 뜻은 그대로). */
+    expect(container.textContent ?? "").not.toMatch(/₩|\d[\d,]*\s*원/);
   });
 });
 

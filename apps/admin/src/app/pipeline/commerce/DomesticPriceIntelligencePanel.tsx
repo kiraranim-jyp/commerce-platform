@@ -907,6 +907,8 @@ export interface PriceHistoryResponse {
   candidateOverseasPrice?: OverseasPriceSummary | null;
   /** 🔵 MI-CONSISTENCY-01 ① — 국내 후보별 MI 가격 집계 자격(구버전 응답에는 없다). */
   domesticPriceEligibility?: DomesticPriceEligibility | null;
+  /** 🔵 MI-SELLER-DECISION-CARD — 동일상품 등급인데 가격 집계에서 빠진 국내 판매처(구버전 응답에는 없다). */
+  domesticSameExcluded?: { domain: string; reason: string }[] | null;
   /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
   domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /**
@@ -2231,6 +2233,8 @@ export type JudgementSummarySource = Pick<
   | "representativeVerdict"
   /** 🔴 WEEK-CLOSE — 미확정 도착원가 표시 재료(계산 0). */
   | "arrivalCostGate"
+  /** 🔵 MI-SELLER-DECISION-CARD — 국내 제외 판매처(표시 재료 · 계산 0). */
+  | "domesticSameExcluded"
 >;
 
 export function buildJudgementSummaryInput(input: {
@@ -2275,13 +2279,25 @@ export function buildJudgementSummaryInput(input: {
     /** 🔴 WEEK-CLOSE 2차 — 「이름: 이유」 그대로(새 판정 0). */
     unreflectedArrivalCosts: (data.arrivalCostGate?.unreflected ?? []).map((i) => `${i.label}(${i.reason})`),
     landedCostKrw: cost?.landedCostKrw ?? null,
+    /** 🔵 MI-SELLER-DECISION-CARD — 국내 비교 사실과 판정 코드(서버 값 그대로). */
+    domesticFacts: {
+      includedCount: domesticCompetition.sellerCount,
+      lowestKrw: domesticCompetition.lowestPriceKrw,
+      basis: domesticMarketSplit.basis,
+      excluded: data.domesticSameExcluded ?? [],
+    },
+    verdictCode: hasAnyData ? sellerDecision.finalVerdict : null,
     /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율 그대로(새 계산 0). */
     expectedFeePercent: cost?.feePercent ?? null,
-    /** 🔵 MI-UI-CONSISTENCY-02 — 판정이 쓴 원가·재고를 그대로(계산 0). */
-    purchase: hasAnyData
+    /**
+     * 🔵 MI-UI-CONSISTENCY-02 — 판정이 쓴 원가·재고를 그대로(계산 0).
+     * 🔵 -03 — 원가 «미확정 사유» 가 있으면 다른 데이터가 없어도 싣는다(원본 품절이 「확인 중」으로만 보이지 않게).
+     */
+    purchase: hasAnyData || currentPrice.costUnresolvedReason != null
       ? {
           amount: currentPrice.costInput?.amount ?? null,
           currency: currentPrice.costInput?.currency ?? null,
+          exchangeRate: currentPrice.costInput?.exchangeRate ?? null,
           costKrw: currentPrice.costPriceKrw,
           landedKrw: cost?.landedCostKrw ?? null,
           unresolvedReason: currentPrice.costUnresolvedReason ?? null,
