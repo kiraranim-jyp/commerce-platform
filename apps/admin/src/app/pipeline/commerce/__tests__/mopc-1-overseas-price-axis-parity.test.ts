@@ -263,7 +263,8 @@ describe("MOPC-1 B — 🟢 **집계·분기·어휘를 바꾸지 않았다**", 
 
   it("B-3 🟢 상태는 **넷** 이고 기존 셋의 글자는 불변이다", () => {
     expect(Object.keys(CANDIDATE_PRICE_USE_LABEL).sort()).toEqual(
-      ["EXCLUDED_OBSERVED_DIFFERENCE", "NOT_PRICED", "SAME_AXIS_ONLY", "USED"].sort(),
+      /** 🔵 MI-SELLER-DECISION-CARD-02 — 국내 집계 제외 상태 1개 추가(기존 넷의 글자는 아래 단언 그대로). */
+      ["DOMESTIC_NOT_AGGREGATED", "EXCLUDED_OBSERVED_DIFFERENCE", "NOT_PRICED", "SAME_AXIS_ONLY", "USED"].sort(),
     );
     expect(CANDIDATE_PRICE_USE_LABEL.USED).toBe("참고가격에 반영");
     expect(CANDIDATE_PRICE_USE_LABEL.EXCLUDED_OBSERVED_DIFFERENCE).toBe("참고가격 제외 — 상품 차이가 확인됨");

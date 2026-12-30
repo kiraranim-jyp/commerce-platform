@@ -3359,6 +3359,7 @@ export type CandidatePriceUse =
   | "USED"
   | "EXCLUDED_OBSERVED_DIFFERENCE"
   | "SAME_AXIS_ONLY"
+  | "DOMESTIC_NOT_AGGREGATED"
   | "NOT_PRICED";
 
 /**
@@ -3407,6 +3408,7 @@ export function candidatePriceUse(
     crossSellerVerdict?: string | null;
     crossSellerBlockers?: string[];
     matchTruth?: string | null;
+    domesticPriceExclusion?: string | null;
   },
   /**
    * 🔵 MI-OVERSEAS-PRICE-CANDIDATE-CONSISTENCY-1 — **화면의 가격 owner 가 SAME 전용인가.**
@@ -3446,6 +3448,12 @@ export function candidatePriceUse(
     return "EXCLUDED_OBSERVED_DIFFERENCE";
   }
   /**
+   * 🔵 MI-SELLER-DECISION-CARD-02 — **국내 집계 자격은 서버가 낸다**(`applyDomesticPriceEligibility` 가 붙인 사유).
+   * 🔴 Production 실측(ca64ef5d): 등록부 외 판매처라 국내 최저가에서 빠진 후보 카드가 「참고가격에 반영」이라 적었다.
+   * 🔴 `undefined`(자격 정보 없음)는 막지 않는다 — 기존 호출부 동작 불변.
+   */
+  if (row.market === "KR" && row.domesticPriceExclusion != null) return "DOMESTIC_NOT_AGGREGATED";
+  /**
    * 🔵 MI-QUALITY-STEP4-A — 집계기의 같은 자리(차이·금액·확인 «뒤») · **해외 축만**(국내는 verdict 를 안 싣는다).
    * 🔴 「제외 — 상품 차이」가 아니다 — 차이는 관측되지 않았고 숫자 범위가 확정 후보로 좁혀졌을 뿐이다.
    */
@@ -3477,6 +3485,8 @@ export const CANDIDATE_PRICE_USE_LABEL: Record<CandidatePriceUse, string | null>
    *    등급은 카드의 그룹 배지(`CANDIDATE_GROUP_LABEL`)가 이미 말한다.
    */
   SAME_AXIS_ONLY: "위 가격에는 미반영 — 동일상품으로 확인된 후보만 집계",
+  /** 🔵 MI-SELLER-DECISION-CARD-02 — 사유 문장은 국내 판매처 목록(`domesticPriceExclusionText`)이 이미 말한다. */
+  DOMESTIC_NOT_AGGREGATED: "국내 최저가 계산에서 제외 — 제외 사유는 국내 판매처 목록에서 확인하세요",
   /** 🔴 `null` = **줄을 만들지 않는다**(없는 상태를 적지 않는다). */
   NOT_PRICED: null,
 };

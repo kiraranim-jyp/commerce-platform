@@ -227,3 +227,37 @@ describe("R — 사유 문장", () => {
     expect(r).not.toContain("확인하지 못했습니다");
   });
 });
+
+/**
+ * 🔵 MI-SELLER-DECISION-CARD-02 — Production 실측(ca64ef5d): 국내 최저가에서 빠진 후보 카드가 「참고가격에 반영」이라 적었다.
+ */
+import { applyDomesticPriceEligibility, candidatePriceUse, CANDIDATE_PRICE_USE_LABEL } from "../mi-same-candidates";
+describe("P — 국내 후보 카드의 반영 표시는 서버 집계 자격과 같다", () => {
+  const base = {
+    market: "KR",
+    priceAmount: 115400,
+    priceStatus: "VERIFIED_CURRENT",
+    priceTier: "COMPARISON",
+    crossSellerVerdict: "SAME",
+    crossSellerBlockers: [] as string[],
+    discoveredUrl: "https://web.croket.co.kr/p/1",
+  };
+  it("P-1 등록부 외 판매처로 제외된 국내 후보 → 「반영」이 아니다", () => {
+    const [row] = applyDomesticPriceEligibility([base as never], {
+      eligibleUrls: [],
+      excluded: [{ url: base.discoveredUrl, domain: "web.croket.co.kr", reason: "NOT_REGISTERED" }],
+    })!;
+    expect(candidatePriceUse(row as never)).toBe("DOMESTIC_NOT_AGGREGATED");
+    expect(CANDIDATE_PRICE_USE_LABEL.DOMESTIC_NOT_AGGREGATED).toContain("국내 최저가 계산에서 제외");
+  });
+  it("P-2 집계에 들어간 국내 후보 → 「반영」 유지", () => {
+    const [row] = applyDomesticPriceEligibility([base as never], { eligibleUrls: [base.discoveredUrl], excluded: [] })!;
+    expect(candidatePriceUse(row as never)).toBe("USED");
+  });
+  it("P-3 자격 정보가 없으면(기존 호출부) 동작 불변", () => {
+    expect(candidatePriceUse(base)).toBe("USED");
+  });
+  it("P-4 해외 후보는 국내 제외 사유와 무관", () => {
+    expect(candidatePriceUse({ ...base, market: "OVERSEAS", domesticPriceExclusion: "NOT_REGISTERED" })).toBe("USED");
+  });
+});
