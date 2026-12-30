@@ -1,3 +1,5 @@
+import { foldBrandLetters } from "@commerce/shared";
+
 /**
  * N-4.18-P-4 STEP P-4-1(대표님 지시, 2026-08-26) — 번역이 아니라, 실제 국내
  * 편집샵(RULII)에서 실측으로 동일 브랜드 후보를 반환하는 것이 확인된 한글
@@ -58,7 +60,8 @@ const BRAND_ALIASES: BrandAlias[] = [
 // "PèPè Shoes"/"pepe shoes"/"PEPE SHOES"가 전부 같은 브랜드로 조회되게 한다.
 const COMBINING_DIACRITICS_RE = /[̀-ͯ]/g;
 function normalizeBrand(text: string): string {
-  return text.normalize("NFKD").replace(COMBINING_DIACRITICS_RE, "").toLowerCase().trim();
+  /** 🔵 D-ALIAS-1 — 브랜드 비교 키와 «같은» ø→o 접기(owner: `@commerce/shared` `foldBrandLetters`). 사전은 그대로다. */
+  return foldBrandLetters(text).normalize("NFKD").replace(COMBINING_DIACRITICS_RE, "").toLowerCase().trim();
 }
 
 const ALIAS_BY_NORMALIZED_BRAND = new Map(BRAND_ALIASES.map((a) => [normalizeBrand(a.brand), a.alias]));

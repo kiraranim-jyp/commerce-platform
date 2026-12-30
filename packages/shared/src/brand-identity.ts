@@ -53,6 +53,19 @@ function stripTrailingNoise(text: string): { value: string; stripped: boolean } 
   return { value: out, stripped: out !== text.trim() };
 }
 
+/**
+ * 🔵 D-ALIAS-1(CPO 승인 2026-12-30 · 제한 승인) — 브랜드 비교용 «ø → o» 접기 **하나만**.
+ *
+ * 실측: junioredition 이 같은 브랜드를 시기별로 `Konges Slojd Clothing` / `Konges Sløjd` 로 적는다.
+ * `ø` 는 NFKD 로 분해되지 않는 독립 글자라 두 표기가 다른 브랜드가 됐다(거짓 BRAND_MISMATCH 6행 · 별칭 조회 null).
+ * 🔴 허용 범위는 `ø/Ø` 뿐이다 — æ·å·ß 등 다른 글자 · 접미사 제거 · 부분 일치 · 유사도는 **넣지 않는다**(CPO).
+ * 🔴 브랜드 «비교 키» 전용이다 — 표시값·검색어 원문·별칭 사전은 바꾸지 않는다.
+ *    소비처: `resolveBrandIdentity`(Identity 브랜드 비교) · `brand-alias.ts normalizeBrand`(별칭 조회) — 둘이 같은 결과를 쓴다.
+ */
+export function foldBrandLetters(text: string): string {
+  return text.replace(/ø/g, "o").replace(/Ø/g, "O");
+}
+
 export type BrandConfidence = "HIGH" | "LOW" | "NONE";
 
 export interface BrandIdentity {
@@ -74,7 +87,8 @@ const SEASON_CODE_ONLY = /^(ss|aw|fw|sp)\s?\d{2,4}$/i;
 export function resolveBrandIdentity(raw: string | null | undefined): BrandIdentity {
   const trimmed = (raw ?? "").trim();
   if (!trimmed || SEASON_CODE_ONLY.test(trimmed)) return { raw: raw ?? null, value: null, confidence: "NONE" };
-  const { value, stripped } = stripTrailingNoise(trimmed);
+  /* 🔵 D-ALIAS-1 — 비교 키에만 ø→o. `raw` 는 원문 그대로 남긴다. */
+  const { value, stripped } = stripTrailingNoise(foldBrandLetters(trimmed));
   /* 🔴 기존 brandsCompatible 과 «같은» 정규화를 쓴다. toLowerCase 만 쓰면
      "Pèpè" 가 "pepe" 와 갈라진다 — 실측으로 확인한 회귀다(내가 만든 것). */
   const normalized = normalizeFactText(value).replace(/\s+/g, " ").trim();
