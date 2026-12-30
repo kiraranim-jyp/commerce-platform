@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getSupabaseAdmin } from "@/lib/supabase-admin";
 import { readImpersonation } from "./impersonation";
+import { resolveDefaultWorkspace, type DefaultWorkspaceResult } from "./default-workspace";
 
 /**
  * BETA-SECURITY-2 §5/§13 — 서버에서 "지금 누구인가"를 정하는 단 하나의 경로.
@@ -53,7 +54,9 @@ export async function requireUser(): Promise<RequireUserResult> {
   // 중인가?"를 따로 묻기 시작하면 빠뜨리는 곳이 반드시 생긴다.
   const impersonation = await readImpersonation();
   if (impersonation) {
-    const workspaceId = await resolveDefaultWorkspaceId(impersonation.targetUserId);
+    const resolved = await resolveDefaultWorkspaceId(impersonation.targetUserId);
+    if (!resolved.ok && resolved.reason === "LOOKUP_FAILED") return workspaceLookupFailed();
+    const workspaceId = resolved.ok ? resolved.workspaceId : null;
     if (!workspaceId) {
       return {
         ok: false,
@@ -72,7 +75,11 @@ export async function requireUser(): Promise<RequireUserResult> {
   const { data, error } = await supabase.auth.getUser();
   if (error || !data.user) return unauthorized();
 
-  const workspaceId = await resolveDefaultWorkspaceId(data.user.id);
+  const resolved = await resolveDefaultWorkspaceId(data.user.id);
+  // 🔴 AUTH-WORKSPACE-LOOKUP-01 — 조회 실패는 「workspace 없음」이 아니다.
+  // 새로 만들지 않았으므로 일시 오류로 돌려준다(다시 시도하면 원래 workspace 가 온다).
+  if (!resolved.ok && resolved.reason === "LOOKUP_FAILED") return workspaceLookupFailed();
+  const workspaceId = resolved.ok ? resolved.workspaceId : null;
   if (!workspaceId) {
     // 사용자는 인증됐는데 workspace를 확보하지 못한 상태다. 데이터를
     // 보여줄 근거가 없으므로 통과시키지 않는다(빈 목록을 주지 않는다 —
@@ -99,39 +106,25 @@ async function lookupUserEmail(userId: string): Promise<string | null> {
   return data.user.email ?? null;
 }
 
-/** 사용자의 기본 workspace id. 없으면 생성한다(§7). */
-async function resolveDefaultWorkspaceId(userId: string): Promise<string | null> {
-  const admin = getSupabaseAdmin();
-  if (!admin) return null;
+/** 조회 실패 응답 — 새 workspace 를 만들지 않았다는 뜻이다. */
+function workspaceLookupFailed(): { ok: false; response: NextResponse } {
+  return {
+    ok: false,
+    response: NextResponse.json(
+      { ok: false, error: "워크스페이스 정보를 잠시 불러오지 못했습니다. 잠시 후 다시 시도해 주세요." },
+      { status: 503 },
+    ),
+  };
+}
 
-  const { data: existing } = await admin
-    .from("workspace_members")
-    .select("workspace_id")
-    .eq("user_id", userId)
-    .order("created_at", { ascending: true })
-    .limit(1)
-    .maybeSingle();
-  if (existing?.workspace_id) return existing.workspace_id as string;
-
-  const { data: created, error: createError } = await admin
-    .from("workspaces")
-    .insert({ name: "기본 워크스페이스", created_by: userId })
-    .select("id")
-    .single();
-  if (createError || !created) return null;
-
-  const { error: memberError } = await admin
-    .from("workspace_members")
-    .insert({ workspace_id: created.id, user_id: userId, role: "OWNER" });
-  if (memberError) {
-    // 동시 로그인 등으로 이미 만들어졌을 수 있다 — 다시 조회해서 확인한다.
-    const { data: retry } = await admin
-      .from("workspace_members")
-      .select("workspace_id")
-      .eq("user_id", userId)
-      .limit(1)
-      .maybeSingle();
-    return (retry?.workspace_id as string) ?? null;
+/** 사용자의 기본 workspace. 없으면 생성한다(§7) — 규칙은 default-workspace.ts 가 소유한다. */
+async function resolveDefaultWorkspaceId(userId: string): Promise<DefaultWorkspaceResult> {
+  const result = await resolveDefaultWorkspace(getSupabaseAdmin(), userId);
+  if (!result.ok) {
+    // 원인을 추적할 수 있게 코드만 남긴다(사용자 식별값·토큰은 남기지 않는다).
+    console.error(`[AUTH-WORKSPACE] ${result.reason}${result.detail ? ` (${result.detail})` : ""}`);
+  } else if (result.created) {
+    console.info("[AUTH-WORKSPACE] CREATED default workspace");
   }
-  return created.id as string;
+  return result;
 }
