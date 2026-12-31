@@ -83,7 +83,7 @@ describe("Q — 셀러 일곱 질문(사례별)", () => {
     expect(value(rows, "domestic")).toBe("후보 3곳 찾음 · 가격 비교 0곳 — 제외: 등록부 외 판매처 · 품번 미확인 · 판매자 확인 전");
     expect(value(rows, "stock")).toBe(PURCHASE_STATE_TEXT.UNKNOWN);
     expect(value(rows, "profit")).toMatch(/^권장 판매가 ₩64,000 → 순이익 /);
-    expect(value(rows, "decision")).toBe("조건부 판매 — 부족: 국내 동일상품 가격(제외된 후보의 판매자 확인) · 원본 재고 확인");
+    expect(value(rows, "decision")).toBe("조건부 판매 — 부족: 국내 동일상품 가격(제외된 후보의 판매자 확인) · 원본 판매처의 재고 정보 확인 필요");
   });
 
   it("Q-3 원본 품절(9eb9c9de) — 구매 불가를 말하고 금액을 만들지 않는다", () => {
@@ -128,7 +128,7 @@ describe("Q — 셀러 일곱 질문(사례별)", () => {
       }),
     );
     expect(value(rows, "domestic")).toBe("가격 비교 1곳 · 국내 최저가 ₩138,000 · 후보 1곳은 비교 제외(등록부 외 판매처)");
-    expect(value(rows, "decision")).toBe("조건부 판매 — 부족: 원본 재고 확인");
+    expect(value(rows, "decision")).toBe("조건부 판매 — 부족: 원본 판매처의 재고 정보 확인 필요");
   });
 
   it("Q-6 도착원가 항목이 미확정이면 남는 돈을 계산하지 않는다", () => {
@@ -259,5 +259,40 @@ describe("P — 국내 후보 카드의 반영 표시는 서버 집계 자격과
   });
   it("P-4 해외 후보는 국내 제외 사유와 무관", () => {
     expect(candidatePriceUse({ ...base, market: "OVERSEAS", domesticPriceExclusion: "NOT_REGISTERED" })).toBe("USED");
+  });
+});
+
+/** 🔵 CPO 결정 ②(2026-12-31) — 재고 UNKNOWN 표현 통일 · 추정 금지. */
+import { readFileSync as readSrc } from "node:fs";
+import { join as joinPath } from "node:path";
+import { todaySellabilityTooltip, TODAY_GROSS_MARGIN_NOTE } from "../../../today/sellability-tooltip";
+describe("S — 재고 UNKNOWN 표현(첫 화면 · 부족 항목 · 상세 원본 줄)", () => {
+  it("S-1 첫 화면 문구는 CPO 문장 그대로다", () => {
+    expect(PURCHASE_STATE_TEXT.UNKNOWN).toBe("해외 구매 가능 여부 확인 안 됨");
+    expect(PURCHASE_STATE_TEXT.STALE.startsWith("해외 구매 가능 여부 확인 안 됨")).toBe(true);
+    /** 🔴 UNKNOWN 을 품절·판매중으로 추정하지 않는다. */
+    for (const w of ["품절", "판매중", "구매 가능 —"]) expect(PURCHASE_STATE_TEXT.UNKNOWN).not.toContain(w);
+  });
+  /** 🔴 원가 검토는 «저장된 기록» 이라 「구매 가능」을 단정하지 않는다(계약 kids-sprint16) — 「확인 안 됨」 표현만 맞춘다. */
+  it("S-2 상세 원본 줄도 「확인 안 됨」을 쓴다", () => {
+    const src = readSrc(joinPath(__dirname, "..", "OverseasCostReviewView.tsx"), "utf8");
+    expect(src).toContain('재고: {o.availabilityConfirmed ? "판매중 확인" : "확인 안 됨"}');
+  });
+});
+
+/** 🔵 CPO 후속 지시 A — /today 「예상 마진」은 총마진(차감 전)이고 카드 순이익률과 기준이 다르다. */
+describe("T — /today 툴팁이 기준을 밝힌다", () => {
+  it("T-1 마진 숫자가 있으면 총마진·카드 안내를 붙인다", () => {
+    const t = todaySellabilityTooltip("… 기준 예상 마진 57.1% — 해외물류비·수수료를 제외한 값입니다.", 57.1);
+    expect(t).toContain(TODAY_GROSS_MARGIN_NOTE);
+    expect(TODAY_GROSS_MARGIN_NOTE).toContain("차감 전 총마진");
+    expect(TODAY_GROSS_MARGIN_NOTE).toContain("판매 판단 카드");
+  });
+  it("T-2 마진 숫자가 없으면 원문 그대로", () => {
+    expect(todaySellabilityTooltip("원가 확인 필요", null)).toBe("원가 확인 필요");
+  });
+  it("T-3 /today 가 그 함수로 툴팁을 만든다(배선)", () => {
+    const src = readSrc(joinPath(__dirname, "..", "..", "..", "today", "page.tsx"), "utf8");
+    expect(src).toContain("title={todaySellabilityTooltip(sellability.reason, sellability.estimatedMarginPercent)}");
   });
 });

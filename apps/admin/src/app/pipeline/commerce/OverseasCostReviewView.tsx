@@ -169,7 +169,7 @@ function SourcingOptionCard({ o, originSizes, reason, stock }: { o: SourcingOpti
       </p>
       {reason && <p data-testid="cost-review-reference-reason" className="text-[11px] text-text-secondary">참고 사유: {SOURCING_REASON_LABEL[reason]}</p>}
       <p className="text-[11px] text-text-secondary">
-        동일상품 근거: {BASIS_LABEL[o.identityBasis]} · 재고: {o.availabilityConfirmed ? "판매중 확인" : "미확인"}
+        동일상품 근거: {BASIS_LABEL[o.identityBasis]} · 재고: {o.availabilityConfirmed ? "판매중 확인" : "확인 안 됨"}
       </p>
       {stock && <StockEvidenceLine ev={stock} />}
       <p data-testid="cost-review-size" className="text-[11px] text-text-secondary">

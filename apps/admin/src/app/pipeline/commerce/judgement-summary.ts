@@ -261,8 +261,9 @@ export type PurchaseState = "AVAILABLE" | "SOLD_OUT" | "UNKNOWN" | "STALE";
 export const PURCHASE_STATE_TEXT: Record<PurchaseState, string> = {
   AVAILABLE: "구매 가능 — 원본 판매처 판매중 확인",
   SOLD_OUT: "구매 불가 — 원본 판매처 품절",
-  UNKNOWN: "확인 안 됨 — 원본 판매처 재고를 확인하지 못했습니다",
-  STALE: "확인 안 됨 — 원본 확인이 30일을 넘었습니다",
+  /** 🔵 CPO 결정 ②(2026-12-31) — UNKNOWN 은 추정하지 않고 이 문장 그대로 말한다. */
+  UNKNOWN: "해외 구매 가능 여부 확인 안 됨",
+  STALE: "해외 구매 가능 여부 확인 안 됨 — 원본 확인이 30일을 넘었습니다",
 };
 
 /** 서버 원가 미확정 사유와 같은 우선순위(품절 > 30일 초과)로 재고 상태를 가른다. */
@@ -354,10 +355,10 @@ export function buildDecisionCard(input: JudgementSummaryInput): DecisionCardRow
   /* ③ 구매 가능 — 네 상태. */
   const st = purchaseState(p);
   if (st) {
-    rows.push({ key: "stock", label: "구매 가능", value: PURCHASE_STATE_TEXT[st], tone: st === "AVAILABLE" ? "ok" : st === "SOLD_OUT" ? "bad" : "warn" });
+    rows.push({ key: "stock", label: "해외 구매 가능", value: PURCHASE_STATE_TEXT[st], tone: st === "AVAILABLE" ? "ok" : st === "SOLD_OUT" ? "bad" : "warn" });
     if (st === "SOLD_OUT") missing.push("다른 구매처(원본 품절)");
     else if (st === "STALE") missing.push("원본 가격·재고 재확인(30일 초과)");
-    else if (st === "UNKNOWN") missing.push("원본 재고 확인");
+    else if (st === "UNKNOWN") missing.push("원본 판매처의 재고 정보 확인 필요");
   }
 
   /* ④ 판매하면 남는 돈 — 미확정 원가로는 계산하지 않는다. */
