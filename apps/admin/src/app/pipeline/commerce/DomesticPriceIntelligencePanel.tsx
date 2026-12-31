@@ -171,6 +171,8 @@ import type { SourcingCostResult } from "@/app/api/price-history/_lib/overseas-s
 import { withReadonlyVerify } from "@/lib/readonly-verify";
 
 interface SampleListing {
+  /** 🔵 MI-DOMESTIC-VIEW-02 — 저장 관측의 판매 상태(구버전 응답엔 없다). */
+  soldOut?: boolean | null;
   mallName: string | null;
   priceKrw: number;
   productUrl: string | null;
@@ -2295,6 +2297,7 @@ export function buildJudgementSummaryInput(input: {
         priceKrw: l.priceKrw ?? null,
         productUrl: l.productUrl ?? null,
         checkedAt: l.checkedAt ?? null,
+        soldOut: l.soldOut ?? null,
       })),
     },
     verdictCode: hasAnyData ? sellerDecision.finalVerdict : null,

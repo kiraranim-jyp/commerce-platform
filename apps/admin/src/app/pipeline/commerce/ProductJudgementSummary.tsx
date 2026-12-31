@@ -7,7 +7,6 @@ import {
   JUDGEMENT_SUMMARY_TITLE,
   buildDecisionCard,
   buildDomesticComparisonView,
-  DOMESTIC_SELLER_STATUS_TEXT,
   sellerStockText,
   type JudgementSummaryInput,
 } from "./judgement-summary";
@@ -121,6 +120,7 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
           <summary className="cursor-pointer text-[11px] font-medium text-text-primary">
             <span data-testid="domestic-comparison-counts">
               국내 동일상품 비교 — 확보한 후보 {domestic.candidateCount}곳 · 가격 확인 {domestic.pricedCount}곳 · 가격 비교 포함 {domestic.includedCount}곳
+              {domestic.stalePriceCount > 0 ? ` · 과거 확인 가격 ${domestic.stalePriceCount}곳` : ""}
               {domestic.unpricedCount > 0 ? ` · 가격 확인 불가 ${domestic.unpricedCount}곳` : ""}
               {domestic.reviewCount > 0 ? ` · 검토 필요 ${domestic.reviewCount}곳` : ""}
             </span>
@@ -143,12 +143,10 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
                 {" · "}
                 {r.priceKrw != null && r.priceKrw > 0 ? formatKrw(r.priceKrw) : "가격 확인 안 됨"}
                 {r.checkedAt ? ` · ${new Date(r.checkedAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 확인` : ""}
-                {r.status !== "ACCESS_BLOCKED" && r.status !== "NO_PRICE" ? ` · ${sellerStockText(r.soldOut)}` : ""}
+                {r.priceKrw != null && r.priceKrw > 0 ? ` · ${sellerStockText(r.soldOut)}` : ""}
                 {" — "}
-                <span className={r.status === "INCLUDED" ? "text-text-primary" : "text-amber-700"}>
-                  {DOMESTIC_SELLER_STATUS_TEXT[r.status]}
-                  {r.reason && r.status !== "ACCESS_BLOCKED" && r.status !== "NO_PRICE" ? `(${r.reason})` : ""}
-                  {r.status === "ACCESS_BLOCKED" || r.status === "NO_PRICE" ? ` — ${r.reason}` : ""}
+                <span data-testid="domestic-seller-labels" className={r.status === "INCLUDED" ? "text-text-primary" : "text-amber-700"}>
+                  {r.labels.join(" · ")}
                 </span>
               </li>
             ))}
