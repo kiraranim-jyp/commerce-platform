@@ -424,6 +424,26 @@ export function rowPassesOriginEligibility(
  * 🔴 **승격하지 않는다** — 각 행의 판정은 그대로 남고 `group` 만 더한다.
  * 🔴 같은 URL 은 한 번만(기존 두 선택기와 같은 규칙).
  */
+/** 🔵 MI-SIMPLE-SAME-02(CEO 결정 2026-12-31) — 해외 후보 목록은 최대 10곳만 보여준다. */
+export const OVERSEAS_LIST_MAX = 10;
+
+/**
+ * 🔵 MI-SIMPLE-SAME-02 — 해외 목록 우선순위: 재고 판매중 확인 → 재고 미확인 → 품절, 같은 단계 안에서는 원화 환산가가 싼 순.
+ *    목록이 `max` 를 넘을 때만 정렬해 상위 `max` 곳을 돌려준다(전체 수는 호출부가 따로 센다). 🔴 판정 · 집계는 바꾸지 않는다(표시 순서와 개수만).
+ */
+export function capOverseasCandidateList<T extends { row: { soldOut?: boolean | null; priceKrwDerived?: number | null } }>(
+  list: readonly T[],
+  max: number = OVERSEAS_LIST_MAX,
+): T[] {
+  /** 10곳 이하면 기존 순서 그대로(CEO 지시 — 많을 때만 줄인다). */
+  if (list.length <= max) return [...list];
+  const stockRank = (s: boolean | null | undefined) => (s === false ? 0 : s === true ? 2 : 1);
+  const price = (p: number | null | undefined) => (typeof p === "number" && Number.isFinite(p) && p > 0 ? p : Number.POSITIVE_INFINITY);
+  return [...list]
+    .sort((a, b) => stockRank(a.row.soldOut) - stockRank(b.row.soldOut) || price(a.row.priceKrwDerived) - price(b.row.priceKrwDerived))
+    .slice(0, max);
+}
+
 export function selectCandidateList(
   rows: readonly GeminiTransientRow[] | null | undefined,
   market: CandidateListScope,

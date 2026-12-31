@@ -187,6 +187,8 @@ import {
   HUMAN_NOTE_SECTION_LABEL,
   /** 🔵 §5 — 요약 줄의 **행동** 어휘. */
   CANDIDATE_LIST_OPEN_HINT,
+  capOverseasCandidateList,
+  OVERSEAS_LIST_MAX,
   /** 🔵 §3·§4 — 해외 1차 소싱가의 원화 환산 어휘(CORE-2E §4-4 의 보류를 푼다). */
   SUMMARY_PRICE_KRW_PREFIX,
   SUMMARY_PRICE_KRW_UNAVAILABLE,
@@ -691,6 +693,8 @@ export function MarketPriceComparison({
     : null;
   const domesticList = selectCandidateList(rows, "KR", candidateListOrigin);
   const overseasList = selectCandidateList(rows, "OVERSEAS", candidateListOrigin);
+  /** 🔵 MI-SIMPLE-SAME-02 — 해외 목록은 재고 판매중 · 낮은 가격 순 상위 10곳만 그린다(개수 요약은 전체 그대로). */
+  const overseasShown = capOverseasCandidateList(overseasList);
   /**
    * 🔵 MI-P0-CROSS-MARKET-COMPLETION-01 D — **전체 축은 «같은 선택기» 에서 나온다.**
    * 🔴 합으로 만들지 않는다(`kr + overseas`) — 시장 미확정 후보가 그 합에서 빠진다.
@@ -1378,6 +1382,11 @@ export function MarketPriceComparison({
           <p data-testid="mi-candidate-scope-summary" className="mt-2 text-xs text-slate-600">
             {CANDIDATE_LIST_HEADING.ALL} {allList.length}곳 · {CANDIDATE_LIST_HEADING.KR}{" "}
             {domesticList.length}곳 · {CANDIDATE_LIST_HEADING.OVERSEAS} {overseasList.length}곳
+            {overseasList.length > OVERSEAS_LIST_MAX ? (
+              <span data-testid="mi-candidate-overseas-capped">
+                {` (해외는 재고 판매중 · 낮은 가격 순 상위 ${OVERSEAS_LIST_MAX}곳만 표시)`}
+              </span>
+            ) : null}
             {unresolvedMarketCount > 0 ? (
               <>
                 {" · "}
@@ -1448,7 +1457,7 @@ export function MarketPriceComparison({
           /** 🔵 CORE-E2E-CLOSE-03 — 해외도 **같은 구역** 이다(두 벌을 만들지 않는다). */
           presumed={overseasPresumed}
           /** 🔵 해외도 **같은 선택기** 를 쓴다(두 벌을 만들지 않는다). */
-          list={overseasList}
+          list={overseasShown}
           /** 🔵🔵 MI-OVERSEAS-PRICE-CANDIDATE-CONSISTENCY-1 — 🌎 도 **같은 식** 이다(위 참조). */
           sameOnlyPriceAxis={buildPriceGuide(judgement, "OVERSEAS").sameCount > 0}
           /** 🔵 CORE-E2E-CLOSE-04 — 🌎 도 **같은 owner** 를 쓴다(두 벌 금지). */

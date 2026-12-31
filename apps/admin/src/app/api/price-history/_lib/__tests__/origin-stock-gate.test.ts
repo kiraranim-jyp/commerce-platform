@@ -35,7 +35,8 @@ describe("운영 배선(market-intelligence) — 주석 제외 소스", () => {
     .replace(/(^|[^:])\/\/.*$/gm, "$1");
   it("게이트 입력은 원가 유무 + 원가를 낸 판매처의 soldOut(원본이면 최신 원본 관측)", () => {
     /** 🔵 MI-SIMPLE-SAME-01 — 원가가 해외 동일 판매처에서 오면 그 판매처의 «판매중» 이 재고 근거다. */
-    expect(code).toContain("const costStockSoldOut: boolean | null | undefined = simpleCostPick ? false : latestOrigin?.soldOut;");
+    expect(code).toContain("const costStockSoldOut: boolean | null | undefined = simpleCostPick");
+    expect(code).toContain("simpleCostPick.soldOut === false || latestOrigin?.soldOut === false");
     expect(code).toContain("isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: costStockSoldOut })");
   });
   it("READY → NEEDS_INFO 로 낮추고 셀러 판정은 기존 매핑을 지난다", () => {
