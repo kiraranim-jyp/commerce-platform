@@ -909,6 +909,8 @@ export interface PriceHistoryResponse {
   domesticPriceEligibility?: DomesticPriceEligibility | null;
   /** 🔵 MI-SELLER-DECISION-CARD — 동일상품 등급인데 가격 집계에서 빠진 국내 판매처(구버전 응답에는 없다). */
   domesticSameExcluded?: { domain: string; reason: string }[] | null;
+  /** 🔵 MI-DOMESTIC-STATE-01 — 동일상품 링크는 있는데 가격이 없는 판매처. */
+  domesticSameWithoutPrice?: { domain: string; state: "ACCESS_BLOCKED" | "NO_PRICE" }[] | null;
   /** 🔵 MI-CODE-03 C — 서버 국내 가격 Evidence(현재 집계 · 과거 참고가격). */
   domesticPriceEvidence?: DomesticPriceEvidenceView | null;
   /**
@@ -2235,6 +2237,7 @@ export type JudgementSummarySource = Pick<
   | "arrivalCostGate"
   /** 🔵 MI-SELLER-DECISION-CARD — 국내 제외 판매처(표시 재료 · 계산 0). */
   | "domesticSameExcluded"
+  | "domesticSameWithoutPrice"
 >;
 
 export function buildJudgementSummaryInput(input: {
@@ -2285,6 +2288,7 @@ export function buildJudgementSummaryInput(input: {
       lowestKrw: domesticCompetition.lowestPriceKrw,
       basis: domesticMarketSplit.basis,
       excluded: data.domesticSameExcluded ?? [],
+      withoutPrice: data.domesticSameWithoutPrice ?? [],
     },
     verdictCode: hasAnyData ? sellerDecision.finalVerdict : null,
     /** 🔵 MI-MARGIN-01 — 서버 예상 수수료율 그대로(새 계산 0). */

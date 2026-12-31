@@ -255,7 +255,16 @@ export interface DomesticFacts {
   basis: "EXACT" | "COMPARISON" | "NONE";
   /** 동일상품 등급 후보인데 가격 집계에서 빠진 판매처(서버 `domesticSameExcluded`). */
   excluded: { domain: string; reason: string }[];
+  /**
+   * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — 동일상품 링크는 있는데 가격이 없는 판매처(서버 `domesticSameWithoutPrice`).
+   *    ACCESS_BLOCKED = 판매처 접근 제한(보안 확인 페이지) · NO_PRICE = 가격 정보 없음.
+   */
+  withoutPrice?: { domain: string; state: "ACCESS_BLOCKED" | "NO_PRICE" }[];
 }
+
+/** 🔵 MI-DOMESTIC-STATE-01 — CPO 표의 문장 그대로(동일상품은 «확인» 됐고 가격만 없다). */
+export const DOMESTIC_SAME_ACCESS_BLOCKED_TEXT = "국내 동일상품 확인 · 판매처 접근 제한으로 가격 확인 불가";
+export const DOMESTIC_SAME_NO_PRICE_TEXT = "국내 동일상품 확인 · 가격 정보 없음";
 
 export type PurchaseState = "AVAILABLE" | "SOLD_OUT" | "UNKNOWN" | "STALE";
 export const PURCHASE_STATE_TEXT: Record<PurchaseState, string> = {
@@ -281,6 +290,7 @@ const EXCLUSION_SHORT: Record<string, string> = {
   GLOBAL: "해외 판매처",
   REGISTRY_UNAVAILABLE: "등록부 확인 불가",
   STALE_OVER_30_DAYS: "30일 지난 가격",
+  NOT_SAME_VERDICT: "동일상품 판정 아님",
 };
 export function exclusionShortText(reason: string): string {
   if (Object.prototype.hasOwnProperty.call(EXCLUSION_SHORT, reason)) return EXCLUSION_SHORT[reason]!;
@@ -312,22 +322,35 @@ export function buildDecisionCard(input: JudgementSummaryInput): DecisionCardRow
   /* ① 국내 동일상품 — 후보 수와 가격 비교 판매처 수를 가른다. */
   const excl = d?.excluded ?? [];
   const reasons = [...new Set(excl.map((x) => exclusionShortText(x.reason)))].join(" · ");
+  const wp = d?.withoutPrice ?? [];
+  const blocked = wp.filter((x) => x.state === "ACCESS_BLOCKED").map((x) => x.domain);
+  const noPrice = wp.filter((x) => x.state === "NO_PRICE").map((x) => x.domain);
+  const withoutPriceParts = [
+    ...(blocked.length > 0 ? [`${DOMESTIC_SAME_ACCESS_BLOCKED_TEXT}(${blocked.join(", ")})`] : []),
+    ...(noPrice.length > 0 ? [`${DOMESTIC_SAME_NO_PRICE_TEXT}(${noPrice.join(", ")})`] : []),
+  ];
   if (d && d.includedCount > 0 && d.lowestKrw != null) {
     const presumed = d.basis === "COMPARISON" ? "(추정 동일상품)" : "";
     rows.push({
       key: "domestic",
       label: "국내 동일상품",
-      value: `가격 비교 ${d.includedCount}곳${presumed} · 국내 최저가 ${formatKrw(d.lowestKrw)}${excl.length > 0 ? ` · 후보 ${excl.length}곳은 비교 제외(${reasons})` : ""}`,
+      value: `가격 비교 ${d.includedCount}곳${presumed} · 국내 최저가 ${formatKrw(d.lowestKrw)}${excl.length > 0 ? ` · 후보 ${excl.length}곳은 비교 제외(${reasons})` : ""}${wp.length > 0 ? ` · 동일상품 ${wp.length}곳은 가격 확인 불가` : ""}`,
       tone: d.basis === "EXACT" ? "ok" : "warn",
     });
-  } else if (excl.length > 0) {
+  } else if (excl.length > 0 || wp.length > 0) {
     rows.push({
       key: "domestic",
       label: "국내 동일상품",
-      value: `후보 ${excl.length}곳 찾음 · 가격 비교 0곳 — 제외: ${reasons}`,
+      value: [...(excl.length > 0 ? [`후보 ${excl.length}곳 찾음 · 가격 비교 0곳 — 제외: ${reasons}`] : []), ...withoutPriceParts].join(" / "),
       tone: "warn",
     });
-    missing.push("국내 동일상품 가격(제외된 후보의 판매자 확인)");
+    missing.push(
+      excl.length > 0
+        ? "국내 동일상품 가격(제외된 후보의 판매자 확인)"
+        : blocked.length > 0 && noPrice.length === 0
+          ? "국내 동일상품 가격(판매처 접근 제한)"
+          : "국내 동일상품 가격(판매처 가격 정보 없음)",
+    );
   } else {
     rows.push({ key: "domestic", label: "국내 동일상품", value: "국내 동일상품을 찾지 못했습니다", tone: "warn" });
     missing.push("국내 동일상품 가격");

@@ -193,6 +193,11 @@ export interface SellingGuidanceFacts {
    */
   domesticLowestAgeDays?: number | null;
   /**
+   * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — 국내 동일상품 후보·링크는 있는데 가격 비교에 쓸 가격이 없다
+   *    (집계 제외 · 가격 없음 · 접근 제한). 판단 근거 문장이 「찾지 못했습니다」라 말하지 않게 하는 표시 재료(판정 0).
+   */
+  domesticSameFoundUnpriced?: boolean;
+  /**
    * MI-DATA-FRESHNESS-1 — 착지원가의 근거가 실측 판매가인지 저장된 스냅샷
    * 가격인지. "계산 가능"과 "최신 실측"을 같은 뜻으로 표시하지 않기 위함.
    */
@@ -762,7 +767,9 @@ export function buildConfidenceBasis(f: SellingGuidanceFacts, _signals: MarketSi
         ? null
         : f.domesticBasis === "COMPARISON"
           ? "유사상품만 확인돼 동일상품으로 확정하지 못했습니다"
-          : "국내에서 동일상품을 찾지 못했습니다",
+          : f.domesticSameFoundUnpriced
+            ? "국내 동일상품은 찾았지만 가격 비교에 쓸 수 있는 가격이 없습니다 — 국내 판매처 목록에서 사유를 확인하세요"
+            : "국내에서 동일상품을 찾지 못했습니다",
     },
     {
       label: "국내 판매처 수 확인",

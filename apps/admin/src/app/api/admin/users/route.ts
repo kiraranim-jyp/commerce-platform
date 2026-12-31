@@ -37,7 +37,14 @@ export async function GET() {
   }
 
   // workspace는 한 번의 추가 쿼리로 묶는다(사용자마다 조회하면 N+1이다).
-  const { data: memberships } = await admin.from("workspace_members").select("user_id, workspace_id");
+  /**
+   * 🔵 CPO 지시 E(2026-12-31) — 로그인 선택 규칙(`resolveDefaultWorkspace`: 가장 오래된 멤버십)과 같은 기준으로 고른다.
+   *    정렬이 없으면 중복 workspace(빈 workspace 42개) 중 하나가 표시될 수 있다. 🔴 데이터 변경 0.
+   */
+  const { data: memberships } = await admin
+    .from("workspace_members")
+    .select("user_id, workspace_id")
+    .order("created_at", { ascending: true });
   const workspaceByUser = new Map<string, string>();
   for (const m of (memberships ?? []) as Array<{ user_id: string; workspace_id: string }>) {
     if (!workspaceByUser.has(m.user_id)) workspaceByUser.set(m.user_id, m.workspace_id);

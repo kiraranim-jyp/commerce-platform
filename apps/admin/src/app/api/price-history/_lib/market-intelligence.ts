@@ -56,6 +56,7 @@ import {
   deriveRepresentativeSellerVerdict,
   NO_DOMESTIC_SAME_FOUND_REASON,
   domesticSameExcludedReason,
+  domesticSameWithoutPriceReason,
   toSellerFacingVerdict,
   deriveMarketSignals,
   buildSellingGuidance,
@@ -94,6 +95,8 @@ import {
   judgeTransientDomainDomesticMarketEligibility,
   type DomesticMarketEligibility,
   loadDomesticSourceEligibility,
+  loadDomesticSourceAccessBlocked,
+  normalizeSourceDomain,
 } from "../../domestic-price-sources/_lib/domestic-price-source";
 /**
  * 🔵 CANDIDATE-UX-REFINE-04 B-3 — **재진입 복원.** 🔴 리더는 `snapshot_id` 범위만
@@ -620,6 +623,23 @@ export async function computeMarketIntelligence(
       domesticLinkReferenceRaw[at] = item;
     }
   };
+  /**
+   * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — 저장 링크 축에서 «동일상품 등급» 인데 집계에서 빠진 판매처(도메인 → 첫 사유).
+   *    아래 `excludedDomesticSameDomains` 와 합쳐 화면이 「국내 동일상품을 찾지 못했습니다」라 말하지 않게 한다(계산 0).
+   */
+  const linkExcludedSameDomains = new Map<string, string>();
+  const linkEligibleDomains = new Set<string>();
+  const linkRecordDomain = (u: string | null | undefined): string | null => {
+    try {
+      return u ? normalizeSourceDomain(new URL(u).hostname) : null;
+    } catch {
+      return null;
+    }
+  };
+  const noteLinkExcluded = (record: (typeof domesticShopHistory)[number], reason: string) => {
+    const d = linkRecordDomain(record.sourceProductUrl);
+    if (d && !linkExcludedSameDomains.has(d)) linkExcludedSameDomains.set(d, reason);
+  };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
     const linkBasis = record.sourceRefId ? linkBasisBySourceId.get(record.sourceRefId) : undefined;
@@ -628,6 +648,7 @@ export async function computeMarketIntelligence(
       const linkEligibility = judgeLinkSourceDomesticMarketEligibility(domesticSourceEligibility, record.sourceRefId);
       if (linkEligibility !== "ELIGIBLE") {
         pushIneligibleLinkReference(record, "SELLER_INELIGIBLE", linkEligibility);
+        noteLinkExcluded(record, linkEligibility);
         domesticLinkAggregation.excluded += 1;
         domesticLinkAggregation.excludedBySourceEligibility += 1;
         domesticLinkAggregation.excludedBySourceEligibilityReason[linkEligibility] =
@@ -636,6 +657,7 @@ export async function computeMarketIntelligence(
       }
       if (linkBasis == null || !qualifiesForDomesticPriceAggregation(linkBasis)) {
         pushIneligibleLinkReference(record, "BASIS_INSUFFICIENT", null);
+        noteLinkExcluded(record, linkBasis != null ? `BASIS_${linkBasis}` : "BASIS_UNKNOWN");
         domesticLinkAggregation.excluded += 1;
         if (linkBasis != null) {
           domesticLinkAggregation.excludedByBasis[linkBasis] =
@@ -656,6 +678,7 @@ export async function computeMarketIntelligence(
         domesticLinkAggregation.excluded += 1;
         if (reasons.includes("NOT_SAME_VERDICT")) domesticLinkAggregation.excludedByLegacyVerdict += 1;
         else domesticLinkAggregation.excludedStale += 1;
+        noteLinkExcluded(record, reasons.includes("NOT_SAME_VERDICT") ? "NOT_SAME_VERDICT" : "STALE_OVER_30_DAYS");
         if (record.priceKrw != null && record.soldOut !== true) {
           domesticLinkReferenceRaw.push({
             sellerLabel: record.sourceLabel ?? "",
@@ -671,6 +694,7 @@ export async function computeMarketIntelligence(
         continue;
       }
       domesticLinkAggregation.eligible += 1;
+      { const d = linkRecordDomain(record.sourceProductUrl); if (d) linkEligibleDomains.add(d); }
     }
     if (tier === "EXACT") exactShopRecords.push(record);
     else if (tier === "COMPARISON") comparisonShopRecords.push(record);
@@ -770,9 +794,33 @@ export async function computeMarketIntelligence(
    * 🔵 MI-UI-CONSISTENCY-02 — 국내 «동일상품 등급»(EXACT·COMPARISON) 후보인데 가격 집계 조건으로
    *    빠진 판매처(도메인). 판정 사유 문장이 「찾지 못했다」고 말하지 않게 하는 표시 재료다(계산 0).
    */
-  const excludedDomesticSameDomains = new Map<string, string>();
+  const excludedDomesticSameDomains = new Map<string, string>(linkExcludedSameDomains);
   /** 같은 판매처가 다른 URL 로 집계에 들어갔으면 «제외 판매처» 로 세지 않는다. */
-  const eligibleDomesticDomains = new Set<string>();
+  const eligibleDomesticDomains = new Set<string>(linkEligibleDomains);
+  /**
+   * 🔵🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — **동일상품 링크는 있는데 가격 관측이 한 번도 없는** 판매처.
+   *    위 집계 루프는 «관측» 을 돌기 때문에 이런 링크는 응답에서 사라졌고 화면이 「찾지 못했습니다」라 말했다(c27d4727).
+   *    🔴 동일상품 링크 = 저장 tier EXACT 또는 저장 verdict SAME · 사람 DIFFERENT 는 뺀다 · 집계·판정 변경 0.
+   *    🔴 접근 제한은 판매처 등록부의 마지막 검색 오류(보안 확인 페이지)로만 말한다 — 우회하지 않는다.
+   */
+  const pricedLinkSourceIds = new Set(
+    domesticShopHistory.filter((r) => r.priceKrw != null && r.sourceRefId).map((r) => r.sourceRefId as string),
+  );
+  const sameLinksWithoutPrice = domesticLinks.filter(
+    (l) =>
+      l.status === "ACTIVE" &&
+      (priceTierFromLink(l) === "EXACT" || l.crossSellerVerdict === "SAME") &&
+      !isHumanDifferent(l.externalUrl, false) &&
+      !pricedLinkSourceIds.has(l.sourceId),
+  );
+  const accessBlockedBySource = await loadDomesticSourceAccessBlocked([...new Set(sameLinksWithoutPrice.map((l) => l.sourceId))]);
+  const domesticSameWithoutPriceByDomain = new Map<string, "ACCESS_BLOCKED" | "NO_PRICE">();
+  for (const l of sameLinksWithoutPrice) {
+    const d = linkRecordDomain(l.externalUrl);
+    if (!d) continue;
+    const state = accessBlockedBySource.get(l.sourceId) ? "ACCESS_BLOCKED" : "NO_PRICE";
+    if (domesticSameWithoutPriceByDomain.get(d) !== "ACCESS_BLOCKED") domesticSameWithoutPriceByDomain.set(d, state);
+  }
   const overseasEvidence: {
     domain: string;
     url: string;
@@ -1891,6 +1939,10 @@ export async function computeMarketIntelligence(
    *    동일상품 등급 후보를 찾았지만 가격 집계 조건(등록부·식별 근거·30일)으로 뺀 경우는 그 사실을 말한다.
    *    🔴 판정 코드·등급·숫자는 그대로다 — 사유 «문장» 한 줄만 사실에 맞춘다.
    */
+  /** 🔵 MI-DOMESTIC-STATE-01 — 가격 없는 동일상품 링크(제외·집계된 판매처는 뺀다 · 한 판매처는 한 상태). */
+  const domesticSameWithoutPriceList = [...domesticSameWithoutPriceByDomain]
+    .filter(([d]) => !eligibleDomesticDomains.has(d) && !excludedDomesticSameDomains.has(d))
+    .map(([domain, state]) => ({ domain, state }));
   const representativeVerdictWorded: typeof representativeVerdict =
     [...excludedDomesticSameDomains.keys()].some((d) => !eligibleDomesticDomains.has(d)) && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)
       ? {
@@ -1899,7 +1951,20 @@ export async function computeMarketIntelligence(
             r === NO_DOMESTIC_SAME_FOUND_REASON ? domesticSameExcludedReason([...excludedDomesticSameDomains.keys()].filter((d) => !eligibleDomesticDomains.has(d)).length) : r,
           ),
         }
-      : representativeVerdict;
+      : /** 🔵 MI-DOMESTIC-STATE-01 — 제외 후보가 없고 «가격 없는 동일상품 링크» 만 있으면 그 사실을 말한다. */
+        domesticSameWithoutPriceList.length > 0 && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)
+        ? {
+            ...representativeVerdict,
+            reasons: representativeVerdict.reasons.map((r) =>
+              r === NO_DOMESTIC_SAME_FOUND_REASON
+                ? domesticSameWithoutPriceReason(
+                    domesticSameWithoutPriceList.length,
+                    domesticSameWithoutPriceList.every((x) => x.state === "ACCESS_BLOCKED"),
+                  )
+                : r,
+            ),
+          }
+        : representativeVerdict;
   const sellerFacingVerdict = toSellerFacingVerdict(representativeVerdictWorded);
 
   // N-4.18-K STEP K-1/K-2 — computeMarketAlert()에 넘길 "변화량"은 국내는
@@ -1965,6 +2030,9 @@ export async function computeMarketIntelligence(
     // MI-SUPPLY-ADVANTAGE-1 — 공급 판정의 게이트. computePriceRecommendation에
     // 넘긴 것과 같은 값이다(새 계산 없음). EXACT가 아니면 공급을 논하지 않는다.
     domesticBasis: domesticMarketSplit.basis,
+    /** 🔵 MI-DOMESTIC-STATE-01 — 찾았지만 가격 비교에 못 쓴 국내 동일상품이 있으면 판단 근거 문장이 그 사실을 말한다. */
+    domesticSameFoundUnpriced:
+      domesticSameWithoutPriceList.length > 0 || [...excludedDomesticSameDomains.keys()].some((d) => !eligibleDomesticDomains.has(d)),
     // MI-DATA-FRESHNESS-1(CPO 지시, 2026-09-06) — 최저가가 언제 관측된
     // 값인지. getPriceHistory는 기간 필터 없이 최근 60건을 주므로 이 값은
     // "지금 최저가"가 아니다. 화면이 현재가처럼 보여주지 않도록 경과일을
@@ -2605,6 +2673,8 @@ export async function computeMarketIntelligence(
     domesticSameExcluded: [...excludedDomesticSameDomains]
       .filter(([domain]) => !eligibleDomesticDomains.has(domain))
       .map(([domain, reason]) => ({ domain, reason })),
+    /** 🔵 MI-DOMESTIC-STATE-01 — 동일상품 링크는 있는데 가격이 없는 판매처(ACCESS_BLOCKED · NO_PRICE). */
+    domesticSameWithoutPrice: domesticSameWithoutPriceList,
     /**
      * ══════════════════════════════════════════════════════════════════════
      * 🔵🔵🔵 REFERENCE-PRICE-PROFITABILITY-AXIS-1 — **별도 축**(CPO 승인 2026-11-09)

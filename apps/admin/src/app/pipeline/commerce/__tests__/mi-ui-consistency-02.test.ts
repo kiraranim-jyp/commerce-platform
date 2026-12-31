@@ -296,3 +296,61 @@ describe("T — /today 툴팁이 기준을 밝힌다", () => {
     expect(src).toContain("title={todaySellabilityTooltip(sellability.reason, sellability.estimatedMarginPercent)}");
   });
 });
+
+/**
+ * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — CPO 표 다섯 상태를 첫 화면이 가른다(c27d4727: littleluna SAME 링크 · 가격 없음 · 접근 제한).
+ */
+import { DOMESTIC_SAME_ACCESS_BLOCKED_TEXT, DOMESTIC_SAME_NO_PRICE_TEXT } from "../judgement-summary";
+import { buildConfidenceBasis } from "@commerce/pricing";
+import { domesticSameWithoutPriceReason } from "@commerce/pricing/src/representative-seller-decision";
+describe("DS — 국내 상태 다섯 갈래", () => {
+  const none = { includedCount: 0, lowestKrw: null, basis: "NONE" as const, excluded: [] as { domain: string; reason: string }[] };
+  it("DS-1 후보 없음 → 「국내 동일상품을 찾지 못했습니다」", () => {
+    expect(value(buildDecisionCard(base({ domesticFacts: none })), "domestic")).toBe("국내 동일상품을 찾지 못했습니다");
+  });
+  it("DS-2 SAME 링크 · 접근 제한 → 「찾지 못했습니다」가 아니다(c27d4727)", () => {
+    const rows = buildDecisionCard(base({ domesticFacts: { ...none, withoutPrice: [{ domain: "littleluna.co.kr", state: "ACCESS_BLOCKED" }] } }));
+    expect(value(rows, "domestic")).toBe(`${DOMESTIC_SAME_ACCESS_BLOCKED_TEXT}(littleluna.co.kr)`);
+    expect(DOMESTIC_SAME_ACCESS_BLOCKED_TEXT).toBe("국내 동일상품 확인 · 판매처 접근 제한으로 가격 확인 불가");
+    expect(value(rows, "decision")).toContain("국내 동일상품 가격(판매처 접근 제한)");
+  });
+  it("DS-3 SAME 링크 · 가격 없음", () => {
+    const rows = buildDecisionCard(base({ domesticFacts: { ...none, withoutPrice: [{ domain: "a.kr", state: "NO_PRICE" }] } }));
+    expect(value(rows, "domestic")).toBe(`${DOMESTIC_SAME_NO_PRICE_TEXT}(a.kr)`);
+    expect(DOMESTIC_SAME_NO_PRICE_TEXT).toBe("국내 동일상품 확인 · 가격 정보 없음");
+  });
+  it("DS-4 가격 있음 · 집계 제외 → 사유를 말한다(기존 문장 유지)", () => {
+    const rows = buildDecisionCard(base({ domesticFacts: { ...none, excluded: [{ domain: "posty.kr", reason: "NOT_REGISTERED" }] } }));
+    expect(value(rows, "domestic")).toBe("후보 1곳 찾음 · 가격 비교 0곳 — 제외: 등록부 외 판매처");
+  });
+  it("DS-5 집계 가능 + 가격 없는 링크 → 가격은 그대로, 가격 없는 곳 수를 덧붙인다", () => {
+    const rows = buildDecisionCard(base({ domesticFacts: { includedCount: 1, lowestKrw: 88000, basis: "EXACT", excluded: [], withoutPrice: [{ domain: "x.kr", state: "NO_PRICE" }] } }));
+    expect(value(rows, "domestic")).toBe("가격 비교 1곳 · 국내 최저가 ₩88,000 · 동일상품 1곳은 가격 확인 불가");
+  });
+  it("DS-6 판단 근거 문장도 「찾지 못했습니다」라 말하지 않는다", () => {
+    const f = { recommendedPriceKrw: null, targetPriceKrw: null, estimatedMarginPercent: null, targetMarginPercent: null, landedCostKrw: null, domesticLowestPriceKrw: null, brandMedianPriceKrw: null, sellerCount: null, domesticBasis: "NONE" as const };
+    const plain = buildConfidenceBasis(f as never, []).items[0].note;
+    const found = buildConfidenceBasis({ ...f, domesticSameFoundUnpriced: true } as never, []).items[0].note;
+    expect(plain).toBe("국내에서 동일상품을 찾지 못했습니다");
+    expect(found).toContain("국내 동일상품은 찾았지만");
+  });
+  it("DS-7 핵심 판단 이유 문장 — 접근 제한/가격 없음", () => {
+    expect(domesticSameWithoutPriceReason(1, true)).toContain("판매처 접근 제한");
+    expect(domesticSameWithoutPriceReason(1, false)).toContain("가격 정보가 없어");
+  });
+  it("DS-8 서버 배선 — 가격 관측이 없는 SAME 링크를 응답에 싣고, 사람 DIFFERENT 는 뺀다", () => {
+    const src = readSrc(joinPath(__dirname, "..", "..", "..", "api", "price-history", "_lib", "market-intelligence.ts"), "utf8");
+    expect(src).toContain("domesticSameWithoutPrice: domesticSameWithoutPriceList,");
+    expect(src).toContain("!isHumanDifferent(l.externalUrl, false) &&");
+    expect(src).toContain("!pricedLinkSourceIds.has(l.sourceId),");
+    expect(src).toContain("loadDomesticSourceAccessBlocked(");
+  });
+});
+import { isSourceAccessBlocked } from "../../../api/domestic-price-sources/_lib/domestic-price-source";
+describe("DS-9 접근 제한 판정은 «차단 오류» 일 때만", () => {
+  it("보안 확인 페이지 차단만 제한으로 본다 · 다른 오류·결과 없음은 아니다", () => {
+    expect(isSourceAccessBlocked({ last_error_code: "SEARCH_ERROR", last_error_message: "접근 차단 — littleluna.co.kr 이(가) 보안 확인 페이지(veritas-hub.cafe24.com)를 돌려줬습니다" })).toBe(true);
+    expect(isSourceAccessBlocked({ last_error_code: "SEARCH_ERROR", last_error_message: "timeout" })).toBe(false);
+    expect(isSourceAccessBlocked({ last_error_code: "NO_RESULT", last_error_message: null })).toBe(false);
+  });
+});
