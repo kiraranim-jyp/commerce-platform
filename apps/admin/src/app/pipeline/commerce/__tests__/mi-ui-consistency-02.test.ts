@@ -198,8 +198,9 @@ describe("W — 배선(주석 제외 소스)", () => {
     }
   });
   it("W-2 originStock 은 ORIGIN-STOCK-GATE 와 같은 관측(latestOrigin.soldOut)에서 나온다", () => {
-    expect(mi).toContain("isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: latestOrigin?.soldOut })");
-    expect(mi).toMatch(/originStock: \(latestOrigin\?\.soldOut === false\s*\? "AVAILABLE"\s*: latestOrigin\?\.soldOut === true\s*\? "SOLD_OUT"\s*: "UNCONFIRMED"\)/);
+    /** 🔵 MI-SIMPLE-SAME-01 — 게이트와 표시가 «같은» 값(costStockSoldOut)을 읽는다는 불변식은 그대로다. */
+    expect(mi).toContain("isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: costStockSoldOut })");
+    expect(mi).toMatch(/originStock: \(costStockSoldOut === false\s*\? "AVAILABLE"\s*: costStockSoldOut === true\s*\? "SOLD_OUT"\s*: "UNCONFIRMED"\)/);
   });
   it("W-3 제외 판매처는 «동일상품 등급» 후보만 · 세 제외 지점 모두 · 집계에 들어간 판매처는 빼고 센다", () => {
     const sets = mi.match(/if \(\(?e\.priceTier === "EXACT" \|\| e\.priceTier === "COMPARISON"\)?/g) ?? [];

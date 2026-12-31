@@ -205,6 +205,8 @@ export interface PurchaseFacts {
   landedKrw: number | null;
   unresolvedReason: CostUnresolvedReason | null;
   originStock: "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED" | null;
+  /** 🔵 MI-SIMPLE-SAME-01 — 원가를 가져온 해외 동일 판매처(원본이면 null · 없으면 undefined). */
+  sellerDomain?: string | null;
 }
 
 export const ORIGIN_STOCK_TEXT: Record<NonNullable<PurchaseFacts["originStock"]>, string> = {
@@ -561,7 +563,9 @@ export function buildDecisionCard(input: JudgementSummaryInput): DecisionCardRow
     const fx = p!.currency === "KRW" || p!.exchangeRate == null ? "" : ` × 환율 ${p!.exchangeRate.toLocaleString("ko-KR", { maximumFractionDigits: 2 })}`;
     const original = p!.currency === "KRW" ? formatKrw(p!.costKrw!) : `${p!.currency} ${p!.amount}${fx} = ${formatKrw(p!.costKrw!)}`;
     const landed = typeof p!.landedKrw === "number" && p!.landedKrw > 0 ? ` · 도착원가 ${formatKrw(p!.landedKrw)}` : "";
-    rows.push({ key: "cost", label: "해외 구매원가", value: `${original}${landed}`, tone: "ok" });
+    /** 🔵 MI-SIMPLE-SAME-01 — 원본보다 싼 해외 동일 판매처에서 가져온 원가면 그 판매처를 적는다. */
+    const seller = p!.sellerDomain ? ` · 구매처 ${p!.sellerDomain}(해외 동일상품 최저가)` : "";
+    rows.push({ key: "cost", label: "해외 구매원가", value: `${original}${landed}${seller}`, tone: "ok" });
   } else {
     rows.push({ key: "cost", label: "해외 구매원가", value: "확인 안 됨", tone: "warn" });
     missing.push("해외 구매원가");

@@ -111,6 +111,7 @@ import {
 } from "./candidate-review";
 import { dropExcludedBrandSavedRows, toSavedCandidateRows, type SavedCandidateRow } from "./saved-candidate-rows";
 import { isExcludedOriginBrand, isUnverifiedLeadingBNormalization } from "@commerce/crawler";
+import { judgeSimpleSame, type SimpleSameOrigin } from "./simple-same-rule";
 import { evaluateOverseasSourcing, soldOutFromAvailability } from "./overseas-sourcing-cost";
 import {
   mergeStockEvidenceRecord,
@@ -200,6 +201,8 @@ import {
  */
 type AggregationEvidence = Pick<
   GeminiTransientEvidence,
+  /** 🔵 MI-SIMPLE-SAME-01 — 최소 동일 규칙이 후보 상품명에서 브랜드·품번을 찾는다. */
+  | "title"
   | "domain"
   | "discoveredUrl"
   | "market"
@@ -324,6 +327,7 @@ export function savedCandidateRowsToEvidence(
      */
     if (!r.priceTier && r.ceoConfirmedSame !== true) continue;
     out.push({
+      title: r.title ?? "",
       domain: r.domain,
       discoveredUrl: r.discoveredUrl,
       market: r.market as GeminiTransientEvidence["market"],
@@ -444,6 +448,24 @@ export async function computeMarketIntelligence(
    */
   const product = backfillCanonicalProduct(snapshot.workspace.canonicalProduct);
   /**
+   * 🔵🔵 MI-SIMPLE-SAME-01(CEO 결정 2026-12-31) — 최소 동일 규칙의 원본 필수값(브랜드 · 품번 · 상품명 · URL).
+   *    국내는 이 규칙으로 동일이면 가격 집계 차단 넷을 건너뛰고, 해외는 원가 후보가 된다.
+   */
+  const simpleOrigin: SimpleSameOrigin = (() => {
+    let dnaCode: string | null = null;
+    try {
+      dnaCode = buildProductIdentityDna(product).brandModelCode ?? null;
+    } catch {
+      dnaCode = null;
+    }
+    return {
+      brand: product.brand.value,
+      code: dnaCode ?? (product as { sku?: { value?: string | null } }).sku?.value ?? null,
+      title: product.title.value,
+      sourceUrl: product.sourceUrl,
+    };
+  })();
+  /**
    * 🔵 P0 F-2 — 복원분에도 취급 제외 브랜드 정책을 적용한다(`dropExcludedBrandSavedRows`).
    *    🔴 원상품이 제외 브랜드면 저장분을 읽지도 않는다(POST 가 검색 «전» 에 끝내는 것과 같은 계약).
    */
@@ -478,6 +500,17 @@ export async function computeMarketIntelligence(
           ? []
           : toSavedCandidateRows(await listSnapshotCandidateReviews({ snapshotId, workspaceId })),
       ).map((r) => ({ ...r, ceoConfirmedDifferent: isHumanDifferent(r.discoveredUrl, r.ceoConfirmedDifferent === true) }))
+        /**
+         * 🔵 MI-SIMPLE-SAME-01(CEO 결정 2026-12-31) — 등급 없이 저장된 후보도 최소 규칙(브랜드 + 품번)으로
+         *    동일이면 이번 집계 입력에서 EXACT 로 읽는다. 🔴 사람 DIFFERENT 는 제외 · 저장 행은 바꾸지 않는다.
+         */
+        .map((r) =>
+          !r.priceTier &&
+          r.ceoConfirmedDifferent !== true &&
+          judgeSimpleSame(simpleOrigin, { title: r.title, url: r.discoveredUrl, domain: r.domain }).same
+            ? { ...r, priceTier: "EXACT" }
+            : r,
+        )
     : null;
 
   const [originRecords, domesticHistory, domesticShopHistory] = await Promise.all([
@@ -886,6 +919,8 @@ export async function computeMarketIntelligence(
    *    🟢 타입은 해외 축과 **같은 레코드** 다 — 집계기도 같은 것을 쓴다(사본 0).
    */
   const domesticTransientRecords: CandidateOverseasPriceRecord[] = [];
+  /** 🔵 MI-SIMPLE-SAME-01 — 최소 규칙 동일 · 재고 «판매중» 확인 · 원화 환산 가능한 해외 판매처(원가 후보). */
+  const simpleOverseasCost: { domain: string; url: string; currency: string; amount: number; krw: number }[] = [];
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MARGIN-BASIS-SPLIT-01 — **참고가격은 살리고 마진 근거만 좁힌다**(CPO ⒞ 승인)
@@ -976,6 +1011,24 @@ export async function computeMarketIntelligence(
     geminiEvidence && geminiEvidence.length > 0
       ? dedupeEvidenceByUrl(geminiEvidence)
       : dedupeEvidenceByUrl(savedCandidateRowsToEvidence(savedCandidateRows));
+  /**
+   * 🔵🔵 MI-SIMPLE-SAME-01(CEO 결정 2026-12-31) — **최소 동일 규칙(브랜드 + 품번)을 집계 입력에서 적용한다.**
+   *    국내 후보가 규칙으로 동일이면 등급 EXACT · 근거 CODE_CONFIRMED(품번 확인)로 들어가고,
+   *    아래 등록부 · 30일 차단을 건너뛴다(CEO 지시). 사람 DIFFERENT 는 제외한다.
+   *    🔴 판정 저장값(verdict · matchTruth)은 바꾸지 않는다 — 이번 집계 입력만이다.
+   */
+  const simpleSameDomesticUrls = new Set<string>();
+  for (let i = 0; i < aggregationEvidence.length; i += 1) {
+    const ev = aggregationEvidence[i]!;
+    if (
+      ev.market === "KR" &&
+      ev.ceoConfirmedDifferent !== true &&
+      judgeSimpleSame(simpleOrigin, { title: ev.title, url: ev.discoveredUrl, domain: ev.domain }).same
+    ) {
+      simpleSameDomesticUrls.add(ev.discoveredUrl);
+      aggregationEvidence[i] = { ...ev, priceTier: "EXACT", domesticAggregationBasis: "CODE_CONFIRMED" };
+    }
+  }
   /**
    * 🔵 §3-2 — **후보 URL → 서버 환산 KRW.** UI 세 지점(`:1857`·`:2486`·`:2658`)이
    *    **같은 숫자** 를 읽게 하려고 응답 배열에 이 값을 실어 보낸다(아래 반환부).
@@ -1077,6 +1130,20 @@ export async function computeMarketIntelligence(
             productLevel === false && originSizeList.length > 0 ? null : productLevel,
           );
         }
+        if (
+          derived &&
+          e.ceoConfirmedDifferent !== true &&
+          overseasSoldOutByUrl.get(e.discoveredUrl) === false &&
+          judgeSimpleSame(simpleOrigin, { title: e.title, url: e.discoveredUrl, domain: e.domain }).same
+        ) {
+          simpleOverseasCost.push({
+            domain: e.domain,
+            url: e.discoveredUrl,
+            currency: e.priceCurrency.toUpperCase(),
+            amount: e.priceAmount,
+            krw: derived.amountKrw,
+          });
+        }
         overseasBasisByUrl.set(e.discoveredUrl, e.domesticAggregationBasis ?? null);
         overseasSizesByUrl.set(e.discoveredUrl, e.sizes ?? null);
         overseasAggregationGuardByUrl.set(e.discoveredUrl, {
@@ -1159,7 +1226,10 @@ export async function computeMarketIntelligence(
      * 🔴 TRUST-01D · R1 — 영속 링크와 **같은 판정 함수** 다. 🔴 등록부에 없는 도메인도 제외한다
      *    (fail-closed) — 「다시 분석」이 GLOBAL·미등록 판매처를 국내 시장가로 되돌려 넣지 못한다.
      */
-    const transientEligibility = judgeTransientDomainDomesticMarketEligibility(domesticSourceEligibility, e.domain);
+    /** 🔵 MI-SIMPLE-SAME-01 — 최소 규칙 동일은 등록부 밖 판매처여도 국내 가격에 넣는다(CEO 지시). */
+    const transientEligibility = simpleSameDomesticUrls.has(e.discoveredUrl)
+      ? ("ELIGIBLE" as const)
+      : judgeTransientDomainDomesticMarketEligibility(domesticSourceEligibility, e.domain);
     if (transientEligibility !== "ELIGIBLE") {
       domesticPriceEligibility.excluded.push({
         url: e.discoveredUrl.trim(),
@@ -1216,7 +1286,8 @@ export async function computeMarketIntelligence(
      *    이번 분석 후보는 관측 시각이 «지금» 이다(observedAt 없음).
      *    🔴 30일 초과면 현재 국내 최저가·참고가격·마진 근거에서 뺀다 — 화면은 같은 사유로 «제외» 를 적는다.
      */
-    if (e.observedAt != null && !isDomesticObservationFresh(e.observedAt, freshnessNow)) {
+    /** 🔵 MI-SIMPLE-SAME-01 — 최소 규칙 동일은 30일이 지나도 넣는다(확인일은 화면에 그대로 · CEO 지시). */
+    if (e.observedAt != null && !isDomesticObservationFresh(e.observedAt, freshnessNow) && !simpleSameDomesticUrls.has(e.discoveredUrl)) {
       domesticPriceEligibility.excluded.push({ url: e.discoveredUrl.trim(), domain: e.domain, reason: "STALE_OVER_30_DAYS" });
       if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") {
         if (!excludedDomesticSameDomains.has(e.domain)) {
@@ -1361,7 +1432,26 @@ export async function computeMarketIntelligence(
    *       (권장가는 오늘 환율 · 마진은 9월 환율이 한 문장에 섞였다). 착지원가·권장가·마진·판정이
    *       전부 아래 `originCostQuote` 하나를 읽는다.
    */
-  const originCostQuote = resolveOriginCostQuote(originHistory, exchangeRates.rates);
+  const baseOriginCostQuote = resolveOriginCostQuote(originHistory, exchangeRates.rates);
+  /**
+   * 🔵🔵 MI-SIMPLE-SAME-01(CEO 결정 2026-12-31) — **해외 = 소싱 원가 발견.** 최소 규칙으로 동일이고
+   *    판매중이 확인된 해외 판매처가 원본보다 싸면(또는 원본 원가가 없으면) 그 가격을 원가로 쓴다.
+   */
+  const simpleCostPick = (() => {
+    const cheapest = [...simpleOverseasCost].sort((a, b) => a.krw - b.krw)[0];
+    if (!cheapest) return null;
+    const baseKrw = baseOriginCostQuote.status === "ELIGIBLE" ? baseOriginCostQuote.costKrw : null;
+    return baseKrw == null || cheapest.krw < baseKrw ? cheapest : null;
+  })();
+  const originCostQuote: typeof baseOriginCostQuote = simpleCostPick
+    ? {
+        status: "ELIGIBLE",
+        observation: baseOriginCostQuote.observation,
+        amount: simpleCostPick.amount,
+        currency: simpleCostPick.currency,
+        costKrw: simpleCostPick.krw,
+      }
+    : baseOriginCostQuote;
   const originSoldOut = originCostQuote.status === "SOLD_OUT";
   /** 🔵 ORIGIN-COST-FRESHNESS-01(CEO 결정 A) — 최신 원본 관측이 30일을 넘으면 원가 미확정(과거 가격으로 대체 금지). */
   const originStale = originCostQuote.status === "STALE";
@@ -1423,6 +1513,8 @@ export async function computeMarketIntelligence(
     | "SOURCE_PRICE_STALE"
     | "SOURCE_PRICE_UNRESOLVED";
   const latestOrigin = originHistory[0] ?? null;
+  /** 🔵 MI-SIMPLE-SAME-01 — 원가를 해외 동일 판매처에서 가져왔으면 그 판매처의 «판매중» 이 구매 가능 근거다. */
+  const costStockSoldOut: boolean | null | undefined = simpleCostPick ? false : latestOrigin?.soldOut;
   /**
    * 🔵🔵 MI-CODE-01 ① — **최신 원본 관측이 품절이면 원가 미확정**(CPO 확정). 예전에는 여기서 정적
    *    스냅샷 가격(STATIC_SNAPSHOT)으로 넘어갔고, 그 가격은 같은 품절 페이지에서 온 값이었다.
@@ -1721,7 +1813,7 @@ export async function computeMarketIntelligence(
   /** 🔴 WEEK-CLOSE 2차 — 막지는 않지만 원가에 반영되지 않은 항목(구매자 부담 제외분 포함). */
   const unreflectedArrivalCosts = listUnreflectedArrivalCosts({ hasCost: cost != null, domesticSourced, buyerImportCharge });
   /** 🔵 ORIGIN-STOCK-GATE — 원본 재고 미확인이면 «판매 추천» 을 확정하지 않는다(계산 입력 불변). */
-  const originStockGated = isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: latestOrigin?.soldOut });
+  const originStockGated = isOriginStockUnconfirmed({ hasCost: cost != null, latestOriginSoldOut: costStockSoldOut });
 
   const unifiedDecision: UnifiedPriceDecision | null =
     cost != null && currentSellingPriceKrw != null
@@ -2499,9 +2591,11 @@ export async function computeMarketIntelligence(
        *    (`latestOrigin.soldOut`)을 그대로 옮긴다 — 첫 화면이 「실제 구매 가능한가」를 답하는 재료.
        *    🔴 판정·원가·권장가 입력이 아니다(계산 0).
        */
-      originStock: (latestOrigin?.soldOut === false
+      /** 🔵 MI-SIMPLE-SAME-01 — 원가를 가져온 해외 동일 판매처(원본이면 null). */
+      costSellerDomain: simpleCostPick?.domain ?? null,
+      originStock: (costStockSoldOut === false
         ? "AVAILABLE"
-        : latestOrigin?.soldOut === true
+        : costStockSoldOut === true
           ? "SOLD_OUT"
           : "UNCONFIRMED") as "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED",
     },
