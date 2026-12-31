@@ -254,12 +254,126 @@ export interface DomesticFacts {
   lowestKrw: number | null;
   basis: "EXACT" | "COMPARISON" | "NONE";
   /** 동일상품 등급 후보인데 가격 집계에서 빠진 판매처(서버 `domesticSameExcluded`). */
-  excluded: { domain: string; reason: string }[];
+  excluded: DomesticSellerFact[];
   /**
    * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — 동일상품 링크는 있는데 가격이 없는 판매처(서버 `domesticSameWithoutPrice`).
    *    ACCESS_BLOCKED = 판매처 접근 제한(보안 확인 페이지) · NO_PRICE = 가격 정보 없음.
    */
-  withoutPrice?: { domain: string; state: "ACCESS_BLOCKED" | "NO_PRICE" }[];
+  withoutPrice?: { domain: string; state: "ACCESS_BLOCKED" | "NO_PRICE"; url?: string | null }[];
+  /** 🔵 MI-DOMESTIC-VIEW-01 — 가격 비교에 «포함된» 판매처(서버 `domesticCompetition.sampleListings` 그대로 · 최대 5). */
+  included?: { mallName: string | null; priceKrw: number | null; productUrl: string | null; checkedAt: string | null }[];
+}
+
+/** 🔵 MI-DOMESTIC-VIEW-01 — 서버 `domesticSameExcluded` 한 줄(사유를 고른 그 관측의 값 · 없으면 null). */
+export interface DomesticSellerFact {
+  domain: string;
+  reason: string;
+  url?: string | null;
+  priceKrw?: number | null;
+  checkedAt?: string | null;
+  soldOut?: boolean | null;
+}
+
+/**
+ * ════════════════════════════════════════════════════════════════════════════
+ * 🔵🔵 MI-DOMESTIC-VIEW-01(CPO 2026-12-31) — «국내 동일상품 비교» 판매처별 보기
+ * ════════════════════════════════════════════════════════════════════════════
+ * 확보한 후보 전체와 실제 가격 비교 대상을 가른다. 🔴 서버가 이미 낸 세 목록(포함 · 제외 · 가격 없음)을
+ * «분류만» 한다 — 집계·판정·적격성 계산 0, 값 추정 0(없는 칸은 「확인 안 됨」).
+ */
+export type DomesticSellerStatus = "INCLUDED" | "REVIEW" | "POLICY_EXCLUDED" | "STALE" | "ACCESS_BLOCKED" | "NO_PRICE";
+export const DOMESTIC_SELLER_STATUS_TEXT: Record<DomesticSellerStatus, string> = {
+  INCLUDED: "가격 비교 포함",
+  REVIEW: "검토 필요",
+  POLICY_EXCLUDED: "정책상 가격 비교 제외",
+  STALE: "가격 확인 30일 초과",
+  ACCESS_BLOCKED: "판매처 접근 제한 — 가격 확인 불가",
+  NO_PRICE: "가격 정보 없음",
+};
+export interface DomesticSellerRow {
+  name: string;
+  url: string | null;
+  priceKrw: number | null;
+  checkedAt: string | null;
+  soldOut: boolean | null;
+  status: DomesticSellerStatus;
+  /** 제외·미확보 사유(셀러 문장). 포함이면 null. */
+  reason: string | null;
+}
+export interface DomesticComparisonView {
+  /** 확보한 후보 판매처 수(포함 + 제외 + 가격 없음). */
+  candidateCount: number;
+  /** 가격이 확인된 판매처 수(포함 + 가격 있는 제외). */
+  pricedCount: number;
+  /** 실제 가격 비교에 들어간 판매처 수(서버 sellerCount). */
+  includedCount: number;
+  /** 가격을 확인하지 못한 판매처 수. */
+  unpricedCount: number;
+  /** 동일상품 확인이 더 필요한 판매처 수. */
+  reviewCount: number;
+  lowestKrw: number | null;
+  rows: DomesticSellerRow[];
+  /** 포함 판매처 중 목록에 싣지 못한 수(서버 표본이 최대 5). */
+  includedNotListed: number;
+}
+
+function sellerStatusOf(reason: string): DomesticSellerStatus {
+  if (reason === "STALE_OVER_30_DAYS") return "STALE";
+  if (reason === "NOT_SAME_VERDICT" || reason.startsWith("BASIS_")) return "REVIEW";
+  return "POLICY_EXCLUDED";
+}
+
+export function buildDomesticComparisonView(d: DomesticFacts | null | undefined): DomesticComparisonView | null {
+  if (!d) return null;
+  const included = d.included ?? [];
+  const excluded = d.excluded ?? [];
+  const without = d.withoutPrice ?? [];
+  if (d.includedCount === 0 && excluded.length === 0 && without.length === 0) return null;
+  const rows: DomesticSellerRow[] = [
+    ...included.map((l) => ({
+      name: l.mallName ?? "판매처",
+      url: l.productUrl ?? null,
+      priceKrw: l.priceKrw ?? null,
+      checkedAt: l.checkedAt ?? null,
+      soldOut: null,
+      status: "INCLUDED" as const,
+      reason: null,
+    })),
+    ...excluded.map((x) => ({
+      name: x.domain,
+      url: x.url ?? null,
+      priceKrw: x.priceKrw ?? null,
+      checkedAt: x.checkedAt ?? null,
+      soldOut: x.soldOut ?? null,
+      status: sellerStatusOf(x.reason),
+      reason: exclusionShortText(x.reason),
+    })),
+    ...without.map((x) => ({
+      name: x.domain,
+      url: x.url ?? null,
+      priceKrw: null,
+      checkedAt: null,
+      soldOut: null,
+      status: x.state,
+      reason: x.state === "ACCESS_BLOCKED" ? "보안 확인 페이지로 접근이 막혀 가격을 읽지 못했습니다" : "판매처에서 가격 정보를 확인하지 못했습니다",
+    })),
+  ];
+  const excludedPriced = excluded.filter((x) => typeof x.priceKrw === "number" && x.priceKrw > 0).length;
+  return {
+    candidateCount: d.includedCount + excluded.length + without.length,
+    pricedCount: d.includedCount + excludedPriced,
+    includedCount: d.includedCount,
+    unpricedCount: without.length + (excluded.length - excludedPriced),
+    reviewCount: excluded.filter((x) => sellerStatusOf(x.reason) === "REVIEW").length,
+    lowestKrw: d.includedCount > 0 ? d.lowestKrw : null,
+    rows,
+    includedNotListed: Math.max(0, d.includedCount - included.length),
+  };
+}
+
+/** 🔵 MI-DOMESTIC-VIEW-01 — 판매 상태 문장(추정 0). */
+export function sellerStockText(soldOut: boolean | null): string {
+  return soldOut === true ? "품절" : soldOut === false ? "판매중" : "판매 상태 확인 안 됨";
 }
 
 /** 🔵 MI-DOMESTIC-STATE-01 — CPO 표의 문장 그대로(동일상품은 «확인» 됐고 가격만 없다). */
