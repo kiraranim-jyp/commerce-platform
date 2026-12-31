@@ -1,5 +1,6 @@
 "use client";
 
+import { todaySellabilityTooltip } from "./sellability-tooltip";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BULK_RECHECK_INVOCATION } from "@/app/api/price-history/_lib/check-invocation";
@@ -573,7 +574,11 @@ export default function TodayPage() {
                         if (!sellability) return null;
                         const meta = MARKET_COMPETITIVENESS_META[sellability.level];
                         return (
-                          <span className="text-text-secondary" title={sellability.reason}>
+                          <span
+                            className="text-text-secondary"
+                            data-testid="today-sellability"
+                            title={todaySellabilityTooltip(sellability.reason, sellability.estimatedMarginPercent)}
+                          >
                             시장가격 경쟁력 {meta.icon} {meta.label}
                             {/* ══════════════════════════════════════════════════
                                 MI-6 / P0-2 7-5(CPO 지시, 2026-09-26) — 🔴 **근거를 밝힌다.**
