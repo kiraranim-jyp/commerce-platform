@@ -762,6 +762,8 @@ export interface PriceHistoryResponse {
     costInput?: MarketCostInput | null;
     /** 🔵 MI-UI-CONSISTENCY-02 — 원본 판매처 재고(ORIGIN-STOCK-GATE 와 같은 관측). 구버전 응답에는 없다. */
     originStock?: "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED" | null;
+    /** 🔵 MI-SIMPLE-SAME-01 — 원가를 가져온 해외 동일 판매처(원본이면 null). 구버전 응답에는 없다. */
+    costSellerDomain?: string | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -2349,6 +2351,7 @@ export function buildJudgementSummaryInput(input: {
           landedKrw: cost?.landedCostKrw ?? null,
           unresolvedReason: currentPrice.costUnresolvedReason ?? null,
           originStock: currentPrice.originStock ?? null,
+          sellerDomain: currentPrice.costSellerDomain ?? null,
         }
       : null,
     /**
