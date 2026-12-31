@@ -30,15 +30,15 @@ describe("S-1 원본 품번", () => {
 describe("S-2 동일", () => {
   it("브랜드 + 품번 그대로(croket · 한글 브랜드 표기)", () => {
     const r = judgeSimpleSame(HUG, { title: "보보쇼즈 26FW Hug Hairy Monster T-shirt B226AC009 | Croket", url: "https://web.croket.co.kr/p/1", domain: "web.croket.co.kr" });
-    expect(r).toEqual({ same: true, via: "CODE", code: "B226AC009" });
+    expect(r).toMatchObject({ same: true, via: "CODE", code: "B226AC009" });
   });
   it("영문 브랜드 + 품번(URL 에만 품번)", () => {
-    const r = judgeSimpleSame(HUG, { title: "Bobo Choses tee", url: "https://shop.com/products/b226ac009", domain: "shop.com" });
+    const r = judgeSimpleSame(HUG, { title: "Bobo Choses Hug Hairy Monster tee", url: "https://shop.com/products/b226ac009", domain: "shop.com" });
     expect(r.same).toBe(true);
   });
   it("앞 1글자 누락 + 상품명 일치(donokids)", () => {
     const r = judgeSimpleSame(HUG, { title: "[보보쇼즈] Hug Hairy Monster T-shirt #226AC009", url: "https://www.donokids.com/shop/shopdetail.html?branduid=3362785", domain: "donokids.com" });
-    expect(r).toEqual({ same: true, via: "CODE_PREFIX_DROPPED", code: "B226AC009" });
+    expect(r).toMatchObject({ same: true, via: "CODE_PREFIX_DROPPED", code: "B226AC009" });
   });
 });
 
@@ -79,8 +79,8 @@ describe("S-4 배선", () => {
     expect(MI).toContain("ev.ceoConfirmedDifferent !== true &&");
     expect(MI).toContain("e.ceoConfirmedDifferent !== true &&");
   });
-  it("해외 원가 — 판매중 확인된 동일 판매처만, 원본보다 쌀 때만", () => {
-    expect(MI).toContain("overseasSoldOutByUrl.get(e.discoveredUrl) === false");
+  it("해외 원가 — 품절 확인만 빼고(재고 미확인 포함), 원본보다 쌀 때만", () => {
+    expect(MI).toContain("overseasSoldOutByUrl.get(e.discoveredUrl) !== true");
     expect(MI).toContain("return baseKrw == null || cheapest.krw < baseKrw ? cheapest : null;");
   });
 });

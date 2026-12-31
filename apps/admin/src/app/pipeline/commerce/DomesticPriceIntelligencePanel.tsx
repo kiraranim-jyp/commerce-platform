@@ -764,6 +764,8 @@ export interface PriceHistoryResponse {
     originStock?: "AVAILABLE" | "SOLD_OUT" | "UNCONFIRMED" | null;
     /** 🔵 MI-SIMPLE-SAME-01 — 원가를 가져온 해외 동일 판매처(원본이면 null). 구버전 응답에는 없다. */
     costSellerDomain?: string | null;
+    /** 🔵 MI-SIMPLE-SAME-02 — 원가 판매처 재고(false 판매중 · null 미확인). */
+    costSellerSoldOut?: boolean | null;
   };
   /**
    * UX 2.4(CEO 지시, 2026-09-11) — 이 판매처가 시장마다 직접 파는 가격(B 그룹).
@@ -2352,6 +2354,7 @@ export function buildJudgementSummaryInput(input: {
           unresolvedReason: currentPrice.costUnresolvedReason ?? null,
           originStock: currentPrice.originStock ?? null,
           sellerDomain: currentPrice.costSellerDomain ?? null,
+          sellerSoldOut: currentPrice.costSellerSoldOut ?? null,
         }
       : null,
     /**

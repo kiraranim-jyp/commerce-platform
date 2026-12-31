@@ -920,7 +920,7 @@ export async function computeMarketIntelligence(
    */
   const domesticTransientRecords: CandidateOverseasPriceRecord[] = [];
   /** 🔵 MI-SIMPLE-SAME-01 — 최소 규칙 동일 · 재고 «판매중» 확인 · 원화 환산 가능한 해외 판매처(원가 후보). */
-  const simpleOverseasCost: { domain: string; url: string; currency: string; amount: number; krw: number }[] = [];
+  const simpleOverseasCost: { domain: string; url: string; currency: string; amount: number; krw: number; soldOut: boolean | null }[] = [];
   /**
    * ══════════════════════════════════════════════════════════════════════════
    * 🔵🔵🔵 MARGIN-BASIS-SPLIT-01 — **참고가격은 살리고 마진 근거만 좁힌다**(CPO ⒞ 승인)
@@ -1133,7 +1133,8 @@ export async function computeMarketIntelligence(
         if (
           derived &&
           e.ceoConfirmedDifferent !== true &&
-          overseasSoldOutByUrl.get(e.discoveredUrl) === false &&
+          /** 🔵 MI-SIMPLE-SAME-02 — 재고 «모름» 도 최저 원가 후보다(「재고 미확인」으로 표시) · 품절 확인만 뺀다(CEO 결정). */
+          overseasSoldOutByUrl.get(e.discoveredUrl) !== true &&
           judgeSimpleSame(simpleOrigin, { title: e.title, url: e.discoveredUrl, domain: e.domain }).same
         ) {
           simpleOverseasCost.push({
@@ -1142,6 +1143,7 @@ export async function computeMarketIntelligence(
             currency: e.priceCurrency.toUpperCase(),
             amount: e.priceAmount,
             krw: derived.amountKrw,
+            soldOut: overseasSoldOutByUrl.get(e.discoveredUrl) === false ? false : null,
           });
         }
         overseasBasisByUrl.set(e.discoveredUrl, e.domesticAggregationBasis ?? null);
@@ -1514,7 +1516,15 @@ export async function computeMarketIntelligence(
     | "SOURCE_PRICE_UNRESOLVED";
   const latestOrigin = originHistory[0] ?? null;
   /** 🔵 MI-SIMPLE-SAME-01 — 원가를 해외 동일 판매처에서 가져왔으면 그 판매처의 «판매중» 이 구매 가능 근거다. */
-  const costStockSoldOut: boolean | null | undefined = simpleCostPick ? false : latestOrigin?.soldOut;
+  /**
+   * 🔵 MI-SIMPLE-SAME-02 — 고른 판매처의 재고가 «모름» 이어도 원본이 판매중이면 구매 가능 근거는 있다.
+   *    둘 다 확인 안 되면 null(재고 미확인) 그대로 둔다.
+   */
+  const costStockSoldOut: boolean | null | undefined = simpleCostPick
+    ? simpleCostPick.soldOut === false || latestOrigin?.soldOut === false
+      ? false
+      : null
+    : latestOrigin?.soldOut;
   /**
    * 🔵🔵 MI-CODE-01 ① — **최신 원본 관측이 품절이면 원가 미확정**(CPO 확정). 예전에는 여기서 정적
    *    스냅샷 가격(STATIC_SNAPSHOT)으로 넘어갔고, 그 가격은 같은 품절 페이지에서 온 값이었다.
@@ -2593,6 +2603,8 @@ export async function computeMarketIntelligence(
        */
       /** 🔵 MI-SIMPLE-SAME-01 — 원가를 가져온 해외 동일 판매처(원본이면 null). */
       costSellerDomain: simpleCostPick?.domain ?? null,
+      /** 🔵 MI-SIMPLE-SAME-02 — 원가 판매처의 재고(false 판매중 · null 미확인 · 원본이면 null). */
+      costSellerSoldOut: simpleCostPick ? simpleCostPick.soldOut : null,
       originStock: (costStockSoldOut === false
         ? "AVAILABLE"
         : costStockSoldOut === true
