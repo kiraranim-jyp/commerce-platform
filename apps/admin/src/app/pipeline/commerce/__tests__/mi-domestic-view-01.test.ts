@@ -21,6 +21,9 @@ import { ProductJudgementSummary } from "../ProductJudgementSummary";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** 관측 시각은 «지금» 기준 상대값이다 — 30일 정책이 시간이 지나도 같은 판정을 내게 한다. */
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 const read = (rel: string) => strip(readFileSync(path.resolve(__dirname, rel), "utf8"));
 
@@ -30,8 +33,8 @@ const B573: DomesticFacts = {
   lowestKrw: null,
   basis: "NONE",
   excluded: [
-    { domain: "posty.kr", reason: "NOT_REGISTERED", url: "https://posty.kr/p/1", priceKrw: 68400, checkedAt: "2026-12-24T03:00:00Z", soldOut: false },
-    { domain: "donokids.com", reason: "BASIS_AXIS_SCORE", url: "https://donokids.com/p/2", priceKrw: 88000, checkedAt: "2026-12-26T03:00:00Z", soldOut: null },
+    { domain: "posty.kr", reason: "NOT_REGISTERED", url: "https://posty.kr/p/1", priceKrw: 68400, checkedAt: daysAgo(7), soldOut: false },
+    { domain: "donokids.com", reason: "BASIS_AXIS_SCORE", url: "https://donokids.com/p/2", priceKrw: 88000, checkedAt: daysAgo(5), soldOut: null },
     { domain: "beaumonde.co.kr", reason: "NOT_REGISTERED", url: null, priceKrw: 61600, checkedAt: null, soldOut: null },
   ],
   withoutPrice: [],
@@ -42,7 +45,7 @@ const C27: DomesticFacts = {
   includedCount: 0,
   lowestKrw: null,
   basis: "NONE",
-  excluded: [{ domain: "donokids.com", reason: "BASIS_AXIS_SCORE", priceKrw: 138000, checkedAt: "2026-12-23T03:00:00Z" }],
+  excluded: [{ domain: "donokids.com", reason: "BASIS_AXIS_SCORE", priceKrw: 138000, checkedAt: daysAgo(8) }],
   withoutPrice: [{ domain: "littleluna.co.kr", state: "ACCESS_BLOCKED", url: "https://littleluna.co.kr/p/3" }],
   included: [],
 };
@@ -53,7 +56,7 @@ const B148: DomesticFacts = {
   basis: "EXACT",
   excluded: [],
   withoutPrice: [],
-  included: [{ mallName: "도노키즈", priceKrw: 88000, productUrl: "https://donokids.com/p/9", checkedAt: "2026-12-26T03:00:00Z" }],
+  included: [{ mallName: "도노키즈", priceKrw: 88000, productUrl: "https://donokids.com/p/9", checkedAt: daysAgo(5) }],
 };
 
 describe("V — 판매처별 분류(서버 목록을 가르기만 한다)", () => {
@@ -66,8 +69,8 @@ describe("V — 판매처별 분류(서버 목록을 가르기만 한다)", () =
     expect([v.candidateCount, v.pricedCount, v.includedCount, v.unpricedCount, v.reviewCount]).toEqual([3, 3, 0, 0, 1]);
     expect(v.lowestKrw).toBeNull();
     expect(v.rows.map((r) => r.status)).toEqual(["POLICY_EXCLUDED", "REVIEW", "POLICY_EXCLUDED"]);
-    expect(v.rows[0]).toMatchObject({ name: "posty.kr", priceKrw: 68400, reason: "등록부 외 판매처" });
-    expect(v.rows[1].reason).toBe("품번 미확인 · 판매자 확인 전");
+    expect(v.rows[0]).toMatchObject({ name: "posty.kr", priceKrw: 68400, labels: ["정책상 가격 비교 제외(등록부 외 판매처)"] });
+    expect(v.rows[1].labels).toEqual(["동일상품 검토 필요(품번 미확인 · 판매자 확인 전)"]);
   });
   it("V-3 c27d4727 — 접근 제한은 「가격 확인 불가」로 센다(후보 없음 아님)", () => {
     const v = buildDomesticComparisonView(C27)!;
@@ -79,7 +82,7 @@ describe("V — 판매처별 분류(서버 목록을 가르기만 한다)", () =
     const v = buildDomesticComparisonView(B148)!;
     expect([v.candidateCount, v.pricedCount, v.includedCount]).toEqual([1, 1, 1]);
     expect(v.lowestKrw).toBe(88000);
-    expect(v.rows[0]).toMatchObject({ status: "INCLUDED", name: "도노키즈", priceKrw: 88000, reason: null });
+    expect(v.rows[0]).toMatchObject({ status: "INCLUDED", name: "도노키즈", priceKrw: 88000, labels: ["가격 비교 포함"] });
   });
   it("V-5 가격 없는 제외(관측가 null)는 「가격 확인」으로 세지 않는다 — 추정 0", () => {
     const v = buildDomesticComparisonView({ ...B573, excluded: [{ domain: "x.kr", reason: "NOT_REGISTERED", priceKrw: null }] })!;
@@ -140,6 +143,7 @@ describe("R — 마운트 DOM", () => {
     const rows = [...block.querySelectorAll('[data-testid="domestic-seller-row"]')].map((r) => r.textContent);
     expect(rows[0]).toContain("donokids.com · ₩138,000");
     expect(rows[0]).toContain(`${DOMESTIC_SELLER_STATUS_TEXT.REVIEW}(품번 미확인 · 판매자 확인 전)`);
+    expect(DOMESTIC_SELLER_STATUS_TEXT.REVIEW).toBe("동일상품 검토 필요");
     expect(rows[1]).toContain("littleluna.co.kr · 가격 확인 안 됨");
     expect(rows[1]).toContain(DOMESTIC_SELLER_STATUS_TEXT.ACCESS_BLOCKED);
     expect(rows.join("")).not.toContain("찾지 못했습니다");

@@ -3,6 +3,7 @@ import { formatKrw, platformFeeKrwAt, sellerMarginAt } from "@commerce/pricing";
 import { COST_UNRESOLVED_TEXT, type CostUnresolvedReason } from "./cost-basis";
 /** 🔴 WU-141-R3 — `priceText`/`priceConfidenceText` 는 **더 이상 쓰지 않는다**(가격 owner 분리). */
 import { verdictDisplay, type GeminiTransientRow } from "./GeminiTransientCandidates";
+import { isDomesticObservationFresh } from "../../api/price-history/_lib/domestic-price-freshness";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -261,7 +262,7 @@ export interface DomesticFacts {
    */
   withoutPrice?: { domain: string; state: "ACCESS_BLOCKED" | "NO_PRICE"; url?: string | null }[];
   /** 🔵 MI-DOMESTIC-VIEW-01 — 가격 비교에 «포함된» 판매처(서버 `domesticCompetition.sampleListings` 그대로 · 최대 5). */
-  included?: { mallName: string | null; priceKrw: number | null; productUrl: string | null; checkedAt: string | null }[];
+  included?: { mallName: string | null; priceKrw: number | null; productUrl: string | null; checkedAt: string | null; soldOut?: boolean | null }[];
 }
 
 /** 🔵 MI-DOMESTIC-VIEW-01 — 서버 `domesticSameExcluded` 한 줄(사유를 고른 그 관측의 값 · 없으면 null). */
@@ -281,30 +282,40 @@ export interface DomesticSellerFact {
  * 확보한 후보 전체와 실제 가격 비교 대상을 가른다. 🔴 서버가 이미 낸 세 목록(포함 · 제외 · 가격 없음)을
  * «분류만» 한다 — 집계·판정·적격성 계산 0, 값 추정 0(없는 칸은 「확인 안 됨」).
  */
-export type DomesticSellerStatus = "INCLUDED" | "REVIEW" | "POLICY_EXCLUDED" | "STALE" | "ACCESS_BLOCKED" | "NO_PRICE";
+export type DomesticSellerStatus = "INCLUDED" | "STALE" | "ACCESS_BLOCKED" | "NO_PRICE" | "REVIEW" | "POLICY_EXCLUDED";
+/**
+ * 🔵 MI-DOMESTIC-VIEW-02(CPO 2026-12-31) — 표시 우선순위: 유효기간 초과 → 접근 제한 → 가격 확인 실패 → 동일상품 검토 필요.
+ *    여러 사유가 함께 있으면 하나만 남기지 않고 이 순서로 «함께» 적는다. 🔴 표시 전용(집계·적격성 변경 0).
+ */
 export const DOMESTIC_SELLER_STATUS_TEXT: Record<DomesticSellerStatus, string> = {
   INCLUDED: "가격 비교 포함",
-  REVIEW: "검토 필요",
+  STALE: "과거 확인 가격 · 현재 가격 확인 필요",
+  ACCESS_BLOCKED: "판매처 접근 제한",
+  NO_PRICE: "가격 확인 실패",
+  REVIEW: "동일상품 검토 필요",
   POLICY_EXCLUDED: "정책상 가격 비교 제외",
-  STALE: "가격 확인 30일 초과",
-  ACCESS_BLOCKED: "판매처 접근 제한 — 가격 확인 불가",
-  NO_PRICE: "가격 정보 없음",
 };
+const STATUS_ORDER: DomesticSellerStatus[] = ["STALE", "ACCESS_BLOCKED", "NO_PRICE", "REVIEW", "POLICY_EXCLUDED"];
 export interface DomesticSellerRow {
   name: string;
   url: string | null;
   priceKrw: number | null;
   checkedAt: string | null;
   soldOut: boolean | null;
+  /** 가장 앞선 상태(우선순위 1개). */
   status: DomesticSellerStatus;
-  /** 제외·미확보 사유(셀러 문장). 포함이면 null. */
-  reason: string | null;
+  /** 해당하는 상태 전부(우선순위 순). */
+  statuses: DomesticSellerStatus[];
+  /** 셀러 문장 — 상태마다 하나(괄호 안은 서버 사유). */
+  labels: string[];
 }
 export interface DomesticComparisonView {
   /** 확보한 후보 판매처 수(포함 + 제외 + 가격 없음). */
   candidateCount: number;
-  /** 가격이 확인된 판매처 수(포함 + 가격 있는 제외). */
+  /** 현재(30일 이내) 가격이 확인된 판매처 수. */
   pricedCount: number;
+  /** 30일을 넘긴 과거 확인 가격만 있는 판매처 수. */
+  stalePriceCount: number;
   /** 실제 가격 비교에 들어간 판매처 수(서버 sellerCount). */
   includedCount: number;
   /** 가격을 확인하지 못한 판매처 수. */
@@ -317,13 +328,23 @@ export interface DomesticComparisonView {
   includedNotListed: number;
 }
 
-function sellerStatusOf(reason: string): DomesticSellerStatus {
-  if (reason === "STALE_OVER_30_DAYS") return "STALE";
-  if (reason === "NOT_SAME_VERDICT" || reason.startsWith("BASIS_")) return "REVIEW";
-  return "POLICY_EXCLUDED";
+function excludedStatuses(x: DomesticSellerFact, now: number): DomesticSellerStatus[] {
+  const set = new Set<DomesticSellerStatus>();
+  const priced = typeof x.priceKrw === "number" && x.priceKrw > 0;
+  /** 🔴 30일 기준은 운영 정책 owner(`isDomesticObservationFresh`) 그대로 — 사본 0. */
+  if (x.reason === "STALE_OVER_30_DAYS" || (priced && x.checkedAt != null && !isDomesticObservationFresh(x.checkedAt, now))) set.add("STALE");
+  if (!priced) set.add("NO_PRICE");
+  if (x.reason === "NOT_SAME_VERDICT" || x.reason.startsWith("BASIS_")) set.add("REVIEW");
+  else if (x.reason !== "STALE_OVER_30_DAYS") set.add("POLICY_EXCLUDED");
+  return STATUS_ORDER.filter((s) => set.has(s));
 }
 
-export function buildDomesticComparisonView(d: DomesticFacts | null | undefined): DomesticComparisonView | null {
+function statusLabel(s: DomesticSellerStatus, reason: string | null): string {
+  const base = DOMESTIC_SELLER_STATUS_TEXT[s];
+  return (s === "REVIEW" || s === "POLICY_EXCLUDED") && reason ? `${base}(${exclusionShortText(reason)})` : base;
+}
+
+export function buildDomesticComparisonView(d: DomesticFacts | null | undefined, now: number = Date.now()): DomesticComparisonView | null {
   if (!d) return null;
   const included = d.included ?? [];
   const excluded = d.excluded ?? [];
@@ -335,19 +356,24 @@ export function buildDomesticComparisonView(d: DomesticFacts | null | undefined)
       url: l.productUrl ?? null,
       priceKrw: l.priceKrw ?? null,
       checkedAt: l.checkedAt ?? null,
-      soldOut: null,
+      soldOut: l.soldOut ?? null,
       status: "INCLUDED" as const,
-      reason: null,
+      statuses: ["INCLUDED" as const],
+      labels: [DOMESTIC_SELLER_STATUS_TEXT.INCLUDED],
     })),
-    ...excluded.map((x) => ({
-      name: x.domain,
-      url: x.url ?? null,
-      priceKrw: x.priceKrw ?? null,
-      checkedAt: x.checkedAt ?? null,
-      soldOut: x.soldOut ?? null,
-      status: sellerStatusOf(x.reason),
-      reason: exclusionShortText(x.reason),
-    })),
+    ...excluded.map((x) => {
+      const st = excludedStatuses(x, now);
+      return {
+        name: x.domain,
+        url: x.url ?? null,
+        priceKrw: x.priceKrw ?? null,
+        checkedAt: x.checkedAt ?? null,
+        soldOut: x.soldOut ?? null,
+        status: st[0]!,
+        statuses: st,
+        labels: st.map((s) => statusLabel(s, x.reason)),
+      };
+    }),
     ...without.map((x) => ({
       name: x.domain,
       url: x.url ?? null,
@@ -355,16 +381,20 @@ export function buildDomesticComparisonView(d: DomesticFacts | null | undefined)
       checkedAt: null,
       soldOut: null,
       status: x.state,
-      reason: x.state === "ACCESS_BLOCKED" ? "보안 확인 페이지로 접근이 막혀 가격을 읽지 못했습니다" : "판매처에서 가격 정보를 확인하지 못했습니다",
+      statuses: [x.state],
+      labels: [DOMESTIC_SELLER_STATUS_TEXT[x.state]],
     })),
   ];
-  const excludedPriced = excluded.filter((x) => typeof x.priceKrw === "number" && x.priceKrw > 0).length;
+  const excludedRows = rows.filter((r) => r.status !== "INCLUDED" && excluded.some((x) => x.domain === r.name));
+  const stalePriceCount = excludedRows.filter((r) => r.statuses.includes("STALE") && r.priceKrw != null && r.priceKrw > 0).length;
+  const freshPricedExcluded = excludedRows.filter((r) => !r.statuses.includes("STALE") && !r.statuses.includes("NO_PRICE")).length;
   return {
     candidateCount: d.includedCount + excluded.length + without.length,
-    pricedCount: d.includedCount + excludedPriced,
+    pricedCount: d.includedCount + freshPricedExcluded,
+    stalePriceCount,
     includedCount: d.includedCount,
-    unpricedCount: without.length + (excluded.length - excludedPriced),
-    reviewCount: excluded.filter((x) => sellerStatusOf(x.reason) === "REVIEW").length,
+    unpricedCount: without.length + excludedRows.filter((r) => r.statuses.includes("NO_PRICE")).length,
+    reviewCount: excludedRows.filter((r) => r.statuses.includes("REVIEW")).length,
     lowestKrw: d.includedCount > 0 ? d.lowestKrw : null,
     rows,
     includedNotListed: Math.max(0, d.includedCount - included.length),

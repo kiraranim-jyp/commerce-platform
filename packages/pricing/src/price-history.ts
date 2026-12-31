@@ -279,6 +279,8 @@ export interface DomesticMarketSummary {
     checkedAt: string;
     salePriceKrw: number | null;
     originalPriceKrw: number | null;
+    /** 🔵 MI-DOMESTIC-VIEW-02 — 그 관측의 판매 상태(저장값 그대로 · 표시 전용). 집계에 든 리스팅이라 true 는 오지 않는다. */
+    soldOut?: boolean | null;
   }[];
   /** N-4.18-G STEP G-4(대표님 지시: "품절 상품을 최저가 계산에 포함시키면
    * 안 됩니다") — soldOut===true로 확인된 리스팅은 위 lowest/highest/average/
@@ -567,6 +569,7 @@ export function summarizeFrom(
       checkedAt: r.checkedAt,
       salePriceKrw: r.salePriceKrw,
       originalPriceKrw: r.originalPriceKrw,
+      soldOut: r.soldOut ?? null,
     })),
     soldOutListings,
     stockCounts,
