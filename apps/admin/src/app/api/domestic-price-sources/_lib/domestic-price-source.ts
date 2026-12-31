@@ -377,3 +377,29 @@ export async function loadDomesticSourceEligibility(): Promise<DomesticSourceEli
   }
   return buildDomesticSourceEligibility(data as DomesticSourceRegistryRow[], true);
 }
+
+/**
+ * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — **판매처 접근 제한** 여부(표시 재료 · 판정 0).
+ *    검색이 보안 확인 페이지에 막히면 `ShopAccessBlockedError`(「접근 차단 — …」)가 `SEARCH_ERROR` 로 기록된다.
+ *    🔴 우회하지 않는다 — 이 값은 «가격을 왜 확인할 수 없는가» 를 화면이 말하게 하는 데만 쓴다.
+ */
+export function isSourceAccessBlocked(row: { last_error_code?: string | null; last_error_message?: string | null }): boolean {
+  return row.last_error_code === "SEARCH_ERROR" && (row.last_error_message ?? "").startsWith("접근 차단");
+}
+
+/** 🔵 MI-DOMESTIC-STATE-01 — 판매처 id 별 접근 제한 여부(읽기 전용). 조회 실패면 빈 맵(«모른다» = 제한으로 단정하지 않음). */
+export async function loadDomesticSourceAccessBlocked(sourceIds: readonly string[]): Promise<Map<string, boolean>> {
+  const out = new Map<string, boolean>();
+  if (sourceIds.length === 0) return out;
+  const supabase = getSupabaseAdmin();
+  if (!supabase) return out;
+  const { data, error } = await supabase
+    .from("domestic_price_sources")
+    .select("id, last_error_code, last_error_message")
+    .in("id", [...sourceIds]);
+  if (error || !data) return out;
+  for (const r of data as { id: string; last_error_code: string | null; last_error_message: string | null }[]) {
+    out.set(r.id, isSourceAccessBlocked(r));
+  }
+  return out;
+}

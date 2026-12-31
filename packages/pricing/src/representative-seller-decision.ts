@@ -260,6 +260,16 @@ export function domesticSameExcludedReason(count: number): string {
   return `국내 동일상품 후보 ${count}곳을 찾았지만 가격 집계 조건을 충족하지 않아 국내 가격 비교에는 쓰지 않았습니다 — 제외 사유는 국내 판매처 목록에서 확인하세요`;
 }
 
+/**
+ * 🔵 MI-DOMESTIC-STATE-01(CPO 2026-12-31) — 국내 동일상품 링크는 있는데 가격을 확인하지 못한 경우의 문장.
+ *    접근 제한(보안 확인 페이지)이면 그 사실을 말한다. 찾지 못한 것과도, 집계에서 뺀 것과도 다르다.
+ */
+export function domesticSameWithoutPriceReason(count: number, accessBlocked: boolean): string {
+  return accessBlocked
+    ? `국내 동일상품 ${count}곳을 확인했지만 판매처 접근 제한으로 가격을 확인하지 못해 국내 가격 비교에는 쓰지 않았습니다`
+    : `국내 동일상품 ${count}곳을 확인했지만 가격 정보가 없어 국내 가격 비교에는 쓰지 않았습니다`;
+}
+
 export function deriveRepresentativeSellerVerdict(input: RepresentativeVerdictInput): RepresentativeVerdict {
   return applyMarketCaseGuard(deriveBaseVerdict(input), input);
 }
