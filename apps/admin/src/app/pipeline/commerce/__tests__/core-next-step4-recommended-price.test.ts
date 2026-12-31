@@ -466,7 +466,8 @@ describe("D. 배선 다섯 자리 + 앵커 복구", () => {
      */
     const sameVar = (WORKSPACE.match(/recommendedPriceKrw=\{recommendedPriceKrw\}/g) ?? []).length;
     const anyConsumer = (WORKSPACE.match(/recommendedPriceKrw=\{/g) ?? []).length;
-    expect(sameVar, "🔴 A 를 받는 자리가 셋이 아니다(확정 카드 · 결론 영역 · 요약 헤드라인)").toBe(3);
+    /** 🔵 SELLER-PRICE-BOARD-01(CEO 2026-12-31) — 넷째 소비처 «가격 비교» 최소 화면도 **같은 변수** 를 받는다. */
+    expect(sameVar, "🔴 A 를 받는 자리가 넷이 아니다(확정 카드 · 결론 영역 · 요약 헤드라인 · 가격 비교)").toBe(4);
     expect(
       anyConsumer,
       "🔴🔴 A 를 받는 자리 중 **다른 값** 을 받는 곳이 있다 — 두 화면이 다른 권장가를 말한다",

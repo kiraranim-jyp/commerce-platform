@@ -1,5 +1,8 @@
 "use client";
 
+import { SellerPriceBoard } from "./commerce/SellerPriceBoard";
+import { buildSellerPriceBoard } from "./commerce/seller-price-board";
+import { selectCandidateList } from "./commerce/mi-same-candidates";
 import { marketAnchoredRecommendedPrice } from "./commerce/market-anchored-price";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -810,6 +813,7 @@ export function CommerceWorkspace({
    * 앵커가 없으면(아직 렌더 전) 아무 일도 하지 않는다. */
   function focusMarketVerdict() {
     setTab("source");
+    setSellerDetailOpen(true);
     requestAnimationFrame(() => {
       document.getElementById(MARKET_VERDICT_ANCHOR_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -831,6 +835,7 @@ export function CommerceWorkspace({
   const [priceSurfaceRequest, setPriceSurfaceRequest] = useState(0);
   function handleRequestPriceReview() {
     setTab("source");
+    setSellerDetailOpen(true);
     setPriceSurfaceRequest((n) => n + 1);
     requestAnimationFrame(() => {
       setTimeout(() => {
@@ -955,6 +960,7 @@ export function CommerceWorkspace({
     // 펼친다. 단계를 ②로 되돌리는 것이 아니다(openMarketDetail과 같은 성질이고,
     // 도착지만 판정 카드가 아니라 ④ 수익성이다).
     setMarketDetailOpen(true);
+    setSellerDetailOpen(true);
     setPriceDetailRequest((n) => n + 1);
     requestAnimationFrame(() => {
       setTimeout(() => {
@@ -2138,6 +2144,24 @@ export function CommerceWorkspace({
     /** 🔵 MI-PRICE-MARKET-ANCHOR-01(CEO) — 국내 동일상품 최저가가 있으면 그 근처(서버 시장 기준 가격)를 권장한다. */
     return marketAnchoredRecommendedPrice(costBased, marketComparison?.marketPriceKrw ?? null, priceRoundingUnit);
   }, [product, exchangeRates, priceRoundingUnit, costUnresolvedForRecommendation, displayCostBasis, marketComparison?.marketPriceKrw]);
+
+  /** 🔵 SELLER-PRICE-BOARD-01 — 가격 비교 최소 화면 데이터(새 판정 0 · 이미 받은 값만). */
+  const sellerPriceBoard = useMemo(
+    () =>
+      buildSellerPriceBoard({
+        purchase: judgementSummary?.purchase ?? null,
+        overseasCandidates: selectCandidateList(marketComparison?.rows ?? null, "OVERSEAS", {
+          brand: product.brand?.value ?? null,
+          modelCode: product.sku?.value ?? null,
+          title: product.title?.value ?? null,
+        }),
+        domesticEvidence: marketComparison?.domesticPriceEvidence?.included ?? null,
+        originUrl: product.sourceUrl ?? null,
+      }),
+    [judgementSummary, marketComparison?.rows, marketComparison?.domesticPriceEvidence, product],
+  );
+  /** 🔵 SELLER-PRICE-BOARD-01 — 「상세 근거 보기」 접힘. 근거로 이동하는 버튼이 눌리면 연다. */
+  const [sellerDetailOpen, setSellerDetailOpen] = useState(false);
 
   /**
    * MI/PRICE-1(CEO 지시, 2026-09-12) — 제품 전체에서 **유일한 상세 계산 화면**.
@@ -3836,6 +3860,24 @@ export function CommerceWorkspace({
         * 🔴 게이트(`workSurface !== "CHANNEL"`)를 후보 카드와 **그대로 공유** 한다 —
         *    커머스 탭 맨 위에 판단 블록이 서지 않게 하는 그 조건이다.
         */}
+      {/** 🔵 SELLER-PRICE-BOARD-01(CEO 2026-12-31) — 셀러는 가격 비교만 먼저 본다. 나머지는 「상세 근거 보기」 안이다. */}
+      {workSurface !== "CHANNEL" && judgementSummary && (
+        <SellerPriceBoard
+          board={sellerPriceBoard}
+          verdictLabel={judgementSummary.verdictLabel}
+          recommendedPriceKrw={recommendedPriceKrw}
+          expectedFeePercent={judgementSummary.expectedFeePercent ?? null}
+        />
+      )}
+      <details
+        data-testid="seller-detail-fold"
+        className={workSurface !== "CHANNEL" ? "mb-3" : "contents"}
+        open={workSurface === "CHANNEL" || sellerDetailOpen}
+        onToggle={(e) => setSellerDetailOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
+      {workSurface !== "CHANNEL" && (
+        <summary className="cursor-pointer text-sm text-gray-600">▸ 상세 근거 보기 (판단 요약 · 후보 · 가격 계산)</summary>
+      )}
       {workSurface !== "CHANNEL" && judgementSummary && (
         <div data-testid="seller-judgement-summary-slot" className="mb-3">
           {/**
@@ -4109,6 +4151,7 @@ export function CommerceWorkspace({
           </div>
         </div>
       )}
+      </details>
 
       {/* ── UX 2.2(CEO 지시, 2026-09-11) — 하나의 작업 화면 ────────────────
           왼쪽 기둥은 "지금 단계가 시키는 일" 하나이고, 오른쪽 기둥은 화면 전체에

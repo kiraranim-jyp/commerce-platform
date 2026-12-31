@@ -505,7 +505,7 @@ export interface DecisionCardRow {
   tone: DecisionTone;
 }
 
-function profitText(priceKrw: number, landedKrw: number, feePercent: number | null | undefined): { text: string; negative: boolean } {
+export function profitText(priceKrw: number, landedKrw: number, feePercent: number | null | undefined): { text: string; negative: boolean } {
   const m = sellerMarginAt(priceKrw, landedKrw, feePercent);
   if (!m.feeDeducted) return { text: `예상 마진 ${m.percent}%(수수료 미반영)`, negative: m.percent <= 0 };
   const profit = priceKrw - landedKrw - platformFeeKrwAt(priceKrw, feePercent as number);
