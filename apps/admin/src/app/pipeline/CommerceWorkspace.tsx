@@ -1,5 +1,6 @@
 "use client";
 
+import { marketAnchoredRecommendedPrice } from "./commerce/market-anchored-price";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
   CanonicalProduct,
@@ -2113,7 +2114,7 @@ export function CommerceWorkspace({
     if (displayCostBasis.kind === "LOADING") return null;
     /** 서버 실측 원가가 있으면 그 입력, 서버가 «관측 없음» 일 때만 스냅샷 — 호출은 한 번이다(계산 owner 하나). */
     const fromServer = displayCostBasis.kind === "SERVER" ? displayCostBasis : null;
-    return resolveListingPrice(
+    const costBased = resolveListingPrice(
       fromServer
         ? {
             priceOverrideKrw: null,
@@ -2134,7 +2135,9 @@ export function CommerceWorkspace({
       fromServer ? fromServer.rates : exchangeRates?.rates,
       priceRoundingUnit ?? undefined,
     ).priceKrw;
-  }, [product, exchangeRates, priceRoundingUnit, costUnresolvedForRecommendation, displayCostBasis]);
+    /** 🔵 MI-PRICE-MARKET-ANCHOR-01(CEO) — 국내 동일상품 최저가가 있으면 그 근처(서버 시장 기준 가격)를 권장한다. */
+    return marketAnchoredRecommendedPrice(costBased, marketComparison?.marketPriceKrw ?? null, priceRoundingUnit);
+  }, [product, exchangeRates, priceRoundingUnit, costUnresolvedForRecommendation, displayCostBasis, marketComparison?.marketPriceKrw]);
 
   /**
    * MI/PRICE-1(CEO 지시, 2026-09-12) — 제품 전체에서 **유일한 상세 계산 화면**.
