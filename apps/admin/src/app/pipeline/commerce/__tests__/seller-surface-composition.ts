@@ -1,3 +1,4 @@
+import type { NeedsInfoFacts } from "../judgement-summary";
 import { createElement, useMemo, useState, type ReactElement } from "react";
 import { resolveListingPrice } from "@commerce/pricing";
 import {
@@ -142,6 +143,8 @@ function SellerSurface(options: SellerSurfaceOptions): ReactElement {
   const [reportedRepVerdict, setReportedRepVerdict] = useState<{
     snapshotId: string | null;
     code: SellVerdictRepresentativeCode | null;
+    /** 🔵 MI-NEEDS-INFO-COPY-01 — 운영 `CommerceWorkspace` 와 같은 칸. */
+    needsInfo?: NeedsInfoFacts | null;
   } | null>(null);
   /**
    * 🔵 SELLER-UX-IMPLEMENTATION-1 보완 — **단계 표시의 입력.** 운영과 같은 자리·같은
@@ -153,6 +156,8 @@ function SellerSurface(options: SellerSurfaceOptions): ReactElement {
     reportedSellVerdict && reportedSellVerdict.snapshotId === snapshotId ? reportedSellVerdict.verdict : null;
   const representativeCode =
     reportedRepVerdict && reportedRepVerdict.snapshotId === snapshotId ? reportedRepVerdict.code : null;
+  const needsInfoFacts =
+    reportedRepVerdict && reportedRepVerdict.snapshotId === snapshotId ? (reportedRepVerdict.needsInfo ?? null) : null;
 
   /**
    * 🔴🔴 **추천 판매가격 A** — 운영과 **같은 함수·같은 입력** 이다(`CommerceWorkspace:2047`).
@@ -244,9 +249,14 @@ function SellerSurface(options: SellerSurfaceOptions): ReactElement {
       setReportedSellVerdict((prev) =>
         prev && prev.snapshotId === snapshotId && prev.verdict === verdict ? prev : { snapshotId, verdict },
       ),
-    onRepresentativeVerdictChange: (code) =>
+    onRepresentativeVerdictChange: (code, needsInfo) =>
       setReportedRepVerdict((prev) =>
-        prev && prev.snapshotId === snapshotId && prev.code === code ? prev : { snapshotId, code },
+        prev &&
+        prev.snapshotId === snapshotId &&
+        prev.code === code &&
+        JSON.stringify(prev.needsInfo ?? null) === JSON.stringify(needsInfo ?? null)
+          ? prev
+          : { snapshotId, code, needsInfo: needsInfo ?? null },
       ),
     /**
      * ══════════════════════════════════════════════════════════════════════
@@ -289,7 +299,7 @@ function SellerSurface(options: SellerSurfaceOptions): ReactElement {
   const actionCenter = createElement(ActionCenter, {
     channelActionMode: workflow.currentStepKey === "COMMERCE_REGISTERING" ? ("REGISTER" as const) : ("CHECK" as const),
     /** 🔴 **세 화면이 이 함수 하나를 쓴다** — 하나만 바꾸면 화면끼리 다른 말을 한다. */
-    verdict: resolveSellVerdictCopy(sellVerdict ?? null, representativeCode),
+    verdict: resolveSellVerdictCopy(sellVerdict ?? null, representativeCode, needsInfoFacts),
     verdictPending: sellVerdict == null,
     verdictMode: stageFocus.actionCenter.verdict,
     checklist: [
@@ -355,7 +365,7 @@ function SellerSurface(options: SellerSurfaceOptions): ReactElement {
             marketPriceKrw: marketComparison?.marketPriceKrw ?? null,
             marketPriceMarginPercent: marketComparison?.marketPriceMarginPercent ?? null,
             onOpenPriceCalculation: noop,
-            sellVerdictCopy: resolveSellVerdictCopy(sellVerdict ?? null, representativeCode),
+            sellVerdictCopy: resolveSellVerdictCopy(sellVerdict ?? null, representativeCode, needsInfoFacts),
             /**
              * 🔵 MI-INVESTIGATION-STATE-UX-2 ④ — 운영과 **같은 폴백** 이다
              *    (`marketComparison === null` = 패널이 아직 보고하지 않은 첫 프레임).

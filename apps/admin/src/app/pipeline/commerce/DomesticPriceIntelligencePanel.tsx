@@ -32,6 +32,7 @@ import { IdentityEvidencePanel, type IdentityEvidencePayload } from "./IdentityE
  *    `buildJudgementSummaryInput`(이 파일 · 아래)이 그대로 들고 있다.
  */
 import type { JudgementSummaryInput } from "./judgement-summary";
+import { needsInfoCopy, needsInfoFactsOf, type NeedsInfoFacts } from "./judgement-summary";
 /**
  * 🔴🔴 WU-132 ③ — **`OverseasReferencePrice` 를 이 패널이 더 이상 그리지 않는다.**
  *    그 두 블록은 「📊 동일상품 가격 비교」(`MarketPriceComparison`)로 옮겨 갔다 —
@@ -1090,8 +1091,17 @@ const REPRESENTATIVE_DISPLAY: Partial<Record<RepresentativeVerdict["code"], Sell
 export function resolveSellVerdictCopy(
   finalVerdict: SellerFinalVerdict | null,
   representativeCode: RepresentativeVerdict["code"] | null,
+  /**
+   * 🔵 MI-NEEDS-INFO-COPY-01 — `NEEDS_INFO` 일 때만 쓰는 «실제 부족 항목»(서버 사실 그대로 · 표시 전용).
+   *    없으면(구버전 호출·사실 미상) 기존 「원가 정보 필요」 그대로다.
+   */
+  needsInfo?: NeedsInfoFacts | null,
 ): SellVerdictDisplay | null {
   if (finalVerdict == null) return null;
+  if (representativeCode === "NEEDS_INFO" && needsInfo) {
+    const refined = needsInfoCopy(needsInfo);
+    if (refined) return { ...REPRESENTATIVE_DISPLAY.NEEDS_INFO!, ...refined };
+  }
   /**
    * 🔴 **representative 가 더 구체적이면 그것을 쓴다.** 네 코드가 여기 산다 —
    *    `REVIEW_MATCH`(동일상품 미검증) · `MARKET_OPPORTUNITY` · `REVIEW_PRICE` · `NEEDS_INFO`.
@@ -2242,6 +2252,29 @@ export type JudgementSummarySource = Pick<
   | "domesticSameWithoutPrice"
 >;
 
+/**
+ * 🔵 MI-NEEDS-INFO-COPY-01 — `NEEDS_INFO` 머리말 재료(서버 응답 그대로 · 새 판정 0).
+ *    🔴 세 판정 표시(요약 · 단계 메시지 · CommerceWorkspace)가 **같은 함수** 로 만든다.
+ */
+export function needsInfoFactsFromResponse(
+  data: Pick<PriceHistoryResponse, "cost" | "currentPrice" | "arrivalCostGate"> | null | undefined,
+): NeedsInfoFacts | null {
+  if (!data?.currentPrice) return null;
+  const cp = data.currentPrice;
+  /** 🔴 요약 카드 `purchase` 와 **같은 모양** 으로 만든다(같은 술어가 같은 입력을 본다). */
+  return needsInfoFactsOf({
+    purchase: {
+      amount: cp.costInput?.amount ?? null,
+      currency: cp.costInput?.currency ?? null,
+      costKrw: cp.costPriceKrw,
+      landedKrw: data.cost?.landedCostKrw ?? null,
+      unresolvedReason: cp.costUnresolvedReason ?? null,
+      originStock: cp.originStock ?? null,
+    },
+    arrivalCostBlocked: data.arrivalCostGate?.blocked === true,
+  });
+}
+
 export function buildJudgementSummaryInput(input: {
   data: JudgementSummarySource | null;
   overseasMarketEvidence: MarketEvidenceSummary | null;
@@ -2271,7 +2304,7 @@ export function buildJudgementSummaryInput(input: {
      * 🔴 세 화면이 한 함수를 쓰지 않으면 화면끼리 다른 판단을 말한다(계약이 FAIL 로 잡는다).
      */
     verdictLabel: hasAnyData
-      ? (resolveSellVerdictCopy(sellerDecision.finalVerdict, representativeVerdict?.code ?? null)?.title ?? null)
+      ? (resolveSellVerdictCopy(sellerDecision.finalVerdict, representativeVerdict?.code ?? null, needsInfoFactsFromResponse(data))?.title ?? null)
       : null,
     /**
      * 🔵 SELLER-DECISION-UI-1 ⒝ — 「핵심 판단 이유」. **기존 MI 산출을 그대로 옮긴다.**
@@ -2422,7 +2455,7 @@ export function DomesticPriceIntelligencePanel({
    * 🔵 MI-REVIEW-MATCH-DISPLAY-1 — **표시 분기 재료 하나**(배선 1개 · CPO 승인).
    * 🔴 위 콜백과 **같은 effect · 같은 패턴** 이다. 내부 판정값은 한 글자도 바뀌지 않는다.
    */
-  onRepresentativeVerdictChange?: (code: RepresentativeVerdict["code"] | null) => void;
+  onRepresentativeVerdictChange?: (code: RepresentativeVerdict["code"] | null, needsInfo?: NeedsInfoFacts | null) => void;
   /** N-4.08 STEP6-4와 같은 패턴(onReadinessChange) — 이 패널이 계산한 값을
    * CommerceWorkspace가 탭 배지/상태 요약에 캐싱해서 쓸 수 있게 보고한다. */
   onPriceLevelChange?: (level: PriceLevel) => void;
@@ -3284,7 +3317,7 @@ export function DomesticPriceIntelligencePanel({
      * 🔴 `MarketComparisonInput` 에 **합치지 않는다**(채널 분리 · CPO ⒜ 에서 확정).
      * 🔴 이 값은 **표시 분기에만** 쓰인다 — 판정·가격·집계에 들어가지 않는다.
      */
-    onRepresentativeVerdictChange?.(data?.representativeVerdict?.code ?? null);
+    onRepresentativeVerdictChange?.(data?.representativeVerdict?.code ?? null, needsInfoFactsFromResponse(data));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loading, data]);
 
@@ -3338,7 +3371,7 @@ export function DomesticPriceIntelligencePanel({
        * 🟢 그래서 **공통 owner 하나** 로 돌린다(새 문구 0 · 새 판정 0).
        */
       verdictLabel:
-        resolveSellVerdictCopy(verdict, data?.representativeVerdict?.code ?? null)?.title ?? null,
+        resolveSellVerdictCopy(verdict, data?.representativeVerdict?.code ?? null, needsInfoFactsFromResponse(data))?.title ?? null,
       // 요청이 전부 끝났는데 응답이 없는 경우에만 "못 불러왔다"이다.
       // 로딩 중의 null을 실패로 읽으면 화면이 매번 실패부터 보여준다.
       loadFailed: !loading && !autoChecking && data === null,

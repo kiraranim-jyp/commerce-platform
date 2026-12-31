@@ -84,6 +84,7 @@ import type {
   SellerFinalVerdict,
   SellVerdictRepresentativeCode,
 } from "./commerce/DomesticPriceIntelligencePanel";
+import type { NeedsInfoFacts } from "./commerce/judgement-summary";
 /**
  * 🔴🔴 WU-132 ①②③ — 화면에 **하나뿐인** 동일상품 가격 비교 영역. MI 패널 안의
  *    `unified-price-comparison` 을 **대체** 한다(영역을 둘 두지 않는다).
@@ -758,14 +759,22 @@ export function CommerceWorkspace({
   const [reportedRepVerdict, setReportedRepVerdict] = useState<{
     snapshotId: string | null;
     code: SellVerdictRepresentativeCode | null;
+    /** 🔵 MI-NEEDS-INFO-COPY-01 — `NEEDS_INFO` 머리말 재료(같은 scope · 표시 전용). */
+    needsInfo: NeedsInfoFacts | null;
   } | null>(null);
   const representativeCode =
     reportedRepVerdict && reportedRepVerdict.snapshotId === (snapshotId ?? null) ? reportedRepVerdict.code : null;
-  function handleRepresentativeVerdictChange(code: SellVerdictRepresentativeCode | null) {
+  const needsInfoFacts =
+    reportedRepVerdict && reportedRepVerdict.snapshotId === (snapshotId ?? null) ? reportedRepVerdict.needsInfo : null;
+  function handleRepresentativeVerdictChange(code: SellVerdictRepresentativeCode | null, needsInfo?: NeedsInfoFacts | null) {
+    const facts = needsInfo ?? null;
     setReportedRepVerdict((prev) =>
-      prev && prev.snapshotId === (snapshotId ?? null) && prev.code === code
+      prev &&
+      prev.snapshotId === (snapshotId ?? null) &&
+      prev.code === code &&
+      JSON.stringify(prev.needsInfo) === JSON.stringify(facts)
         ? prev
-        : { snapshotId: snapshotId ?? null, code },
+        : { snapshotId: snapshotId ?? null, code, needsInfo: facts },
     );
   }
 
@@ -4006,7 +4015,7 @@ export function CommerceWorkspace({
              * 🔴 **왼쪽을 추가했다고 오른쪽을 지우지 않았다** — 오른쪽은 다른 탭/작업
              *    흐름에서도 판매판단을 들고 있어야 한다(변이 M6 가 그것을 문다).
              */
-            sellVerdictCopy={resolveSellVerdictCopy(sellVerdict, representativeCode)}
+            sellVerdictCopy={resolveSellVerdictCopy(sellVerdict, representativeCode, needsInfoFacts)}
             /** 🔴 WEEK-CLOSE — 미확정 필수 도착원가(서버 산출 그대로). 있으면 확정 권장가·적용 버튼을 세우지 않는다. */
             unresolvedArrivalCosts={judgementSummary?.unresolvedArrivalCosts ?? []}
             /**
@@ -4823,7 +4832,7 @@ export function CommerceWorkspace({
           {!channelOwnsPillar && (
           <ActionCenter
             channelActionMode={workflow.currentStepKey === "COMMERCE_REGISTERING" ? "REGISTER" : "CHECK"}
-            verdict={resolveSellVerdictCopy(sellVerdict, representativeCode)}
+            verdict={resolveSellVerdictCopy(sellVerdict, representativeCode, needsInfoFacts)}
             verdictPending={!verdictReported}
             verdictMode={stageFocus.actionCenter.verdict}
             checklist={actionChecklist}

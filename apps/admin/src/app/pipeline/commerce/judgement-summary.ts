@@ -428,6 +428,58 @@ export function purchaseState(p: PurchaseFacts | null | undefined): PurchaseStat
   return "UNKNOWN";
 }
 
+/**
+ * 🔵 MI-NEEDS-INFO-COPY-01(CPO 승인 2026-12-31) — `NEEDS_INFO` 의 머리말을 «실제 부족 항목» 으로 말한다.
+ *
+ * 🔴 전에는 `NEEDS_INFO` 가 언제나 「원가 정보 필요」였다. 그런데 서버는 원가가 «확정» 된 상품도
+ *    재고 미확인이면 ORIGIN-STOCK-GATE 로 `NEEDS_INFO` 를 낸다(644db3b8·6cf3e50e 실측) ⟹
+ *    원가가 있는데 「원가 정보 필요」라고 말했다.
+ * 🔴 표시 전용이다 — 판정 코드·게이트·MI 계산은 그대로다. 입력은 서버가 이미 낸 사실뿐이다.
+ */
+export interface NeedsInfoFacts {
+  /** 해외 구매원가가 확정되지 않았는가(원가 없음 · 미확정 사유 있음 · 도착원가 항목 미확정). */
+  costMissing: boolean;
+  /** `purchaseState` 와 같은 네 상태(모르면 null). */
+  stock: PurchaseState | null;
+}
+
+/**
+ * 🔴 「해외 구매원가」 행과 **같은 술어** 다 — 행이 「확인 안 됨」이라 말하는데 머리말이 원가를 빼먹으면
+ *    한 카드가 두 말을 한다(1차 구현이 정확히 그랬고 마운트 하니스가 잡았다).
+ */
+export function isPurchaseCostMeasured(p: PurchaseFacts | null | undefined): boolean {
+  return (
+    p != null &&
+    p.unresolvedReason == null &&
+    typeof p.amount === "number" && p.amount > 0 && Boolean(p.currency) &&
+    typeof p.costKrw === "number" && p.costKrw > 0
+  );
+}
+
+export function needsInfoFactsOf(input: { purchase: PurchaseFacts | null; arrivalCostBlocked: boolean }): NeedsInfoFacts {
+  return {
+    costMissing: !isPurchaseCostMeasured(input.purchase) || input.arrivalCostBlocked,
+    stock: purchaseState(input.purchase),
+  };
+}
+
+export const NEEDS_INFO_COST_TITLE = "원가 정보 필요";
+export const NEEDS_INFO_STOCK_TITLE = "해외 재고 확인 필요";
+export const NEEDS_INFO_SOLD_OUT_TITLE = "해외 상품 품절";
+export const NEEDS_INFO_COST_AND_STOCK_TITLE = "원가·해외 재고 확인 필요";
+
+/** 부족 항목이 없으면 null — 호출자는 기존 문구를 그대로 쓴다. */
+export function needsInfoCopy(f: NeedsInfoFacts): { title: string; action: string } | null {
+  if (f.stock === "SOLD_OUT") return { title: NEEDS_INFO_SOLD_OUT_TITLE, action: "다른 구매처를 확인하세요" };
+  const stockMissing = f.stock === "UNKNOWN" || f.stock === "STALE";
+  if (f.costMissing && stockMissing) {
+    return { title: NEEDS_INFO_COST_AND_STOCK_TITLE, action: "해외 구매원가와 원본 판매처 재고를 확인하세요" };
+  }
+  if (f.costMissing) return { title: NEEDS_INFO_COST_TITLE, action: "상품 원가와 비용을 입력하세요" };
+  if (stockMissing) return { title: NEEDS_INFO_STOCK_TITLE, action: "원본 판매처의 재고를 확인하세요" };
+  return null;
+}
+
 const EXCLUSION_SHORT: Record<string, string> = {
   NOT_REGISTERED: "등록부 외 판매처",
   DISABLED: "비활성 판매처",
@@ -501,11 +553,7 @@ export function buildDecisionCard(input: JudgementSummaryInput): DecisionCardRow
   }
 
   /* ② 해외 구매원가 — 판정이 쓴 실측 원가 그대로. */
-  const measured =
-    p != null &&
-    p.unresolvedReason == null &&
-    typeof p.amount === "number" && p.amount > 0 && Boolean(p.currency) &&
-    typeof p.costKrw === "number" && p.costKrw > 0;
+  const measured = isPurchaseCostMeasured(p);
   if (p?.unresolvedReason) {
     rows.push({ key: "cost", label: "해외 구매원가", value: `미확정 — ${COST_UNRESOLVED_TEXT[p.unresolvedReason]}`, tone: "bad" });
     if (p.unresolvedReason !== "SOURCE_SOLD_OUT" && p.unresolvedReason !== "SOURCE_PRICE_STALE") missing.push("원본 가격 확인");

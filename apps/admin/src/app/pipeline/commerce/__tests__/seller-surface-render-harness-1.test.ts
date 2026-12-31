@@ -34,7 +34,7 @@ import {
 } from "./seller-surface-composition";
 import { productionData, withDomesticComparable } from "./product-tab-composition";
 import type { PriceHistoryResponse } from "../DomesticPriceIntelligencePanel";
-import { NEEDS_MATCH_VERDICT_COPY, resolveSellVerdictCopy } from "../DomesticPriceIntelligencePanel";
+import { NEEDS_MATCH_VERDICT_COPY, needsInfoFactsFromResponse, resolveSellVerdictCopy } from "../DomesticPriceIntelligencePanel";
 /** 🔵 MI-INVESTIGATION-STATE-UX-2 — 🔴 **문구를 테스트가 다시 적지 않는다**(owner 에서 읽는다). */
 import {
   CANDIDATE_LIST_EMPTY_NOTE,
@@ -181,6 +181,7 @@ describe("SELLER-SURFACE-RENDER-HARNESS-1 — 셀러 화면이 실제로 서는�
     const expected = resolveSellVerdictCopy(
       data.sellerDecision!.finalVerdict,
       data.representativeVerdict!.code,
+      needsInfoFactsFromResponse(data),
     )!;
     const { summary, right } = surfaceRegions(container);
     const summaryText = firstScreenText(summary!);
@@ -396,6 +397,7 @@ describe("MI-INVESTIGATION-STATE-UX-2 — 조사 상태·가격 표시", () => {
     const title = resolveSellVerdictCopy(
       data.sellerDecision!.finalVerdict,
       data.representativeVerdict!.code,
+      needsInfoFactsFromResponse(data),
     )!.title;
 
     /**
@@ -453,10 +455,12 @@ describe("MI-INVESTIGATION-STATE-UX-2 — 조사 상태·가격 표시", () => {
 
   for (const { code, facing } of SPLIT) {
     it(`⒝ ${code} — 요약·ActionCenter 가 **같은 문구** 를 말하고 행동이 일치한다`, async () => {
-      stubFetch(withVerdict(productionData(), facing as never, code as never));
+      const fixture = withVerdict(productionData(), facing as never, code as never);
+      stubFetch(fixture);
       await mount();
       const { summary, right, conclusion } = surfaceRegions(container);
-      const copy = resolveSellVerdictCopy(facing as never, code as never)!;
+      /** 🔵 MI-NEEDS-INFO-COPY-01 — 화면과 «같은 사실» 로 resolver 를 부른다(NEEDS_INFO 머리말이 부족 항목을 따른다). */
+      const copy = resolveSellVerdictCopy(facing as never, code as never, needsInfoFactsFromResponse(fixture))!;
 
       /** 🟢 두 자리가 같은 문구(일관성 계약 · 위치 셋 → 둘). */
       expect(firstScreenText(summary!), `🔴 요약 문구 불일치: ${code}`).toContain(copy.title);
@@ -512,7 +516,11 @@ describe("MI-INVESTIGATION-STATE-UX-2 — 조사 상태·가격 표시", () => {
   const WORKFLOW_EXPECTED: { code: string; facing: string; literal: string }[] = [
     { code: "MARKET_OPPORTUNITY", facing: "CONDITIONAL", literal: "국내 판매 사례 확인 필요" },
     { code: "REVIEW_PRICE", facing: "CONDITIONAL", literal: "판매가격 조정 필요" },
-    { code: "NEEDS_INFO", facing: "CONDITIONAL", literal: "원가 정보 필요" },
+    /**
+     * 🔵 MI-NEEDS-INFO-COPY-01 — 이 fixture 는 원가 입력(costInput)도 원본 재고도 없다 ⟹
+     *    머리말이 «둘 다» 말한다(전에는 재고를 빼고 「원가 정보 필요」만 말했다).
+     */
+    { code: "NEEDS_INFO", facing: "CONDITIONAL", literal: "원가·해외 재고 확인 필요" },
     { code: "HOLD", facing: "NOT_RECOMMENDED", literal: "판매 비추천" },
   ];
 
