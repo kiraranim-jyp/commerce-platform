@@ -279,7 +279,8 @@ describe("UX-02 — 판매판단 owner 하나(좌우가 갈릴 경로가 없다)
      *    보는 화면이 **셋** 으로 늘었다(요약 헤드라인 포함 · `mi-review-match-display-1` 이 셋을 본다).
      * 🟢 여기서는 **좌우 동일성** 을 계속 지키고, 옛 직통 경로가 되살아나면 **FAIL** 한다.
      */
-    const expr = "resolveSellVerdictCopy(sellVerdict, representativeCode)";
+    /** 🔵 MI-NEEDS-INFO-COPY-01 — 세 번째 인자가 더해졌다(좌우 «같은 식» 명제는 그대로). */
+    const expr = "resolveSellVerdictCopy(sellVerdict, representativeCode, needsInfoFacts)";
     expect(WORKSPACE, "🔴 왼쪽 배선이 사라졌다").toContain(`sellVerdictCopy={${expr}}`);
     expect(WORKSPACE, "🔴 오른쪽 Action Center 배선이 사라졌다").toContain(`verdict={${expr}}`);
     /** 🔴 옛 식이 한 곳이라도 남으면 좌우가 **다른 말** 을 한다. */

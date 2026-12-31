@@ -103,14 +103,17 @@ describe("RMD §2 — 세 화면이 같은 resolver 를 쓴다(표시 불일치 
    *    일치해야 한다. 하나만 바꾸면 화면끼리 다른 판단을 말한다.
    */
   it("②-a 🔴 MarketPriceComparison 과 ActionCenter 가 **resolver 로** 받는다", () => {
-    expect(WS).toContain("sellVerdictCopy={resolveSellVerdictCopy(sellVerdict, representativeCode)}");
-    expect(WS).toContain("verdict={resolveSellVerdictCopy(sellVerdict, representativeCode)}");
+    /** 🔵 MI-NEEDS-INFO-COPY-01 — 세 번째 인자(부족 항목 사실)가 더해졌다. 같은 식 · 같은 resolver 라는 명제는 그대로다. */
+    expect(WS).toContain("sellVerdictCopy={resolveSellVerdictCopy(sellVerdict, representativeCode, needsInfoFacts)}");
+    expect(WS).toContain("verdict={resolveSellVerdictCopy(sellVerdict, representativeCode, needsInfoFacts)}");
     /** 🔴 옛 직통 경로가 남아 있으면 그 화면만 「조건부 판매」로 되돌아간다. */
     expect(WS).not.toContain("FINAL_VERDICT_COPY[sellVerdict]");
   });
 
   it("②-b 🔴 요약 헤드라인도 **같은 함수** 를 쓴다", () => {
-    expect(PANEL).toContain("resolveSellVerdictCopy(sellerDecision.finalVerdict, representativeVerdict?.code ?? null)");
+    expect(PANEL).toContain(
+      "resolveSellVerdictCopy(sellerDecision.finalVerdict, representativeVerdict?.code ?? null, needsInfoFactsFromResponse(data))",
+    );
     /**
      * 🔴🔴 **단언을 «살아 있는 경로» 로 좁힌다 — 내 1차 단언이 너무 넓어 FAIL 했다.**
      *    `FINAL_VERDICT_COPY[sellerDecision.finalVerdict]` 는 `MiPanelView` 안에도 **셋** 있는데
@@ -132,7 +135,10 @@ describe("RMD §2 — 세 화면이 같은 resolver 를 쓴다(표시 불일치 
   });
 
   it("②-d 🔵 배선 1개 — 패널이 `representativeVerdict.code` 를 그대로 보고한다", () => {
-    expect(PANEL).toContain("onRepresentativeVerdictChange?.(data?.representativeVerdict?.code ?? null)");
+    /** 🔵 MI-NEEDS-INFO-COPY-01 — 같은 배선에 부족 항목 사실이 함께 실린다(코드는 그대로 보고). */
+    expect(PANEL).toContain(
+      "onRepresentativeVerdictChange?.(data?.representativeVerdict?.code ?? null, needsInfoFactsFromResponse(data))",
+    );
     expect(WS).toContain("onRepresentativeVerdictChange={handleRepresentativeVerdictChange}");
     /** 🔴 `MarketComparisonInput` 에 **합치지 않았다**(채널 분리 · CPO ⒜). */
     const at = PANEL.indexOf("export interface MarketComparisonInput");
