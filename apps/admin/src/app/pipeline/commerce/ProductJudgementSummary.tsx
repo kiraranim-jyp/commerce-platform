@@ -6,6 +6,9 @@ import {
   JUDGEMENT_SUMMARY_PRICE_LABEL,
   JUDGEMENT_SUMMARY_TITLE,
   buildDecisionCard,
+  buildDomesticComparisonView,
+  DOMESTIC_SELLER_STATUS_TEXT,
+  sellerStockText,
   type JudgementSummaryInput,
 } from "./judgement-summary";
 
@@ -26,6 +29,7 @@ import {
 export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Element | null {
   const rows = buildJudgementSummary(props);
   const card = buildDecisionCard(props);
+  const domestic = buildDomesticComparisonView(props.domesticFacts);
   if (rows.length === 0 && card.length === 0) return null;
 
   /** 🔴 숫자가 아니거나 유한하지 않으면 **금액을 만들지 않는다**(지어내기 0). */
@@ -107,6 +111,52 @@ export function ProductJudgementSummary(props: JudgementSummaryInput): JSX.Eleme
             </div>
           ))}
         </dl>
+      )}
+      {/**
+        * 🔵🔵 MI-DOMESTIC-VIEW-01(CPO 2026-12-31) — «국내 동일상품 비교». 확보한 후보 전체와 실제 가격 비교
+        *    대상을 가르고, 판매처마다 가격·확인 시점·판매 상태·제외 사유를 보여준다. 🔴 표시 전용(계산 0).
+        */}
+      {domestic != null && (
+        <details data-testid="domestic-comparison" className="mt-2 rounded border border-border/70 bg-background p-2">
+          <summary className="cursor-pointer text-[11px] font-medium text-text-primary">
+            <span data-testid="domestic-comparison-counts">
+              국내 동일상품 비교 — 확보한 후보 {domestic.candidateCount}곳 · 가격 확인 {domestic.pricedCount}곳 · 가격 비교 포함 {domestic.includedCount}곳
+              {domestic.unpricedCount > 0 ? ` · 가격 확인 불가 ${domestic.unpricedCount}곳` : ""}
+              {domestic.reviewCount > 0 ? ` · 검토 필요 ${domestic.reviewCount}곳` : ""}
+            </span>
+            <span data-testid="domestic-comparison-lowest" className="ml-1 text-text-secondary">
+              {domestic.lowestKrw != null
+                ? `· 확인된 국내 최저가 ${formatKrw(domestic.lowestKrw)}`
+                : "· 가격 비교에 쓸 국내 가격이 아직 없습니다"}
+            </span>
+          </summary>
+          <ul className="mt-1.5 space-y-1">
+            {domestic.rows.map((r, i) => (
+              <li key={`${r.status}-${r.name}-${i}`} data-testid="domestic-seller-row" data-status={r.status} className="text-[11px] text-text-secondary">
+                <span className="font-medium text-text-primary">
+                  {r.url ? (
+                    <a href={r.url} target="_blank" rel="noopener noreferrer" className="underline">{r.name}</a>
+                  ) : (
+                    r.name
+                  )}
+                </span>
+                {" · "}
+                {r.priceKrw != null && r.priceKrw > 0 ? formatKrw(r.priceKrw) : "가격 확인 안 됨"}
+                {r.checkedAt ? ` · ${new Date(r.checkedAt).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })} 확인` : ""}
+                {r.status !== "ACCESS_BLOCKED" && r.status !== "NO_PRICE" ? ` · ${sellerStockText(r.soldOut)}` : ""}
+                {" — "}
+                <span className={r.status === "INCLUDED" ? "text-text-primary" : "text-amber-700"}>
+                  {DOMESTIC_SELLER_STATUS_TEXT[r.status]}
+                  {r.reason && r.status !== "ACCESS_BLOCKED" && r.status !== "NO_PRICE" ? `(${r.reason})` : ""}
+                  {r.status === "ACCESS_BLOCKED" || r.status === "NO_PRICE" ? ` — ${r.reason}` : ""}
+                </span>
+              </li>
+            ))}
+            {domestic.includedNotListed > 0 && (
+              <li className="text-[11px] text-text-tertiary">가격 비교 포함 판매처 {domestic.includedNotListed}곳 더 있음</li>
+            )}
+          </ul>
+        </details>
       )}
       {(props.unreflectedArrivalCosts ?? []).length > 0 && (
         <p data-testid="judgement-summary-unreflected-costs" className="mt-1 text-[11px] text-text-secondary">

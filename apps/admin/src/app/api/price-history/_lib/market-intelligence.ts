@@ -636,9 +636,20 @@ export async function computeMarketIntelligence(
       return null;
     }
   };
+  /**
+   * 🔵 MI-DOMESTIC-VIEW-01(CPO 2026-12-31) — 판매처별 «보여줄 사실»(URL · 가격 · 확인 시점 · 판매 상태).
+   *    🔴 표시 전용이다 — 집계·판정 입력이 아니고, 사유를 고른 그 레코드의 값을 그대로 싣는다(추정 0).
+   */
+  const domesticSameDetail = new Map<string, { url: string | null; priceKrw: number | null; checkedAt: string | null; soldOut: boolean | null }>();
+  const noteDomesticSameDetail = (d: string, url: string | null | undefined, priceKrw: number | null | undefined, checkedAt: string | null | undefined, soldOut: boolean | null | undefined) => {
+    if (!domesticSameDetail.has(d)) domesticSameDetail.set(d, { url: url ?? null, priceKrw: priceKrw ?? null, checkedAt: checkedAt ?? null, soldOut: soldOut ?? null });
+  };
   const noteLinkExcluded = (record: (typeof domesticShopHistory)[number], reason: string) => {
     const d = linkRecordDomain(record.sourceProductUrl);
-    if (d && !linkExcludedSameDomains.has(d)) linkExcludedSameDomains.set(d, reason);
+    if (d && !linkExcludedSameDomains.has(d)) {
+      linkExcludedSameDomains.set(d, reason);
+      noteDomesticSameDetail(d, record.sourceProductUrl, record.priceKrw, record.checkedAt, record.soldOut);
+    }
   };
   for (const record of domesticShopHistory) {
     const tier = record.sourceRefId ? tierBySourceId.get(record.sourceRefId) : undefined;
@@ -815,11 +826,13 @@ export async function computeMarketIntelligence(
   );
   const accessBlockedBySource = await loadDomesticSourceAccessBlocked([...new Set(sameLinksWithoutPrice.map((l) => l.sourceId))]);
   const domesticSameWithoutPriceByDomain = new Map<string, "ACCESS_BLOCKED" | "NO_PRICE">();
+  const domesticSameWithoutPriceUrl = new Map<string, string | null>();
   for (const l of sameLinksWithoutPrice) {
     const d = linkRecordDomain(l.externalUrl);
     if (!d) continue;
     const state = accessBlockedBySource.get(l.sourceId) ? "ACCESS_BLOCKED" : "NO_PRICE";
     if (domesticSameWithoutPriceByDomain.get(d) !== "ACCESS_BLOCKED") domesticSameWithoutPriceByDomain.set(d, state);
+    if (!domesticSameWithoutPriceUrl.has(d)) domesticSameWithoutPriceUrl.set(d, l.externalUrl ?? null);
   }
   const overseasEvidence: {
     domain: string;
@@ -1153,7 +1166,10 @@ export async function computeMarketIntelligence(
         domain: e.domain,
         reason: transientEligibility,
       });
-      if ((e.priceTier === "EXACT" || e.priceTier === "COMPARISON") && !excludedDomesticSameDomains.has(e.domain)) excludedDomesticSameDomains.set(e.domain, transientEligibility);
+      if ((e.priceTier === "EXACT" || e.priceTier === "COMPARISON") && !excludedDomesticSameDomains.has(e.domain)) {
+        excludedDomesticSameDomains.set(e.domain, transientEligibility);
+        noteDomesticSameDetail(e.domain, e.discoveredUrl.trim(), e.priceKrw, e.observedAt, e.soldOut);
+      }
       geminiPricedCount.domesticAggregationExcludedBySourceEligibility += 1;
       geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] =
         (geminiPricedCount.domesticAggregationExcludedBySourceEligibilityReason[transientEligibility] ?? 0) + 1;
@@ -1184,7 +1200,12 @@ export async function computeMarketIntelligence(
         domain: e.domain,
         reason: `BASIS_${e.domesticAggregationBasis}`,
       });
-      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") { if (!excludedDomesticSameDomains.has(e.domain)) excludedDomesticSameDomains.set(e.domain, `BASIS_${e.domesticAggregationBasis}`); }
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") {
+        if (!excludedDomesticSameDomains.has(e.domain)) {
+          excludedDomesticSameDomains.set(e.domain, `BASIS_${e.domesticAggregationBasis}`);
+          noteDomesticSameDetail(e.domain, e.discoveredUrl.trim(), e.priceKrw, e.observedAt, e.soldOut);
+        }
+      }
       geminiPricedCount.domesticAggregationExcluded += 1;
       geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] =
         (geminiPricedCount.domesticAggregationExcludedByBasis[e.domesticAggregationBasis] ?? 0) + 1;
@@ -1197,7 +1218,12 @@ export async function computeMarketIntelligence(
      */
     if (e.observedAt != null && !isDomesticObservationFresh(e.observedAt, freshnessNow)) {
       domesticPriceEligibility.excluded.push({ url: e.discoveredUrl.trim(), domain: e.domain, reason: "STALE_OVER_30_DAYS" });
-      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") { if (!excludedDomesticSameDomains.has(e.domain)) excludedDomesticSameDomains.set(e.domain, "STALE_OVER_30_DAYS"); }
+      if (e.priceTier === "EXACT" || e.priceTier === "COMPARISON") {
+        if (!excludedDomesticSameDomains.has(e.domain)) {
+          excludedDomesticSameDomains.set(e.domain, "STALE_OVER_30_DAYS");
+          noteDomesticSameDetail(e.domain, e.discoveredUrl.trim(), e.priceKrw, e.observedAt, e.soldOut);
+        }
+      }
       geminiPricedCount.domesticAggregationExcluded += 1;
       continue;
     }
@@ -1942,7 +1968,7 @@ export async function computeMarketIntelligence(
   /** 🔵 MI-DOMESTIC-STATE-01 — 가격 없는 동일상품 링크(제외·집계된 판매처는 뺀다 · 한 판매처는 한 상태). */
   const domesticSameWithoutPriceList = [...domesticSameWithoutPriceByDomain]
     .filter(([d]) => !eligibleDomesticDomains.has(d) && !excludedDomesticSameDomains.has(d))
-    .map(([domain, state]) => ({ domain, state }));
+    .map(([domain, state]) => ({ domain, state, url: domesticSameWithoutPriceUrl.get(domain) ?? null }));
   const representativeVerdictWorded: typeof representativeVerdict =
     [...excludedDomesticSameDomains.keys()].some((d) => !eligibleDomesticDomains.has(d)) && representativeVerdict.reasons.includes(NO_DOMESTIC_SAME_FOUND_REASON)
       ? {
@@ -2672,7 +2698,7 @@ export async function computeMarketIntelligence(
      */
     domesticSameExcluded: [...excludedDomesticSameDomains]
       .filter(([domain]) => !eligibleDomesticDomains.has(domain))
-      .map(([domain, reason]) => ({ domain, reason })),
+      .map(([domain, reason]) => ({ domain, reason, ...(domesticSameDetail.get(domain) ?? { url: null, priceKrw: null, checkedAt: null, soldOut: null }) })),
     /** 🔵 MI-DOMESTIC-STATE-01 — 동일상품 링크는 있는데 가격이 없는 판매처(ACCESS_BLOCKED · NO_PRICE). */
     domesticSameWithoutPrice: domesticSameWithoutPriceList,
     /**
