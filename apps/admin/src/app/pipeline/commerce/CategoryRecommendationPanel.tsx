@@ -5,6 +5,7 @@ import type { CategoryCandidate, CategorySelection } from "@commerce/category";
 import { CategoryCandidateCard, candidateStars } from "./CategoryCandidateCard";
 import { CategoryTreeBrowser } from "./CategoryTreeBrowser";
 import { fetchCoupangCategoryTree, fetchNaverCategoryTree } from "./category-tree-adapters";
+import { CATEGORY_TOP_N, pickAutoCategory } from "./category-auto-pick";
 
 /** A-12.3-P0-4(CPO 3차 지시 — regression 수정: "AI 추천 → 항상 표시 / 검색 →
  * 결과 리스트까지 항상 동작 / 이 둘은 대체관계가 아니라 항상 동시에 존재해야
@@ -138,7 +139,10 @@ export function CategoryRecommendationPanel({
       if (a.isVerifiedPlatformCode !== b.isVerifiedPlatformCode) return a.isVerifiedPlatformCode ? -1 : 1;
       return b.confidence - a.confidence;
     })
-    .slice(0, 3);
+    // 🔵 CATEGORY-AUTO-PICK-01(CEO 2027-01-01) — 「후보군 가장 비슷한 5개 정도」 ⟹ 3 → 5.
+    .slice(0, CATEGORY_TOP_N);
+  /** 🔵 CATEGORY-AUTO-PICK-01 — 자동 추천 한 개(없으면 아래 후보 목록 → 직접 찾기). */
+  const autoPick = pickAutoCategory(topCandidates, { isCoupang, resolverDecision: resolverDecision?.decision ?? null });
   const verifiedCandidates = topCandidates.filter((c) => c.isVerifiedPlatformCode);
   const unverified = topCandidates.filter((c) => !c.isVerifiedPlatformCode);
   const recommendedCandidates = unverified.filter((c) => c.confidence >= 0.6);
@@ -176,6 +180,28 @@ export function CategoryRecommendationPanel({
                 </button>
               )}
             </div>
+
+            {autoPick && !isConfirmed && (
+              <div data-testid="category-auto-pick" className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-green-300 bg-green-50 px-3 py-2">
+                <div className="min-w-0">
+                  <p className="text-[11px] font-medium text-green-700">✅ 자동 추천</p>
+                  <p className="text-sm font-medium text-text-primary">{autoPick.path.join(" > ")}</p>
+                </div>
+                <button
+                  type="button"
+                  data-testid="category-auto-pick-apply"
+                  onClick={() => onSelect(autoPick)}
+                  className="shrink-0 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white hover:bg-primary-hover"
+                >
+                  이걸로 선택
+                </button>
+              </div>
+            )}
+            {!autoPick && !isConfirmed && topCandidates.length > 0 && (
+              <p data-testid="category-auto-pick-none" className="mt-2 text-[11px] text-text-tertiary">
+                하나로 정하기 어려워 가장 비슷한 후보 {topCandidates.length}개를 보여드립니다 — 맞는 게 없으면 아래 「카테고리 목록에서 직접 찾기」로 고르세요.
+              </p>
+            )}
 
             {resolverDecision?.decision === "REJECT" && (
               <div className="mt-2 rounded-md border border-warning bg-warning-soft p-3 text-xs text-warning">
