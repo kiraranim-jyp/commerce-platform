@@ -151,9 +151,13 @@ const PRODUCT_TYPE_KEYWORDS: { type: string; terms: string[] }[] = [
      의복 주장이 아니다 — 국내 채널 분류가 폴로/긴팔티를 티셔츠 아래 두고, 그 키의
      expect/conflict 가 우리가 필요한 바로 그 값이다. 새 키를 만들면 DOMAIN_PROFILES
      에 짝을 더해야 하고 회귀 면적이 넓어진다(그쪽은 P2-5a-2 의 테니스 항목이다). */
+  /* 🔵 CATEGORY-QUALITY-01(CEO 2027-01-01) — sweatshirt 는 니트가 아니라 «맨투맨» 이다.
+     니트로 읽으면 세 커머스 모두 맨투맨보다 니트·가디건을 먼저 추천했다(운영 실측 644db3b8).
+     「long sleeve sweatshirt」가 티셔츠로 먼저 잡히지 않게 티셔츠보다 «앞» 에 둔다. */
+  { type: "맨투맨", terms: ["sweatshirt", "crewneck", "crew neck", "맨투맨"] },
   { type: "티셔츠", terms: ["t-shirt", "tshirt", "tee", "long sleeve", "polo"] },
   { type: "아우터", terms: ["jacket", "coat", "parka", "outerwear"] },
-  { type: "니트", terms: ["sweater", "jumper", "knit", "cardigan", "sweatshirt"] },
+  { type: "니트", terms: ["sweater", "jumper", "knit", "cardigan"] },
   { type: "바지", terms: ["pants", "trousers", "jeans", "leggings", "denim"] },
   // N-E7(CEO 실측 버그) — 영어 "skirt"만 있어서 프랑스 브랜드 원본 데이터의
   // "jupe"(불어 스커트)를 놓쳤다. keyword-rules.ts의 Skirt 타입과 같은 이유로

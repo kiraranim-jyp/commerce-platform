@@ -62,14 +62,11 @@ describe("generateNaverCategoryCandidates", () => {
     expect(candidates.some((c) => c.categoryId === "50000002")).toBe(false);
   });
 
-  it("아동 신호가 있는 상품이 성인 대상 카테고리보다 항상 높은 점수를 받는다", () => {
+  it("아동 신호가 있는 상품 — 아동 경로 후보가 있으면 성인 대상 카테고리는 후보에서 빠진다(CATEGORY-QUALITY-01)", () => {
     const product = makeProduct();
     const candidates = generateNaverCategoryCandidates(product, LEAF_CATEGORIES, 5);
-    const kidsCandidate = candidates.find((c) => c.categoryId === "50000349");
-    const adultCandidate = candidates.find((c) => c.categoryId === "50024239");
-    expect(kidsCandidate).toBeDefined();
-    expect(adultCandidate).toBeDefined();
-    expect(kidsCandidate!.score).toBeGreaterThan(adultCandidate!.score);
+    expect(candidates.find((c) => c.categoryId === "50000349")).toBeDefined();
+    expect(candidates.find((c) => c.categoryId === "50024239")).toBeUndefined();
   });
 
   it("전자제품(무선 이어버즈)은 SmartStore 플로우 개선 STEP1 이후 가전/디지털 카테고리로 정확히 매칭된다", () => {
@@ -114,5 +111,36 @@ describe("generateNaverCategoryCandidates", () => {
     const product = makeProduct();
     const candidates = generateNaverCategoryCandidates(product, LEAF_CATEGORIES, 1);
     expect(candidates.length).toBeLessThanOrEqual(1);
+  });
+});
+
+/** 🔵 CATEGORY-QUALITY-01(CEO 2027-01-01) — 운영 실측(644db3b8 아동 맨투맨)에서 나온 엉뚱한 후보를 재현한다. */
+describe("CATEGORY-QUALITY-01 — 아동 맨투맨", () => {
+  const LEAVES: NaverLeafCategory[] = [
+    { id: "k1", wholeCategoryName: "출산/육아>유아동의류>맨투맨/후드티" },
+    { id: "k2", wholeCategoryName: "출산/육아>유아동의류>니트/스웨터" },
+    { id: "g1", wholeCategoryName: "스포츠/레저>골프>골프의류>니트" },
+    { id: "s1", wholeCategoryName: "스포츠/레저>스키/보드>보드복>후드티" },
+    { id: "c1", wholeCategoryName: "생활/건강>자동차용품>익스테리어용품>후드핀" },
+    { id: "p1", wholeCategoryName: "생활/건강>반려동물>고양이 배변용품>후드형화장실" },
+    { id: "w1", wholeCategoryName: "패션의류>여성의류>맨투맨/스웨트셔츠" },
+  ];
+  const sweat = () =>
+    makeProduct({
+      sourceUrl: "https://www.bobochoses.com/products/mush-monster-duo-sweatshirt",
+      title: field("Mush Monster Duo sweatshirt"),
+      brand: field("Bobo Choses"),
+      description: field("Kids cotton sweatshirt"),
+      breadcrumbPath: ["Kids", "Sweatshirts"],
+      shopifyTags: "kids,sweatshirt",
+      shopifyProductType: "Sweatshirt",
+    } as Partial<CanonicalProduct>);
+  it("Q-1 1순위는 유아동 맨투맨 · 니트보다 앞선다", () => {
+    const c = generateNaverCategoryCandidates(sweat(), LEAVES, 5);
+    expect(c[0]!.categoryId).toBe("k1");
+  });
+  it("Q-2 후드핀 · 고양이 화장실 · 골프니트 · 보드복 · 성인 여성의류는 후보에 없다", () => {
+    const ids = generateNaverCategoryCandidates(sweat(), LEAVES, 5).map((x) => x.categoryId);
+    for (const bad of ["g1", "s1", "c1", "p1", "w1"]) expect(ids).not.toContain(bad);
   });
 });

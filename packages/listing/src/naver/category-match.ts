@@ -1,4 +1,4 @@
-import { getProductTypeExpectKeywords, resolveProductSignals, scoreCategoryCandidate } from "@commerce/category";
+import { detectCategoryProfile, fitCategoryPath, getProductTypeExpectKeywords, resolveProductSignals, scoreCategoryCandidate } from "@commerce/category";
 import type { CanonicalProduct, CommerceCategoryPathResult } from "@commerce/shared";
 
 /**
@@ -85,5 +85,13 @@ export function generateNaverCategoryCandidates(
   }
 
   scored.sort((a, b) => b.score - a.score);
+  /* 🔵 CATEGORY-QUALITY-01(CEO 2027-01-01) — 상품의 카테고리(예: 아동의류)를 알고 있고 그 경로에 맞는 후보가
+     «하나라도» 있으면, 경로에 그 흔적이 없는 후보는 뺀다. 전에는 「자동차용품 > 후드핀」·「반려동물 > 후드형화장실」이
+     단어 하나(「후드」)만 같아서 아동 상품 후보 5개에 같이 섰다. 맞는 후보가 하나도 없으면 그대로 둔다(정보 부족을 오답으로 만들지 않는다). */
+  const detection = detectCategoryProfile(signals);
+  if (detection) {
+    const fits = scored.filter((c) => fitCategoryPath(detection.profile, c.categoryPath.join(" ")).fit === "MATCH");
+    if (fits.length > 0) return fits.slice(0, limit);
+  }
   return scored.slice(0, limit);
 }
