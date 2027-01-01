@@ -19,6 +19,7 @@ import type {
   PlatformId,
 } from "@commerce/shared";
 import { isOriginalPriceUsable } from "@commerce/shared";
+import { buildProductIdentityDna } from "@commerce/shared";
 /* P0-A.29-C — 육안 비교 카드에 넘길 «대표 이미지». 셀러가 누끼본을 골랐으면 그것을,
    아니면 원본을 돌려주는 기존 함수를 그대로 쓴다(선택 규칙을 여기서 다시 쓰지 않는다). */
 import { getSelectedImageUrl } from "@commerce/shared";
@@ -2163,6 +2164,8 @@ export function CommerceWorkspace({
       }),
     [judgementSummary, marketComparison?.rows, marketComparison?.domesticPriceEvidence, product],
   );
+  /** 🔵 SELLER-PRODUCT-HEADER-01 — 원본 상품 카드(품번은 sku → 판정이 쓰는 DNA 품번 순). */
+  const productHeader = useMemo(() => productHeaderView(product, buildProductIdentityDna(product).brandModelCode), [product]);
   /** 🔵 SELLER-PRICE-BOARD-01 — 「상세 근거 보기」 접힘. 근거로 이동하는 버튼이 눌리면 연다. */
   const [sellerDetailOpen, setSellerDetailOpen] = useState(false);
   /** 🔵 SELLER-PRICE-GUIDE-01 — 카드 아래 가이드 두 줄(가져오면 얼마? · 이 가격에 팔아도 될까?). */
@@ -3876,7 +3879,7 @@ export function CommerceWorkspace({
         *    커머스 탭 맨 위에 판단 블록이 서지 않게 하는 그 조건이다.
         */}
       {/** 🔵 SELLER-PRICE-BOARD-01(CEO 2026-12-31) — 셀러는 가격 비교만 먼저 본다. 나머지는 「상세 근거 보기」 안이다. */}
-      {workSurface !== "CHANNEL" && <SellerProductHeader view={productHeaderView(product)} />}
+      {workSurface !== "CHANNEL" && <SellerProductHeader view={productHeader} />}
       {workSurface !== "CHANNEL" && judgementSummary && (
         <SellerPriceBoard
           board={sellerPriceBoard}

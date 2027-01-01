@@ -39,6 +39,8 @@ describe("SELLER-PRODUCT-HEADER-01", () => {
     expect(v.priceText).toBeNull();
     expect(v.imageUrl).toBeNull();
     expect(productHeaderView({ ...product, price: f({ amount: 88000, currency: "KRW" }) }).priceText).toBe("₩88,000");
+    expect(productHeaderView({ ...product, sku: f("") }, "B226AC042").sku).toBe("B226AC042");
+    expect(productHeaderView({ ...product, sku: f("") }, null).sku).toBeNull();
   });
   it("H-3 마운트 — 「확인 안 됨」과 원본 링크", async () => {
     // @ts-expect-error act flag

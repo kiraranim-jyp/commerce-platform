@@ -19,7 +19,14 @@ export interface ProductHeaderView {
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
-export function productHeaderView(p: Pick<CanonicalProduct, "images" | "title" | "brand" | "sku" | "price" | "sourceUrl">): ProductHeaderView {
+/**
+ * `codeFallback` — 🔴 원상품 품번은 칸이 둘이다(화면 `sku` ↔ 판정 `buildProductIdentityDna().brandModelCode`).
+ *    `sku` 가 비면 판정이 실제로 쓰는 품번을 보여준다(값을 만들지 않는다).
+ */
+export function productHeaderView(
+  p: Pick<CanonicalProduct, "images" | "title" | "brand" | "sku" | "price" | "sourceUrl">,
+  codeFallback?: string | null,
+): ProductHeaderView {
   const rep = p.images?.find((i) => i.isRepresentative) ?? p.images?.[0] ?? null;
   const amount = p.price?.value?.amount;
   const currency = p.price?.value?.currency;
@@ -33,7 +40,7 @@ export function productHeaderView(p: Pick<CanonicalProduct, "images" | "title" |
     imageUrl: rep ? (rep.processedUrl ?? rep.originalUrl ?? null) : null,
     title: text(p.title?.value),
     brand: text(p.brand?.value),
-    sku: text(p.sku?.value),
+    sku: text(p.sku?.value) ?? text(codeFallback),
     priceText:
       typeof amount === "number" && amount > 0 && currency
         ? currency === "KRW"
