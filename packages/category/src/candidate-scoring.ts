@@ -43,6 +43,9 @@ const T_SHIRT_EXPECT = ["티셔츠"];
 const DRESS_EXPECT = ["원피스"];
 const OUTER_EXPECT = ["아우터", "자켓", "코트"];
 const KNIT_EXPECT = ["니트", "가디건", "맨투맨", "스웨트", "후드"];
+/** 🔵 CATEGORY-QUALITY-01 — 맨투맨(sweatshirt). 채널마다 «맨투맨티»(롯데ON) · «맨투맨티셔츠»(쿠팡) ·
+ *    «맨투맨/후드티»(스마트스토어 유아동) 로 부른다. 🔴 「후드」는 넣지 않는다 — 후드핀(자동차)·후드형 화장실(반려동물)이 통과했다. */
+const SWEAT_EXPECT = ["맨투맨", "스웨트"];
 const PANTS_EXPECT = ["바지", "팬츠", "청바지", "레깅스"];
 const SKIRT_EXPECT = ["스커트"];
 const SWIMWEAR_EXPECT = ["수영복"];
@@ -117,6 +120,7 @@ const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   티셔츠: { expect: T_SHIRT_EXPECT, conflict: APPAREL_CONFLICT },
   아우터: { expect: OUTER_EXPECT, conflict: APPAREL_CONFLICT },
   니트: { expect: KNIT_EXPECT, conflict: APPAREL_CONFLICT },
+  맨투맨: { expect: SWEAT_EXPECT, conflict: APPAREL_CONFLICT },
   바지: { expect: PANTS_EXPECT, conflict: APPAREL_CONFLICT },
   스커트: { expect: SKIRT_EXPECT, conflict: APPAREL_CONFLICT },
   수영복: { expect: SWIMWEAR_EXPECT, conflict: APPAREL_CONFLICT },

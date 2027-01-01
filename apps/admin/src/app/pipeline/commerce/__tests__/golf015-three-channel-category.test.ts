@@ -278,17 +278,19 @@ describe("GOLF-01.5 축 B ③ 두 카테고리는 섞이지 않는다 — 역방
 describe("GOLF-01.5 축 B ④ 아동의류 무회귀 — 실상품으로 대조", () => {
   it("🔴 상품유형·판정 근거가 그대로다", () => {
     const signals = resolveProductSignals(kidsSweatshirt());
-    expect(signals.productType).toBe("니트");
+    // 🔵 CATEGORY-QUALITY-01(CEO 2027-01-01) — sweatshirt 는 «맨투맨» 이다(전에는 니트로 읽어 니트·가디건이 먼저 추천됐다).
+    expect(signals.productType).toBe("맨투맨");
     expect(signals.ageGroup).toBe("kids");
     expect(getProductTypeExpectKeywords("니트")).toEqual(["니트", "가디건", "맨투맨", "스웨트", "후드"]);
+    expect(getProductTypeExpectKeywords("맨투맨")).toEqual(["맨투맨", "스웨트"]);
   });
 
   it("🔴 SmartStore 후보와 점수가 그대로다(1순위 유아동 맨투맨/후드티 100점)", () => {
     const candidates = generateNaverCategoryCandidates(kidsSweatshirt(), NAVER_LEAVES, 5);
     expect(candidates[0]!.categoryPath).toEqual(["출산/육아", "유아동의류", "맨투맨/후드티"]);
     expect(candidates[0]!.score).toBe(100);
-    expect(candidates[1]!.categoryPath).toEqual(["패션의류", "여성의류", "맨투맨/스웨트셔츠"]);
-    expect(candidates[1]!.score).toBe(65);
+    // 🔵 CATEGORY-QUALITY-01 — 아동 경로 후보가 있으면 아동 표시가 없는 후보(성인 여성의류)는 빠진다.
+    expect(candidates.every((c) => c.categoryPath.join(" ").includes("유아동"))).toBe(true);
   });
 
   it("🔴 LotteON 판정과 1순위가 그대로다", () => {
@@ -300,7 +302,7 @@ describe("GOLF-01.5 축 B ④ 아동의류 무회귀 — 실상품으로 대조"
 
   it("🔴 골프 어휘는 «맨 뒤»에 붙어 있다 — 기존 유형을 하나라도 맞히는 상품은 골프에 도달하지 못한다", () => {
     // findMatch()는 표 순서대로 첫 매치를 채택한다. "driver"가 들어간 아동 상품을
-    // 일부러 만들어도 상품유형은 여전히 기존 판정(니트)이어야 한다.
+    // 일부러 만들어도 상품유형은 여전히 기존 판정(맨투맨 · CATEGORY-QUALITY-01 전에는 니트)이어야 한다.
     const signals = resolveProductSignals(
       makeProduct({
         title: field("Kids sweatshirt with driver print"),
@@ -308,6 +310,6 @@ describe("GOLF-01.5 축 B ④ 아동의류 무회귀 — 실상품으로 대조"
         description: field("Cotton sweatshirt."),
       } as Partial<CanonicalProduct>),
     );
-    expect(signals.productType).toBe("니트");
+    expect(signals.productType).toBe("맨투맨");
   });
 });
