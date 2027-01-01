@@ -144,3 +144,29 @@ describe("CATEGORY-QUALITY-01 — 아동 맨투맨", () => {
     for (const bad of ["g1", "s1", "c1", "p1", "w1"]) expect(ids).not.toContain(bad);
   });
 });
+
+/** 🔵 CATEGORY-QUALITY-02 — 운영 실측: 스마트스토어 트리에는 맨투맨 리프가 없다(후보 0개였다). */
+describe("CATEGORY-QUALITY-02 — 맨투맨 자리가 없는 트리", () => {
+  const LEAVES: NaverLeafCategory[] = [
+    { id: "k-tee", wholeCategoryName: "출산/육아>유아동의류>티셔츠" },
+    { id: "k-knit", wholeCategoryName: "출산/육아>유아동의류>니트/스웨터" },
+    { id: "a-tee", wholeCategoryName: "패션의류>여성의류>티셔츠" },
+    { id: "c1", wholeCategoryName: "생활/건강>자동차용품>익스테리어용품>후드핀" },
+  ];
+  const sweat = () =>
+    makeProduct({
+      sourceUrl: "https://www.bobochoses.com/products/mush-monster-duo-sweatshirt",
+      title: field("Mush Monster Duo sweatshirt"),
+      brand: field("Bobo Choses"),
+      description: field("Kids cotton sweatshirt"),
+      breadcrumbPath: ["Kids", "Sweatshirts"],
+      shopifyTags: "kids,sweatshirt",
+      shopifyProductType: "Sweatshirt",
+    } as Partial<CanonicalProduct>);
+  it("Q-3 후보가 0개가 되지 않는다 — 유아동 티셔츠가 가까운 자리로 1순위", () => {
+    const c = generateNaverCategoryCandidates(sweat(), LEAVES, 5);
+    expect(c[0]?.categoryId).toBe("k-tee");
+    expect(c.map((x) => x.categoryId)).not.toContain("a-tee");
+    expect(c.map((x) => x.categoryId)).not.toContain("c1");
+  });
+});

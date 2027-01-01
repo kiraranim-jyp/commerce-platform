@@ -282,7 +282,7 @@ describe("GOLF-01.5 축 B ④ 아동의류 무회귀 — 실상품으로 대조"
     expect(signals.productType).toBe("맨투맨");
     expect(signals.ageGroup).toBe("kids");
     expect(getProductTypeExpectKeywords("니트")).toEqual(["니트", "가디건", "맨투맨", "스웨트", "후드"]);
-    expect(getProductTypeExpectKeywords("맨투맨")).toEqual(["맨투맨", "스웨트"]);
+    expect(getProductTypeExpectKeywords("맨투맨")).toEqual(["맨투맨", "스웨트", "티셔츠"]);
   });
 
   it("🔴 SmartStore 후보와 점수가 그대로다(1순위 유아동 맨투맨/후드티 100점)", () => {

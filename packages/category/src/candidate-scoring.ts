@@ -17,11 +17,23 @@ interface DomainProfile {
   expect: string[];
   /** 카테고리 이름/경로에 이 중 하나라도 있으면 명백히 다른 도메인 — 즉시 감점(Reject 후보). */
   conflict: string[];
+  /**
+   * 🔵 CATEGORY-QUALITY-02 — 정확한 자리가 없는 채널에서 쓰는 «가까운» 자리(90점 · expect 95점보다 낮다).
+   *    운영 실측: 스마트스토어 트리(리프 5,010)에는 맨투맨·스웨트 리프가 없어 후보가 0개가 됐다.
+   */
+  fallbackExpect?: string[];
 }
 
 /** 어느 상품유형이든 절대 섞이면 안 되는 식품/음료 계열 — 이번 사고(베갯잇→
  * 원두커피믹스)의 정확한 재현 방지 대상. 의류/신발/가방/모자/완구/홈/뷰티 중
  * 어디에도 식품 카테고리가 정답일 수 없다. */
+/**
+ * 🔵 CATEGORY-QUALITY-02(CEO 2027-01-01) — 「이전 구조의 추천은 가지 말고 신규부터」.
+ *    카테고리 추천 규칙 버전. 저장된 추천(categoryRecommendationCache)이 이 값과 다르면 재사용하지 않는다.
+ *    🔴 상품유형·기대어휘·후보 거르기 규칙을 바꾸면 이 값을 올린다.
+ */
+export const CATEGORY_RULES_VERSION = "2027-01-01.q2";
+
 const FOOD_KEYWORDS = ["식품", "커피", "차류", "음료", "과자", "라면", "주류", "건강식품", "시리얼", "분유", "간식"];
 
 const APPAREL_CONFLICT = [...FOOD_KEYWORDS, "가전", "침구", "완구", "신발", "가방"];
@@ -120,7 +132,7 @@ const DOMAIN_PROFILES: Record<string, DomainProfile> = {
   티셔츠: { expect: T_SHIRT_EXPECT, conflict: APPAREL_CONFLICT },
   아우터: { expect: OUTER_EXPECT, conflict: APPAREL_CONFLICT },
   니트: { expect: KNIT_EXPECT, conflict: APPAREL_CONFLICT },
-  맨투맨: { expect: SWEAT_EXPECT, conflict: APPAREL_CONFLICT },
+  맨투맨: { expect: SWEAT_EXPECT, fallbackExpect: ["티셔츠"], conflict: APPAREL_CONFLICT },
   바지: { expect: PANTS_EXPECT, conflict: APPAREL_CONFLICT },
   스커트: { expect: SKIRT_EXPECT, conflict: APPAREL_CONFLICT },
   수영복: { expect: SWIMWEAR_EXPECT, conflict: APPAREL_CONFLICT },
@@ -157,7 +169,8 @@ const DOMAIN_PROFILES: Record<string, DomainProfile> = {
  * 어긋난다). productType이 이 표에 없으면 undefined — 호출자는 트리 탐색을
  * 생략해야 한다(추측 금지). */
 export function getProductTypeExpectKeywords(productType: string): string[] | undefined {
-  return DOMAIN_PROFILES[productType]?.expect;
+  const profile = DOMAIN_PROFILES[productType];
+  return profile ? [...profile.expect, ...(profile.fallbackExpect ?? [])] : undefined;
 }
 
 export interface CategoryScoreResult {
@@ -297,6 +310,14 @@ export function scoreCategoryCandidate(
     return applyDemographicAdjustment({
       score: 95,
       reason: `카테고리 이름에 "${expectHit}"가 있어 상품유형("${signals.productType}")과 일치합니다.`,
+      conflict: false,
+    });
+  }
+  const fallbackHit = profile.fallbackExpect?.find((kw) => nameText.includes(kw));
+  if (fallbackHit) {
+    return applyDemographicAdjustment({
+      score: 90,
+      reason: `카테고리 이름에 "${fallbackHit}"가 있어 상품유형("${signals.productType}")과 가까운 분류입니다.`,
       conflict: false,
     });
   }

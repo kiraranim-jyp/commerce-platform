@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth/require-user";
-import { buildResolverBiasedQuery, resolveProductSignals, ruleBasedCategoryProvider } from "@commerce/category";
+import { buildResolverBiasedQuery, CATEGORY_RULES_VERSION, resolveProductSignals, ruleBasedCategoryProvider } from "@commerce/category";
 import type { CanonicalProduct } from "@commerce/shared";
 import { getCoupangCredentials } from "../../../coupang/_lib/env";
 import { resolveCategoryV3 } from "../../../coupang/_lib/category-resolver-v3";
@@ -55,7 +55,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   // 자동으로는 아무 것도 하지 않는다. PENDING은 동시 호출 잠금 역할이고, FAILED는
   // 사용자가 명시적으로 재시도할 때만 다시 시도한다(자동 재시도 금지).
   const existing = product.categoryRecommendationCache;
-  if (existing && existing.sourceUrlKey === sourceUrlKey) {
+  if (existing && existing.sourceUrlKey === sourceUrlKey && existing.rulesVersion === CATEGORY_RULES_VERSION) {
     // P-13C-2 NEXT Sprint 1(CPO 감사 지시) — 이 분기는 현재 page.tsx 배선상
     // 실행되지 않는다(스냅샷당 이 라우트를 1회만 호출), 그래도 cache를
     // 응답에 실어서 향후 재호출 경로가 생겨도 응답 계약이 항상 일관되게 한다.
@@ -65,14 +65,14 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   // ② — 동일 상품(정규화된 sourceUrl 동일)의 다른 스냅샷에 READY 캐시가 있으면
   // 그대로 복사한다. 외부 API를 다시 부르지 않는다(CPO 옵션 2 결정).
   const reusable = await findReadyCategoryRecommendationCache(sourceUrlKey, id);
-  if (reusable) {
+  if (reusable && reusable.rulesVersion === CATEGORY_RULES_VERSION) {
     const cache = { ...reusable, sourceUrlKey };
     const saved = await persistCache(snapshot, { ...product, categoryRecommendationCache: cache }, workspaceId);
     return NextResponse.json({ ok: saved.ok, status: "READY", reused: true, cache });
   }
 
   // ③ — PENDING을 먼저 저장해서 잠근 뒤에만 외부 API를 부른다.
-  await persistCache(snapshot, { ...product, categoryRecommendationCache: { sourceUrlKey, status: "PENDING" } }, workspaceId);
+  await persistCache(snapshot, { ...product, categoryRecommendationCache: { sourceUrlKey, rulesVersion: CATEGORY_RULES_VERSION, status: "PENDING" } }, workspaceId);
 
   const credentials = await getCoupangCredentials();
   if (!credentials) {
@@ -95,6 +95,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
     );
     const cache: NonNullable<CanonicalProduct["categoryRecommendationCache"]> = {
       sourceUrlKey,
+      rulesVersion: CATEGORY_RULES_VERSION,
       status: "READY",
       candidates: result.candidates.map((c) => ({
         categoryCode: c.categoryCode,
@@ -114,6 +115,7 @@ export async function POST(_request: Request, { params }: { params: Promise<{ id
   } catch (error) {
     const cache: NonNullable<CanonicalProduct["categoryRecommendationCache"]> = {
       sourceUrlKey,
+      rulesVersion: CATEGORY_RULES_VERSION,
       status: "FAILED",
       failureReason: error instanceof Error ? error.message : "쿠팡 서버에 연결할 수 없습니다.",
       resolvedAt: new Date().toISOString(),

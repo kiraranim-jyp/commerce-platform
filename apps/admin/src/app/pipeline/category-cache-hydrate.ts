@@ -1,4 +1,4 @@
-import type { CategoryCandidate } from "@commerce/category";
+import { CATEGORY_RULES_VERSION, type CategoryCandidate } from "@commerce/category";
 import type { CanonicalProduct } from "@commerce/shared";
 
 /**
@@ -36,6 +36,10 @@ export function resolveCategoryCacheAction(
 ): CategoryCacheHydrateAction {
   if (priming) {
     return { kind: "waiting" };
+  }
+  /** 🔵 CATEGORY-QUALITY-02 — 이전 규칙으로 만든 추천은 쓰지 않고 새 규칙으로 다시 추천한다. */
+  if (cache && cache.rulesVersion !== CATEGORY_RULES_VERSION) {
+    return { kind: "fetch" };
   }
   if (cache?.status === "READY") {
     return {

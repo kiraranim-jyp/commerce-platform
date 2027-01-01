@@ -631,6 +631,9 @@ export interface CanonicalProduct {
      * sourceUrl. 현재 product.sourceUrl에서 같은 방식으로 계산한 값과
      * 다르면(재크롤링/다른 상품 전환) 이 캐시 전체를 무효로 취급한다. */
     sourceUrlKey: string;
+    /** 🔵 CATEGORY-QUALITY-02 — 이 추천을 만든 규칙 버전(@commerce/category `CATEGORY_RULES_VERSION`).
+     *  다르면(이전 규칙으로 만든 추천) 재사용하지 않고 새 규칙으로 다시 추천한다. 없으면 이전 규칙이다. */
+    rulesVersion?: string;
     /** PENDING은 단순 표시용이 아니라 동시 호출 방지 잠금 역할도 한다 —
      * READY/PENDING이 확인되면 자동 Resolver 재호출을 하지 않는다. */
     status: "PENDING" | "READY" | "FAILED";
