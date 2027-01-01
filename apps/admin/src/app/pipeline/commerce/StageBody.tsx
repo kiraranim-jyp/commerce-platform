@@ -74,6 +74,7 @@ export function StageBody({
   commerceSelector,
   commerceRunner,
   openPriceSurfaceRequest = 0,
+  onApplyPrice,
 }: {
   focus: StageFocus;
   workflow: Workflow;
@@ -88,6 +89,8 @@ export function StageBody({
      🟢 셀러가 보는 가격/판단 영역은 이제 **「📊 시장 판매 판단」 하나** 다. */
   /** 변경 이력·백로그처럼 단계와 무관한 기록. 항상 맨 아래 접힘. */
   archive: React.ReactNode;
+  /** 🔵 SELLER-PRICE-APPLY-01 — 판매가 «적용» 한 번(상품 판매가 = 모든 커머스 기본가). */
+  onApplyPrice?: (amountKrw: number) => void;
   channels: RegistrationChannel[];
   /** N-05-A — ③ 등록 준비 맨 위의 「등록할 커머스」 선택기. 없으면 그리지 않는다. */
   commerceSelector?: React.ReactNode;
@@ -174,6 +177,7 @@ export function StageBody({
           channels={channels}
           onGoToChannel={onGoToChannel}
           commerceSelector={commerceSelector}
+          onApplyPrice={onApplyPrice}
         />
       )}
 
@@ -438,6 +442,7 @@ function PrepareStage({
   channels,
   onGoToChannel,
   commerceSelector,
+  onApplyPrice,
 }: {
   subSteps: SubStep[];
   headline: string;
@@ -449,6 +454,7 @@ function PrepareStage({
   onGoToChannel: (id: CommerceId) => void;
   /** N-05 QA FIX(CPO 확정, 2026-09-23) — 「등록할 커머스」. 없으면 그리지 않는다. */
   commerceSelector?: React.ReactNode;
+  onApplyPrice?: (amountKrw: number) => void;
 }) {
   const doneCount = subSteps.filter((s) => s.status === "DONE" || s.status === "DONE_NO_DATA").length;
 
@@ -487,6 +493,19 @@ function PrepareStage({
                   )}
                 </span>
               </button>
+              {sub.quickAction && onApplyPrice && (
+                <div className="ml-5 mt-1 flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    data-testid={`prepare-quick-action-${sub.key}`}
+                    onClick={() => onApplyPrice(sub.quickAction!.amountKrw)}
+                    className="rounded-md bg-primary px-2.5 py-1 text-[11px] font-medium text-white hover:bg-primary-hover"
+                  >
+                    {sub.quickAction.label}
+                  </button>
+                  <span className="text-[10px] text-text-tertiary">수수료가 다른 커머스는 각 커머스 화면에서 가격을 고칠 수 있습니다</span>
+                </div>
+              )}
               {/* 고른 항목의 **실제 작업 UI**가 바로 여기서 열린다. 다른 화면으로
                   보내지 않는다 — "어디서 고치지?"가 이 단계의 전부였다. */}
               {active && (

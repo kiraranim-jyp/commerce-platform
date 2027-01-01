@@ -4345,6 +4345,7 @@ export function CommerceWorkspace({
                  돌아온다. 없앤 것은 그 값을 상품정보에서 한 번 더 읽어주던
                  읽기 전용 화면 하나뿐이다. */
               onGoToChannel={setTab}
+              onApplyPrice={updateSalePriceKrw}
               /* N-05-A — 「등록할 커머스」. 채널 목록은 오른쪽 Action Center 와
                  같은 배열(registrationChannels)이다 — 두 벌로 갈리지 않는다. */
               commerceSelector={

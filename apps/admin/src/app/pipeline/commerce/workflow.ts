@@ -111,6 +111,12 @@ export interface SubStep {
    */
   message: string | null;
   target: WorkflowNavTarget | null;
+  /**
+   * 🔵 SELLER-PRICE-APPLY-01(CEO 2027-01-01) — 그 자리에서 바로 누르는 «적용» 한 번.
+   *    지금은 판매가격 항목 하나만 쓴다: 권장 판매가를 상품 판매가로 정하면 모든 커머스에 일괄 적용된다
+   *    (커머스별 수정값이 있는 채널은 그 값을 지킨다 — 수수료가 달라 셀러가 따로 고친 값이다).
+   */
+  quickAction?: { label: string; amountKrw: number };
 }
 
 export interface BigStep {
@@ -696,6 +702,14 @@ function buildRegistrationPreparing(signal: PrepareSignal, collectionDone: boole
       "coupang",
     ),
   ];
+
+  /** 🔵 SELLER-PRICE-APPLY-01 — 판매가가 권장가와 다르면 그 자리에서 「권장가 일괄 적용」을 낸다. */
+  const priceStep = subSteps.find((s) => s.key === "price");
+  const rec = signal.recommendedPriceKrw;
+  if (!notReached && priceStep && typeof rec === "number" && rec > 0 && signal.priceKrw !== rec) {
+    priceStep.quickAction = { label: `권장가 ${formatKrw(rec)} 전 커머스 적용`, amountKrw: rec };
+    if (priceStep.status === "DONE" && priceStep.message) priceStep.message = `${priceStep.message} · 권장 ${formatKrw(rec)}`;
+  }
 
   const pending = subSteps.filter((s) => s.status === "ATTENTION");
   const done = !notReached && pending.length === 0;
