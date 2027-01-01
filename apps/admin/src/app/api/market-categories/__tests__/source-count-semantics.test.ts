@@ -63,13 +63,19 @@ describe("① 🔴 설정 화면의 「국내 N곳」 = catalogSourceCount", () 
 });
 
 describe("② 🔴 시장조사 화면의 「조사 대상 N곳」 = sourceCount", () => {
-  it("그 자리에 그 값이 그려진다", () => {
-    expect(PIPELINE).toContain("조사 대상 ${category.sourceCount}곳");
+  /* 🔴 [은퇴] NEW-ANALYSIS-NO-CATEGORY-01(CEO 2027-01-01 — 「새 상품 분석은 URL 만 넣으면 된다」) —
+     시장조사 카테고리 선택칸이 제거됐다. «화면이 사라졌다» 와 «판매처 범위는 자동 판정으로 남는다» 를 같이 단언한다. */
+  it("🔴 [은퇴] 선택칸과 「조사 대상 N곳」 표시는 제거됐다 — URL 만으로 시작한다", () => {
+    expect(PIPELINE).not.toContain("조사 대상 ${category.sourceCount}곳");
+    expect(PIPELINE).not.toContain('aria-label="시장조사 카테고리"');
+    expect(PIPELINE).toContain("disabled={loading || !url}");
   });
 
-  it("「준비중」은 available 로 갈린다", () => {
-    expect(PIPELINE).toContain("준비중(조사 사이트 없음)");
-    expect(PIPELINE).toContain("disabled={!category.available}");
+  it("🟢 판매처 범위·원가 정책은 상품에서 자동 판정한 카테고리로 남는다(판정 한 벌)", () => {
+    const scope = readFileSync(join(HERE, "../../domestic-price-sources/_lib/category-scope.ts"), "utf8");
+    expect(scope).toContain("export function resolveCategoryProfileIdFromProduct");
+    const mi = readFileSync(join(HERE, "../../price-history/_lib/market-intelligence.ts"), "utf8");
+    expect(mi).toContain("snapshot.workspace.marketCategoryProfileId ?? resolveCategoryProfileIdFromProduct(product)");
   });
 
   it("🔴 available 은 «국내» 카탈로그 수로만 결정된다 — 해외는 영향이 없다", () => {

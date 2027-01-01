@@ -348,11 +348,14 @@ describe("③ 🔴 태그 — 저장된 상품도 채운다", () => {
     const seeded = seedSeoContent(makeProduct()).product;
     const tags = naverOf(seeded).originProduct.detailAttribute?.seoInfo?.sellerTags ?? [];
     expect(tags.length).toBeGreaterThan(0);
-    expect(tags.map((t) => t.text)).toContain("Bobo Choses");
+    /* 🔵 REGISTRATION-FIXES-01(실측 2027-01-01: 네이버가 「BoboChoses」를 등록불가 단어로 거절) — 브랜드명은 네이버 태그로 보내지 않는다. */
+    expect(tags.map((t) => t.text)).not.toContain("Bobo Choses");
   });
 
   it("🔴 세 채널이 같은 중복제거를 쓴다 — 롯데ON 까지", () => {
-    for (const ch of ["naver", "coupang", "lotteon"]) {
+    /* 🔵 REGISTRATION-FIXES-01 — 네이버는 같은 중복제거 위에 금지 태그 거르기를 더한 함수를 쓴다. */
+    expect(strip(read("packages/listing/src/naver/build-payload.ts"))).toContain("naverSafeSellerTagTexts(product.keywords.value, product.brand.value)");
+    for (const ch of ["coupang", "lotteon"]) {
       expect(
         strip(read(`packages/listing/src/${ch}/build-payload.ts`)),
         `${ch} 가 자기 trim 을 한다`,

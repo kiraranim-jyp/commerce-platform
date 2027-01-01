@@ -146,14 +146,15 @@ export function computeChecklistReadiness(
       // "실제 등록을 막는 것(CRITICAL)"만 필수로 취급하고, 나머지는 권장으로
       // 내려서 두 게이트를 일치시킨다.
       required: f.reasonCode === "CRITICAL",
-      sectionId: /인증|KC/i.test(f.fieldName) ? "section-kc" : "section-notice",
+      /* 🔵 REGISTRATION-FIXES-01 — 쿠팡이 자리표시자를 거절하는 구매옵션(색상 등)은 «상품정보» 에서 채운다. */
+      sectionId: f.channelRejects ? "section-basic" : /인증|KC/i.test(f.fieldName) ? "section-kc" : "section-notice",
       hint: f.reason,
       reasonCode: f.reasonCode,
       // Sprint A-6(개선4) — CartPilot이 원본에서 절대 알 수 없는 KC/인증/수입자
       // 계열만 LEGAL로 분류한다. 나머지(색상/제조국 등 Resolver가 놓친 값)는
       // PRODUCT_INFO — "법적으로 막힌 것"과 "아직 Resolver가 못 찾은 것"은
       // 사용자 입장에서 완전히 다른 문제라 섞으면 안 된다.
-      group: (f.reasonCode === "CRITICAL" ? "LEGAL" : "PRODUCT_INFO") as ReadinessGroup,
+      group: (f.reasonCode === "CRITICAL" && !f.channelRejects ? "LEGAL" : "PRODUCT_INFO") as ReadinessGroup,
       // A-12.3 — Resolver가 상품 원문에서 못 찾았고 규칙도 없어서 CartPilot이
       // 대신 채울 수 없다는 뜻이니 전부 "직접입력 필요"다.
       sourceStatus: "MANUAL_REQUIRED" as const,

@@ -36,7 +36,15 @@ function linksToDifferentPage(anchorHref: string | null, pageUrl: string): boole
   }
   if (anchor.origin !== current.origin) return false;
   if (IMAGE_EXTENSIONS.some((ext) => anchor.pathname.toLowerCase().endsWith(ext))) return false;
-  return anchor.pathname !== current.pathname;
+  if (anchor.pathname !== current.pathname) return true;
+  /* 🔵 IMAGE-RECO-EXCLUDE-01(sisun.com 실측) — 상품을 «쿼리» 로 구분하는 사이트(`/shop/view?goods_code=X`)는
+     경로가 같아서 다른 상품 링크가 통과했다. 경로가 같아도 쿼리 값이 «다르면» 다른 페이지다
+     (쿼리가 없거나 한쪽에만 있는 꼬리표는 같은 페이지로 본다 — 링크에 쿼리가 있고 값이 어긋날 때만). */
+  for (const [key, value] of anchor.searchParams) {
+    const mine = current.searchParams.get(key);
+    if (mine !== null && mine !== value) return true;
+  }
+  return false;
 }
 
 /**

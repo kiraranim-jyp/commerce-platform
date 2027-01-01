@@ -23,5 +23,11 @@ export function pickAutoCategory(
   if (!top || !top.isVerifiedPlatformCode) return null;
   if (opts.isCoupang) return opts.resolverDecision === "AUTO_SELECT" ? top : null;
   const second = ranked[1];
-  return !second || top.confidence > second.confidence ? top : null;
+  if (!second || top.confidence > second.confidence) return top;
+  /* 🔵 REGISTRATION-FIXES-01 ⑦(실측 2027-01-01 · 롯데ON 「남아 / 여아 / 유아동 공용 맨투맨티」 3개 동점) — 점수가 같다는 것은
+     성별 신호가 없다는 뜻이다. 동점 후보 중 «공용» 이 정확히 하나면 그것을 고른다(성별을 지어내지 않는 쪽).
+     공용이 없거나 둘 이상이면 지금처럼 고르지 않는다. */
+  const tied = ranked.filter((c) => c.confidence === top.confidence && c.isVerifiedPlatformCode);
+  const unisex = tied.filter((c) => /공용/.test([...c.path, c.name].join(" ")));
+  return unisex.length === 1 ? unisex[0]! : null;
 }

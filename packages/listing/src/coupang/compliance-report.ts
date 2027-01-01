@@ -33,6 +33,8 @@ export interface ComplianceReport {
     reason: string;
     reasonCode: "NO_VALUE" | "NO_RULE" | "ENUM_MISMATCH" | "CRITICAL";
     confidence: number;
+    /** 🔵 REGISTRATION-FIXES-01 — 쿠팡이 자리표시자를 거절하는 구매옵션. 등록을 막지만 법적(KC) 항목은 아니다. */
+    channelRejects?: boolean;
   }[];
   /** score가 왜 이 값인지 필드별 감점 근거 — 자리표시자 필드만 나열한다(감점이
    * 있는 필드만 "설명할 거리"가 있다). 감점이 큰 순서로 정렬. */
@@ -113,6 +115,12 @@ function unmappedFieldReason(
   if (r.critical) {
     return {
       reason: "법적/컴플라이언스 필수 항목(KC/인증 등) — 실제 값 확인이 꼭 필요합니다.",
+      reasonCode: "CRITICAL",
+    };
+  }
+  if (r.channelRejects) {
+    return {
+      reason: `쿠팡 구매옵션 「${r.fieldName}」은 실제 값이 있어야 등록됩니다 — 「상세페이지 참조」로 보내면 쿠팡이 거절합니다. 상품정보에서 직접 입력해 주세요.`,
       reasonCode: "CRITICAL",
     };
   }
@@ -214,7 +222,7 @@ export function buildComplianceReport(
   });
   const userInputNeeded = dedupedPlaceholders.map((r) => {
     const { reason, reasonCode } = unmappedFieldReason(r);
-    return { fieldName: r.fieldName, reason, reasonCode, confidence: r.confidence };
+    return { fieldName: r.fieldName, reason, reasonCode, confidence: r.confidence, ...(r.channelRejects ? { channelRejects: true } : {}) };
   });
 
   // 필드 하나가 (1 - 0.5)만큼 감점되는데, 그 실제 점수 영향은 전체 필드 수에
@@ -229,10 +237,15 @@ export function buildComplianceReport(
     }))
     .sort((a, b) => b.deduction - a.deduction);
 
-  const criticalMissing = all.some((r) => r.critical && r.source === "PLACEHOLDER");
+  const criticalMissing = all.some((r) => (r.critical || r.channelRejects === true) && r.source === "PLACEHOLDER");
   const verdict: ComplianceReport["verdict"] = criticalMissing ? "FAIL" : userInputNeeded.length > 0 ? "WARNING" : "PASS";
+  const legalMissing = all.some((r) => r.critical && r.source === "PLACEHOLDER");
   const reasons = criticalMissing
-    ? ["KC/인증 등 법적 필수 항목이 자리표시자 상태로 등록됐습니다 — Wing 승인 요청 전 반드시 확인하세요."]
+    ? [
+        legalMissing
+          ? "KC/인증 등 법적 필수 항목이 자리표시자 상태로 등록됐습니다 — Wing 승인 요청 전 반드시 확인하세요."
+          : "쿠팡 구매옵션에 실제 값이 없습니다 — 그대로 보내면 쿠팡이 등록을 거절합니다.",
+      ]
     : [];
 
   const approvalReadiness: ComplianceReport["approvalReadiness"] = criticalMissing

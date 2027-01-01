@@ -803,7 +803,27 @@ export function NaverPayloadPreview({
       </Section>
 
       <Section id="naver-section-certification" title="인증정보">
-        {categoryRequiresChildCertification ? (
+        {/* 🔵 REGISTRATION-FIXES-01(실측 2027-01-01) — 판매자가 「어린이제품 인증 대상 아님」으로 «신고» 하면
+            실제 전송값에는 인증정보가 없는데도 이 칸은 「⚠ 어린이제품 인증 필요 · MISSING」을 그렸다.
+            🔴 payload 의 신고값을 그대로 읽는다(따져가 판정하지 않는다). */}
+        {categoryRequiresChildCertification &&
+        payload.originProduct.detailAttribute?.certificationTargetExcludeContent?.childCertifiedProductExclusionYn === true ? (
+          <>
+            <p className="text-xs font-medium text-text-primary" data-testid="naver-kc-declared-excluded">
+              판매자 신고: 어린이제품 인증 대상 아님
+            </p>
+            <Row
+              label="KC 신고"
+              value={
+                payload.originProduct.detailAttribute?.certificationTargetExcludeContent?.kcCertifiedProductExclusionYn === "KC_EXEMPTION_OBJECT"
+                  ? `면제 대상${payload.originProduct.detailAttribute?.certificationTargetExcludeContent?.kcExemptionType === "OVERSEAS" ? "(구매대행)" : ""}`
+                  : payload.originProduct.detailAttribute?.certificationTargetExcludeContent?.kcCertifiedProductExclusionYn === "TRUE"
+                    ? "인증 대상 아님"
+                    : "—"
+              }
+            />
+          </>
+        ) : categoryRequiresChildCertification ? (
           <>
             <p className="text-xs font-medium text-warning">⚠ 어린이제품 인증 필요</p>
             <Row label="인증종류" value="CHILD_CERTIFICATION" />

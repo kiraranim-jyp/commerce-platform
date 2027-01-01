@@ -101,7 +101,8 @@ describe("① 🔴 태그 UPDATE — 기존 태그를 «지우지» 않는다", 
   it("🔴🔴 CREATE 도 중복을 걷는다 — 두 채널이 같은 함수를 쓴다", () => {
     const naver = strip(read("packages/listing/src/naver/build-payload.ts"));
     const coupang = strip(read("packages/listing/src/coupang/build-payload.ts"));
-    expect(naver).toContain("dedupeSellerTagTexts(product.keywords.value)");
+    /* 🔵 REGISTRATION-FIXES-01 — 네이버는 같은 중복제거(clean) 위에 금지 태그 거르기를 더한 함수를 쓴다. */
+    expect(naver).toContain("naverSafeSellerTagTexts(product.keywords.value, product.brand.value)");
     expect(coupang).toContain("dedupeSellerTagTexts(product.keywords.value)");
     /* 옛 패턴(trim 만)이 돌아오면 FAIL 한다. */
     expect(naver, "네이버가 다시 자기 trim 을 한다").not.toContain(".map((tag) => tag.trim())");

@@ -48,7 +48,7 @@ export interface CategoryScopeInput {
  * 다만 없는 신호를 채워 넣지는 않는다. breadcrumb이 없으면 그만큼 덜 아는
  * 채로 판단하고, 덜 알면 null이 나온다.
  */
-export function resolveCategoryScopes(input: CategoryScopeInput): string[] | null {
+function detectFromInput(input: CategoryScopeInput) {
   const signals = resolveProductSignals({
     title: field(input.title),
     description: field(input.description ?? ""),
@@ -60,16 +60,46 @@ export function resolveCategoryScopes(input: CategoryScopeInput): string[] | nul
     shopifyTags: undefined,
     shopifyProductType: undefined,
   });
-  const detection = detectCategoryProfile(
+  return detectCategoryProfile(
     signals,
     `${input.title} ${input.description ?? ""} ${(input.breadcrumbPath ?? []).join(" ")}`,
     input.brand ?? "",
   );
+}
+
+export function resolveCategoryScopes(input: CategoryScopeInput): string[] | null {
+  const detection = detectFromInput(input);
   return detection ? detectionMarketSourceScopes(detection) : null;
 }
 
 /** 스냅샷이 통째로 있는 경로(일일 확인·지금 확인)에서 쓰는 짝. 같은 판정을
  * 두 번 구현하지 않기 위해 위 함수로 그대로 넘긴다. */
+/**
+ * 🔵 NEW-ANALYSIS-NO-CATEGORY-01(CEO 2027-01-01 — 「새 상품 분석은 URL 만 넣으면 된다」) —
+ * 시장조사 카테고리 선택칸을 없앴으므로, 원가 정책(골프만 다르다)도 상품에서 «자동 판정한»
+ * 카테고리를 쓴다. 판매처 범위가 이미 쓰는 바로 그 판정이다(판정을 두 벌 만들지 않는다).
+ * 정하지 못하면 null → 원가 정책 DEFAULT(= 선택칸이 비었을 때와 같다).
+ */
+export function resolveCategoryProfileIdFromProduct(product: CanonicalProduct): string | null {
+  /* 원가 정책 보조값일 뿐이다 — 칸이 비거나 판정이 실패해도 분석 전체를 멈추지 않는다(→ DEFAULT). */
+  try {
+    const title = product?.title?.value;
+    if (!title) return null;
+    return (
+      detectFromInput({
+        title,
+        description: product.description?.value,
+        brand: product.brand?.value,
+        sourceUrl: product.sourceUrl,
+        breadcrumbPath: product.breadcrumbPath,
+        recommendedAge: product.recommendedAge?.value,
+      })?.profile.id ?? null
+    );
+  } catch {
+    return null;
+  }
+}
+
 export function resolveCategoryScopesFromProduct(product: CanonicalProduct): string[] | null {
   return resolveCategoryScopes({
     title: product.title.value,

@@ -1286,6 +1286,14 @@ export interface ComplianceFieldResult {
    * 사유를 구분해서 보여준다. undefined면 이 필드 자체가 애초에 자동 매핑
    * 대상이 아니었다는 뜻(예: KC 인증정보처럼 사람만 알 수 있는 항목). */
   unmappedReason?: "NO_VALUE" | "NO_RULE" | "ENUM_MISMATCH";
+  /**
+   * 🔵 REGISTRATION-FIXES-01(실측 2027-01-01 · registration_attempts 2b2a062a) —
+   * 쿠팡이 이 값을 «거절한다» 는 것이 확인된 자리표시자.
+   * 구매옵션(ATTRIBUTE)에 「전체 상품 상세페이지 참조」를 보내면 쿠팡은
+   * 「속성 '색상'의 값 … 맞지 않습니다 | 허용되지 않는 구매옵션 값」으로 거절한다.
+   * 🔴 그래서 이 값이 남아 있으면 «등록 가능» 이라고 말하지 않는다(서버 게이트도 막는다).
+   */
+  channelRejects?: boolean;
 }
 
 const FIELD_SOURCE_CONFIDENCE: Record<ComplianceFieldSource, number> = {
@@ -1502,6 +1510,7 @@ export function buildCoupangCompliance(
         critical: isComplianceCritical(attr.attributeTypeName),
         kind: "ATTRIBUTE" as const,
         unmappedReason,
+        ...(attr.inputValues[0] === undefined ? { channelRejects: true } : {}),
       };
     })
     .map((r) => ({ ...r, confidence: FIELD_SOURCE_CONFIDENCE[r.source] }));

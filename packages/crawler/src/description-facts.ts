@@ -76,11 +76,26 @@ const MATERIAL_LABEL_PATTERN = new RegExp(
   "i",
 );
 
+/**
+ * 🔵 REGISTRATION-FIXES-01(실측 2027-01-01 · bobochoses 「Light heather grey sweatshirt.
+ * Organic Cotton 100%.」) — 퍼센트가 원단 «뒤» 에 오는 표기. 위 패턴은 「100% Cotton」만 잡아서
+ * 「Organic Cotton 100%」가 통째로 빠졌고, 쿠팡·스마트스토어 고시의 소재가 비었다.
+ * 🔴 같은 화이트리스트(FABRIC_TERM)만 쓴다 — 임의 단어를 소재로 만들지 않는다.
+ */
+const MATERIAL_TRAILING_PERCENT_PATTERN = new RegExp(
+  `\\b${FABRIC_TERM}\\s+\\d{1,3}%(?:,\\s*${FABRIC_TERM}\\s+\\d{1,3}%)*`,
+  "gi",
+);
+
 export function extractMaterial(description: string | undefined): string | undefined {
   if (!description) return undefined;
   const matches = description.match(MATERIAL_COMPOSITION_PATTERN);
   if (matches && matches.length > 0) {
     return matches.reduce((longest, m) => (m.length > longest.length ? m : longest)).trim();
+  }
+  const trailing = description.match(MATERIAL_TRAILING_PERCENT_PATTERN);
+  if (trailing && trailing.length > 0) {
+    return trailing.reduce((longest, m) => (m.length > longest.length ? m : longest)).trim();
   }
   const labeled = MATERIAL_LABEL_PATTERN.exec(description);
   return labeled?.[1]?.trim();
@@ -130,8 +145,11 @@ const COLOR_TITLE_PATTERN = new RegExp(
  * 백트래킹 덕분에 수식어가 없는 "Beige sweatshirt."도 그대로 "Beige"만
  * 잡힌다(sweatshirt는 색상 화이트리스트에 없어 수식어 시도가 실패하고
  * 색상 단어 자체를 바로 매칭). */
+/* 🔵 REGISTRATION-FIXES-01(실측 「Light heather grey sweatshirt.」) — 수식어가 둘 붙는 경우.
+   두 번째 수식어는 «색조 수식어» 화이트리스트로만 허용한다(문장을 삼키지 않게). */
+const COLOR_TONE_MODIFIERS = "light|dark|pale|heather|dusty|deep|bright|washed|faded|soft|warm|cool";
 const COLOR_LEADING_WORD_PATTERN = new RegExp(
-  `^((?:[a-z]+\\s+)?(?:${KNOWN_COLOR_WORDS.join("|")}))\\b`,
+  `^((?:[a-z]+\\s+)?(?:(?:${COLOR_TONE_MODIFIERS})\\s+)?(?:${KNOWN_COLOR_WORDS.join("|")}))\\b`,
   "i",
 );
 

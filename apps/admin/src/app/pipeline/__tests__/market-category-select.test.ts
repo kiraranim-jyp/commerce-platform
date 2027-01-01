@@ -154,108 +154,33 @@ function typeInto(el: HTMLInputElement | HTMLSelectElement, value: string) {
   el.dispatchEvent(new dom.window.Event("change", { bubbles: true }));
 }
 
-describe("MARKET-CATEGORY-1 ① 상품 검색 화면 — 카테고리를 고르기 전에는 검색이 시작되지 않는다", () => {
-  it("🔴 URL만 채우고 [상품 분석]을 실제로 눌러도 /api/pipeline이 호출되지 않는다", async () => {
+/* 🔴 [은퇴] NEW-ANALYSIS-NO-CATEGORY-01(CEO 2027-01-01 — 「새 상품 분석은 URL 만 넣으면 된다」) —
+   시장조사 카테고리 선택칸이 제거됐다. 판매처 범위는 상품에서 자동 판정한다(③④ 의 자동 추정 경로 그대로).
+   «선택 전에는 시작 안 됨» 단언 넷은 반대 방향(«URL 만으로 시작된다»)으로 바꿨다. */
+describe("NEW-ANALYSIS-NO-CATEGORY-01 ① 상품 검색 화면 — URL 만으로 시작한다", () => {
+  it("🟢 URL만 채우고 [상품 분석]을 누르면 /api/pipeline 이 호출된다", async () => {
     const { root, act } = await mountPage();
-
     const urlInput = q<HTMLInputElement>('input[aria-label="상품 URL"]');
     await act(async () => {
       typeInto(urlInput, "https://example.com/product/123");
     });
-
-    expect(analyzeButton().disabled, "카테고리를 안 골랐는데 버튼이 열려 있다").toBe(true);
-
-    // 눌러 본다 — disabled여도 프로그램 경로로 들어올 수 있으므로 실제로 클릭한다.
+    expect(analyzeButton().disabled, "URL 이 있는데 버튼이 막혀 있다").toBe(false);
     await act(async () => {
       analyzeButton().dispatchEvent(new dom.window.Event("click", { bubbles: true }));
       await new Promise((r) => setTimeout(r, 0));
     });
-    expect(pipelineCalls, "카테고리 없이 검색이 시작됐다").toHaveLength(0);
-
-    // 카테고리를 고르면 그때 열린다.
-    const select = q<HTMLSelectElement>('select[aria-label="시장조사 카테고리"]');
-    await act(async () => {
-      typeInto(select, "KIDS_FASHION");
-    });
-    expect(analyzeButton().disabled, "URL·카테고리가 다 있는데 버튼이 막혀 있다").toBe(false);
-
-    await act(async () => {
-      analyzeButton().dispatchEvent(new dom.window.Event("click", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(pipelineCalls, "카테고리를 골랐는데도 검색이 시작되지 않았다").toHaveLength(1);
-
+    expect(pipelineCalls, "URL 만으로 검색이 시작되지 않았다").toHaveLength(1);
     await act(async () => root.unmount());
   });
 
-  it("🔴 카테고리 칸이 URL 칸보다 위에 있고 필수 표시가 붙어 있다", async () => {
+  it("🔴 시장조사 카테고리 선택칸이 화면에 없다", async () => {
     const { root, act } = await mountPage();
-    const select = q<HTMLSelectElement>('select[aria-label="시장조사 카테고리"]');
-    const urlInput = q<HTMLInputElement>('input[aria-label="상품 URL"]');
-    // DOCUMENT_POSITION_FOLLOWING = 4 : select 다음에 url이 온다.
-    expect(select.compareDocumentPosition(urlInput) & 4).toBeTruthy();
-
-    const label = select.closest("label");
-    expect(label?.textContent ?? "").toContain("시장조사 카테고리");
-    expect(label?.textContent ?? "").toContain("*");
-    await act(async () => root.unmount());
-  });
-
-  /**
-   * GOLF-01.5 축 B(CEO 지시, 2026-09-16) — CEO가 이 화면의 [대상 카테고리]
-   * 골프용품을 보고 "커머스 등록 카테고리와 섞여 있다"고 판정했다. 코드에서는
-   * 이미 갈라져 있었고(이 값은 등록 추천 경로로 한 번도 전달되지 않는다),
-   * 남아 있던 혼동은 **이름**뿐이었다. 그래서 이름을 갈랐다는 사실 자체를
-   * 화면에서 고정한다 — 다음 사람이 "대상 카테고리"로 되돌리면 여기서 깨진다.
-   */
-  it("🔴 이름이 '시장조사'라고 말하고, 등록 카테고리는 채널이 따로 추천한다고 한 줄로 알린다", async () => {
-    const { root, act } = await mountPage();
-    const select = q<HTMLSelectElement>('select[aria-label="시장조사 카테고리"]');
-    const box = select.closest("div");
-    const text = box?.textContent ?? "";
-
-    // "대상 카테고리"라는 옛 이름이 화면에 남아 있으면 안 된다 — 그 말이
-    // 등록 카테고리로 읽힌 것이 이번 지적의 출발점이다.
-    expect(text, "옛 이름 '대상 카테고리'가 아직 화면에 있다").not.toContain("대상 카테고리");
-    expect(text).toContain("시장조사 카테고리");
-    // 이 값이 무엇을 정하는지 · 등록 카테고리는 어디서 오는지 둘 다 적혀 있어야 한다.
-    expect(text).toContain("판매처");
-    expect(text).toContain("등록");
-    expect(text).toContain("채널마다 따로 추천");
-
+    expect(container.querySelector('select[aria-label="시장조사 카테고리"]')).toBeNull();
     await act(async () => root.unmount());
   });
 });
 
-describe("MARKET-CATEGORY-1 ② 골프용품 — 보이지만 고를 수 없다", () => {
-  it("🔴 목록에 '골프용품'이 있고, option이 disabled이며, '준비중'이라고 적혀 있다", async () => {
-    const { root, act } = await mountPage();
-    const select = q<HTMLSelectElement>('select[aria-label="시장조사 카테고리"]');
-    const options = [...select.querySelectorAll("option")] as HTMLOptionElement[];
-
-    const golf = options.find((o) => (o.textContent ?? "").includes("골프용품"));
-    expect(golf, "골프용품이 목록에 아예 없다 — CEO는 '보이되 선택 불가'라고 했다").toBeTruthy();
-    expect(golf!.disabled, "골프용품을 고를 수 있게 열려 있다").toBe(true);
-    expect(golf!.textContent).toContain("준비중");
-
-    // 사람은 disabled option을 클릭할 수 없지만 select.value는 프로그램으로
-    // 넣을 수 있다 — 그렇게 값이 들어가도 검색은 시작되지 않아야 한다.
-    const urlInput = q<HTMLInputElement>('input[aria-label="상품 URL"]');
-    await act(async () => {
-      typeInto(urlInput, "https://example.com/product/123");
-      typeInto(select, "GOLF");
-    });
-    expect(analyzeButton().disabled, "골프용품인데 검색 버튼이 열려 있다").toBe(true);
-
-    await act(async () => {
-      analyzeButton().dispatchEvent(new dom.window.Event("click", { bubbles: true }));
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(pipelineCalls, "조사 사이트가 0곳인 카테고리로 검색이 시작됐다").toHaveLength(0);
-
-    await act(async () => root.unmount());
-  });
-
+describe("MARKET-CATEGORY-1 ② 골프용품 — 조사 사이트 0곳은 카탈로그가 정한다", () => {
   it("🔴 골프용품이 잠기는 이유는 이름이 아니라 소스 0개다 — 코드에 '골프' 하드코딩이 없다", async () => {
     const fs = await import("node:fs");
     const path = await import("node:path");

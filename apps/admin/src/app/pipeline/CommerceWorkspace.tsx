@@ -3762,7 +3762,6 @@ export function CommerceWorkspace({
             >
               {PLATFORM_ADAPTERS[platformId].label}
               {readiness && <ReadinessLevelDot level={readinessStateToLevel(readiness.state)} />}
-              {previewOnly && <PreviewBadge />}
               {soon && !previewOnly && <SoonBadge />}
             </TabButton>
           );
@@ -4994,6 +4993,7 @@ export function CommerceWorkspace({
           smartstoreChildCertification={
             confirmingPlatform === "smartstore" ? (product.childCertification.value ?? null) : undefined
           }
+          smartstoreKcDeclaration={confirmingPlatform === "smartstore" ? product.smartStoreKcDeclaration : undefined}
           /* P0-KC-08 — KC 확인 때문에 열렸을 수 있으므로, 등록을 막는 이유를
              모달이 «직접» 들고 있어야 한다. 비어 있으면 등록 가능. */
           readinessBlockers={
@@ -5060,20 +5060,6 @@ function SoonBadge() {
   );
 }
 
-/** Sprint N-2.7 — smartstore 탭은 클릭 가능하지만 실제 등록은 아직 안 된다는
- * 걸 SOON과는 다른 문구로 구분한다("준비중"이 아니라 "확인까지는 된다").
- *
- * LOTTEON COMMERCE SPRINT 3(CEO 지시, 2026-09-14) — 배지 글자를 "PREVIEW"에서
- * 한국어로 바꾼다. 판정도 붙는 자리도 그대로다(smartstore 탭 하나) — 셀러가
- * 읽을 수 있는 말로 바꾼 것뿐이다. 탭 안의 섹션 이름("등록 정보")과 같은
- * 어휘를 쓴다. */
-function PreviewBadge() {
-  return (
-    <span className="rounded-full bg-warning-soft px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-warning">
-      확인 전용
-    </span>
-  );
-}
 
 /** N-4.08 STEP6-4 — 탭 옆에 붙는 🟢🟡🔴 점. RegistrationStatusBanner(탭 안,
  * 자세한 4-state)와 다른 판정을 새로 만들지 않는다 — readinessStateToLevel()이

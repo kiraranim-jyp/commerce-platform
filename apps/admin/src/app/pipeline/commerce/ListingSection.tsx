@@ -366,15 +366,18 @@ export function ListingSection({
             <StepLogList steps={result.steps} />
           </CollapsibleSection>
         )}
-        {result.error.retryable && (
-          <button
-            type="button"
-            onClick={onRetry}
-            className="mt-3 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-background"
-          >
-            {isCategoryError ? "카테고리 다시 선택" : "다시 시도"}
-          </button>
-        )}
+        {/* 🔵 REGISTRATION-FIXES-01(실측 2027-01-01) — 전에는 「자동 해결 불가」면 버튼이 없어서, 데이터를
+            고쳐도 [등록 시작]이 잠긴 채 새로고침밖에 방법이 없었다(확인 모드에서는 입력이 전부 사라진다).
+            🔴 채널이 «거절» 한 실패(FAILED)는 상품이 만들어지지 않은 상태다 — 고친 뒤 다시 등록할 수 있게 한다.
+            응답을 못 받은 경우(UNKNOWN)는 이 분기가 아니다(중복 등록 위험 · 아래 분기가 막는다). */}
+        <button
+          type="button"
+          data-testid="listing-retry-after-fix"
+          onClick={onRetry}
+          className="mt-3 rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-secondary transition-colors hover:bg-background"
+        >
+          {isCategoryError ? "카테고리 다시 선택" : result.error.retryable ? "다시 시도" : "값을 고친 뒤 다시 등록"}
+        </button>
         <SupportInquiryButton bundle={bundle} />
       </section>
     );

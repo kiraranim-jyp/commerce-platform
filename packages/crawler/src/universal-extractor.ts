@@ -201,6 +201,23 @@ export function isDefinitiveNotFoundStatus(status: number | null): boolean {
 /** 🔵 INTAKE-404 — 분류기(`classifyExtractionFailure`)가 이 문장으로 셀러 문구를 고른다. */
 export const ORIGIN_NOT_FOUND_MESSAGE = "원본 상품 페이지를 찾을 수 없습니다";
 
+/** `<html lang="ko">` / `lang="ko-KR"` — 페이지 자체가 한국어로 선언됐는가. */
+function isKoreanLanguagePage(html: string | undefined | null): boolean {
+  if (!html) return false;
+  const tag = /<html\b[^>]*>/i.exec(html.slice(0, 5000))?.[0];
+  if (!tag) return false;
+  return /\blang\s*=\s*["']?ko(?:[-_][a-z]{2})?["'\s>]/i.test(tag);
+}
+
+/** 해외 스토어의 시장 경로(`/en-kr/products/…`)가 있는가 — 있으면 그 원화는 그 스토어의 한국 표시가다. */
+function hasMarketLocalePath(url: string): boolean {
+  try {
+    return /^\/[a-z]{2}-[a-z]{2}(?:\/|$)/i.test(new URL(url).pathname);
+  } catch {
+    return false;
+  }
+}
+
 export async function universalExtract(
   url: string,
   options: UniversalExtractOptions = {},
@@ -379,7 +396,14 @@ export async function universalExtract(
       // 이미지는 통화와 무관하니 그대로 쓴다. 값을 지어내지 않고 "가격 확인 불가"로
       // 남기는 쪽이 틀린 금액보다 낫다.
       const wrongForRegisteredSource = expectedCurrency !== null && got !== expectedCurrency;
-      const localizedToMarketplace = got === "KRW";
+      /* 🔵 DOMESTIC-SOURCE-KRW-01(CEO 2027-01-01 · sisun.com 실측) — «국내 쇼핑몰» 원상품의 원화는 환산값이 아니라
+         원본 가격이다. 이 규칙이 그것까지 버려 국내 상품이 「가격 확인 불가」가 됐다.
+         국내몰 판정은 셋이 «모두» 맞을 때만 — ① 페이지 자체가 한국어(`<html lang="ko…">`) ② 해외 스토어의 시장
+         경로(`/en-kr/` `/ko-kr/` 등 xx-yy)가 아니다 ③ 원본 통화가 등록된 해외 source 가 아니다.
+         해외 스토어의 한국 표시가(smallable·Shopify en-kr)는 영어 페이지이거나 시장 경로가 있어 그대로 버려진다. */
+      const domesticKoreanSource =
+        expectedCurrency === null && isKoreanLanguagePage(html) && !hasMarketLocalePath(url);
+      const localizedToMarketplace = got === "KRW" && !domesticKoreanSource;
       if (wrongForRegisteredSource || localizedToMarketplace) {
         console.warn(
           `[universal-extractor] 원본 국가 통화가 아니라 가격만 버린다: ${url} (받은 통화=${got}${expectedCurrency ? `, 기대=${expectedCurrency}` : ""}${usedDirectFallback ? ", HTTP 폴백" : ""})`,

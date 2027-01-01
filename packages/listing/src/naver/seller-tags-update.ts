@@ -68,6 +68,25 @@ export function dedupeSellerTagTexts(list: readonly string[] | undefined): strin
   return clean(list);
 }
 
+/**
+ * 🔵 REGISTRATION-FIXES-01(실측 2027-01-01 · 네이버 HTTP 400 두 번) — 스마트스토어에 보낼 수 있는 태그만 남긴다.
+ *   1차 거절: 「drop-1」 — 판매자입력태그에 허용되지 않는 문자(하이픈)
+ *   2차 거절: 「children, clothing, Current, Kid, BoboChoses」 — 등록불가 단어
+ * 원본 쇼핑몰(Shopify) 태그는 영어 분류어·시즌 코드·브랜드명이라 네이버 금지어에 대부분 걸린다.
+ * 🔴 그래서 «한글이 들어간» 태그만, 한글·영문·숫자·공백으로만 된 것만 보낸다.
+ *    브랜드명은 네이버가 태그로 받지 않으므로 뺀다. 남는 것이 없으면 빈 배열 → 호출부가 seoInfo 를 보내지 않는다.
+ * 🔴 쿠팡·롯데ON 은 이 함수를 쓰지 않는다(각 채널 규칙이 다르다).
+ */
+export function naverSafeSellerTagTexts(list: readonly string[] | undefined, brand?: string): string[] {
+  const brandKey = (brand ?? "").replace(/\s+/g, "").toLowerCase();
+  return clean(list).filter((tag) => {
+    if (!/[가-힣]/.test(tag)) return false;
+    if (!/^[가-힣A-Za-z0-9 ]+$/.test(tag)) return false;
+    if (brandKey && tag.replace(/\s+/g, "").toLowerCase() === brandKey) return false;
+    return true;
+  });
+}
+
 function clean(list: readonly string[] | undefined): string[] {
   const out: string[] = [];
   const seen = new Set<string>();

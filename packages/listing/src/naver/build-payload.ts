@@ -7,7 +7,7 @@ import type { ListingModel } from "@commerce/marketplace";
 /* 🔴 P5.6 FINAL — 옵션별 재고 규칙은 한 곳이다(999 금지). */
 import { variantStockWithSellerDefault } from "@commerce/shared";
 /* 🔴 P5.6 실측 — 태그 중복제거 규칙은 한 곳이다. */
-import { dedupeSellerTagTexts } from "./seller-tags-update";
+import { naverSafeSellerTagTexts } from "./seller-tags-update";
 /* 🔴 P5.6 후속 P0-6 — 고시품목 판정은 공통 축 하나다(세 채널이 같은 함수를 본다). */
 import { resolveNoticeCategory } from "../notice/notice-category";
 /* ① B⑥ — 고시 칸 집합·필수여부·타입은 공통 모델이 정한다. 값 해석은 이 파일에 남는다. */
@@ -812,7 +812,7 @@ export function buildNaverProductPayload(input: NaverPayloadInput): NaverProduct
           /* 🔴 실측으로 잡혔다 — 여기서 trim 만 하면 중복이 그대로 나간다
              (운영 빌더 probe: 「수입원피스」가 두 번). 규칙은 한 곳에 있다
              (dedupeSellerTagTexts → keywordDedupeKey). */
-          const tags = dedupeSellerTagTexts(product.keywords.value).map((text) => ({ text }));
+          const tags = naverSafeSellerTagTexts(product.keywords.value, product.brand.value).map((text) => ({ text }));
           return tags.length > 0 ? { seoInfo: { sellerTags: tags } } : {};
         })(),
         // 고시 의무는 인증서 보유 여부와 무관하게 항상 존재한다 — 카테고리가

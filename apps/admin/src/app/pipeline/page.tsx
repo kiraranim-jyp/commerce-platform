@@ -38,7 +38,7 @@ import { parseSuppliedUrlsParam, SUPPLIED_URL_PARAM } from "./supplied-url-hando
 import type { PipelineProgressEvent, PipelineResponse, TabKey, WorkspaceItem } from "./types";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { downloadWorkspaceZip, resizeToSquare } from "./zip";
-import { isReadonlyVerifySearch, withReadonlyVerify } from "@/lib/readonly-verify";
+import { READONLY_VERIFY_PARAM, isReadonlyVerifySearch, withReadonlyVerify } from "@/lib/readonly-verify";
 
 export default function PipelinePage() {
   const [url, setUrl] = useState("");
@@ -761,19 +761,20 @@ export default function PipelinePage() {
   }
 
   async function runPipeline() {
-    // MARKET-CATEGORY-1 — 필수값. 버튼 disabled만으로 막지 않는다(키보드 Enter·
-    // 프로그램 호출로도 여기 들어올 수 있고, 카테고리 없이 시작한 검색은 어느
-    // 사이트를 뒤졌는지 나중에 설명할 수 없는 결과를 남긴다).
-    if (!marketCategoryId) {
-      setError("시장조사 카테고리를 먼저 선택해 주세요.");
-      return;
-    }
-    // 준비중(조사 사이트 0곳) 카테고리로는 시작하지 않는다. option이 disabled라
-    // 사람은 고를 수 없지만 select.value는 프로그램으로 넣을 수 있고, 그렇게
-    // 시작된 검색은 "아무 데도 안 뒤진" 결과를 "비교상품 없음"으로 보여준다.
-    if (!isSelectedCategoryReady) {
-      setError("아직 조사 사이트가 등록되지 않은 카테고리입니다 — 다른 카테고리를 선택해 주세요.");
-      return;
+    // 🔵 NEW-ANALYSIS-NO-CATEGORY-01 — 시장조사 카테고리 필수 검사를 없앴다(URL 만으로 시작한다).
+    /* 🔴 ANALYSIS-NOT-STARTING-01(CEO 2027-01-01 「시장분석이 10분」 실측) — 읽기 전용 검증 주소(`?verify=readonly`)에서
+       새 상품 분석을 시작하면 그 표시가 주소에 남아 «스냅샷을 저장하지 않고» → 저장이 시장분석을 부르므로 시장분석이
+       «영원히 시작되지 않았다»(운영 로그: 추출 76초 뒤 저장·시장분석 요청 0건). 새 분석은 보기 전용이 아니다 —
+       시작하는 순간 그 표시를 지운다. (복원된 스냅샷을 «보기만» 하는 검증은 그대로 읽기 전용이다.) */
+    try {
+      const here = new URL(window.location.href);
+      if (isReadonlyVerifySearch(here.search)) {
+        here.searchParams.delete(READONLY_VERIFY_PARAM);
+        here.searchParams.delete("resume");
+        window.history.replaceState(null, "", here.toString());
+      }
+    } catch {
+      // no-op — 주소 정리는 편의이고 분석 자체는 계속한다.
     }
     setAnalysisStartedAt(Date.now());
     setLoading(true);
@@ -1291,31 +1292,10 @@ export default function PipelinePage() {
                 전달되지 않는다), 남아 있던 혼동은 이름뿐이었다. 아래 한 줄이
                 "등록 카테고리는 채널이 따로 추천한다"는 사실을 그 자리에서 말한다. */}
             <div className="mx-auto mt-8 flex max-w-[960px] flex-col gap-2 rounded-xl border border-border bg-surface p-2 shadow-subtle">
-              <label className="flex flex-col gap-1 px-4 pt-2 text-left sm:flex-row sm:items-center sm:gap-3 sm:pt-1">
-                <span className="shrink-0 text-xs font-medium text-text-secondary">
-                  시장조사 카테고리 <span className="text-error">*</span>
-                </span>
-                <select
-                  value={marketCategoryId}
-                  onChange={(e) => setMarketCategoryId(e.target.value as CategoryProfileId | "")}
-                  aria-label="시장조사 카테고리"
-                  disabled={loading}
-                  className="flex-1 rounded-md border border-border bg-surface px-3 py-2 text-sm text-text-primary focus:outline-none disabled:opacity-60"
-                >
-                  <option value="">카테고리를 선택하세요</option>
-                  {marketCategories.map((category) => (
-                    <option key={category.id} value={category.id} disabled={!category.available}>
-                      {category.available
-                        ? `${category.label} · 조사 대상 ${category.sourceCount}곳`
-                        : `${category.label} · 준비중(조사 사이트 없음)`}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <p className="px-4 text-left text-[11px] text-text-tertiary">
-                조사할 국내·해외 판매처를 고르는 값입니다. 스마트스토어·쿠팡·롯데ON에 등록할 카테고리는 등록
-                화면에서 채널마다 따로 추천합니다.
-              </p>
+              {/* 🔵 NEW-ANALYSIS-NO-CATEGORY-01(CEO 2027-01-01) — 「새 상품 분석은 URL 만 넣으면 된다」.
+                  시장조사 카테고리 선택칸을 없앴다. 판매처 범위와 원가 정책은 상품에서 자동 판정한 카테고리를 쓴다
+                  (resolveMarketCategoryScopes · resolveCategoryProfileIdFromProduct — 판정은 한 벌). 정하지 못하면
+                  판매처 필터를 걸지 않고(전부 조사) 원가 정책은 기본값이다. */}
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
                 <input
                   type="url"
@@ -1328,7 +1308,7 @@ export default function PipelinePage() {
                 />
                 <button
                   onClick={runPipeline}
-                  disabled={loading || !url || !isSelectedCategoryReady}
+                  disabled={loading || !url}
                   className="flex items-center justify-center gap-2 rounded-md bg-primary px-5 py-3.5 text-sm font-medium text-white shadow-subtle transition-colors hover:bg-primary-hover disabled:opacity-40"
                 >
                   상품 분석 →

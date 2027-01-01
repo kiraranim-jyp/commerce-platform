@@ -216,7 +216,8 @@ describe("SEO 태그가 3채널 payload 까지 끊기지 않는다", () => {
 
   it("🔴 SmartStore sellerTags 에 그 값이 그대로 실린다", () => {
     const tags = naverOf(seeded).originProduct.detailAttribute?.seoInfo?.sellerTags?.map((t) => t.text);
-    expect(tags).toEqual(seeded.keywords.value);
+    /* 🔵 REGISTRATION-FIXES-01(실측: 네이버가 브랜드명 태그를 등록불가 단어로 거절) — 브랜드만 빠지고 나머지는 그대로다. */
+    expect(tags).toEqual(seeded.keywords.value.filter((t) => t !== "Louis Louise"));
   });
 
   it("🔴 태그가 없으면 seoInfo 를 «만들지 않는다» — 빈 배열 전송은 삭제다", () => {
