@@ -2,6 +2,14 @@
 
 import { CATALOG_MODEL_NAME_ANCHOR } from "./SourceDataView";
 import { useEffect, useState, type ReactNode } from "react";
+import { CoupangBrandPicker } from "./CoupangBrandPicker";
+import {
+  coupangBrandBlockingHint,
+  isCoupangBrandBlocking,
+  resolveCoupangBrandStatus,
+  type CoupangBrandCandidatesResponse,
+  type CoupangBrandMatch,
+} from "./coupang-brand-pick";
 import type { CategoryCandidate } from "@commerce/category";
 import type {
   ComplianceFieldSource,
@@ -60,7 +68,7 @@ import {
   sectionTitle,
 } from "./registration-sections";
 import type { NaverResolveResponse } from "./NaverPayloadPreview";
-import { computeChecklistReadiness, computeNaverPayloadReadiness } from "./readiness";
+import { computeChecklistReadiness, computeNaverPayloadReadiness, withExtraReadinessItems } from "./readiness";
 import { buildPriorityItems, resolveRegistrationReadinessState } from "./RegistrationStatusBanner";
 import type { PriorityItem, RegistrationReadinessState } from "./readiness-state";
 /* P2-2 ① — 부족 항목이 가리키는 «실제 입력칸» 앵커. 필드별 핸들러를 만들지 않는다. */
@@ -723,6 +731,7 @@ export function PlatformPreview({
   onUpdateChildCertification,
   onUpdateNoticeOverride,
   onUpdateKcDeclaration,
+  onUpdateCoupangBrandPick,
   /* 🔴 P5.6 P1-5 — onUpdateOptions · onUpdateVariant 를 «지웠다». 옵션 편집은
      상품정보(SourceDataView)로 옮겼고, 여기 남겨 두면 「받아 놓고 안 쓰는 prop」이
      된다 — 이 저장소가 certificationTargetExcludeContent 로 세 번 걸린 그 함정이다. */
@@ -854,6 +863,8 @@ export function PlatformPreview({
    * 값이 없으면 null(임의 값 생성 없음). */
   onUpdateChildCertification?: (patch: Partial<CanonicalProductCertification>) => void;
   onUpdateKcDeclaration?: (patch: Partial<SmartStoreKcDeclaration>) => void;
+  /** 🔵 COUPANG-BRAND-PICK-01 — 셀러가 고른 쿠팡 브랜드(null = 선택 지움). */
+  onUpdateCoupangBrandPick?: (pick: CoupangBrandMatch | null) => void;
   /** NAVER-CHANNEL-NOTICE-OVERRIDES-03(CPO 확정, 2026-09-30) — 스마트스토어 고시
    * 칸(제조연월·출시연월)에 대한 셀러 결정. 🔴 위 `onSetFieldReference` 와 «다른»
    * 경로다: 저 아홉 칸은 상품의 «사실»(Master)이고, 이 둘은 채널 고시 전용
@@ -992,14 +1003,58 @@ export function PlatformPreview({
   // buildCoupangPayload(브랜드 프로필 → Seller 기본값 우선순위까지 적용)가 낸
   // 결과라 이게 있으면 항상 이걸 우선한다 — 두 계산이 다른 결과를 보여주면
   // CP001과 같은 신뢰 문제가 재발한다.
+  /* 🔵 COUPANG-BRAND-PICK-01 — 쿠팡 탭에서만 쿠팡 브랜드 목록을 확인한다(읽기 전용). */
+  const isCoupangTab = listing.platform === "coupang";
+  const brandForCoupang = (listing.brand ?? "").trim();
+  const [coupangBrandResponse, setCoupangBrandResponse] = useState<CoupangBrandCandidatesResponse | null>(null);
+  const [coupangBrandReload, setCoupangBrandReload] = useState(0);
+  useEffect(() => {
+    if (!isCoupangTab || !brandForCoupang) {
+      setCoupangBrandResponse(null);
+      return;
+    }
+    let alive = true;
+    setCoupangBrandResponse(null);
+    fetch(`/api/coupang/brand-candidates?brand=${encodeURIComponent(brandForCoupang)}`)
+      .then((r) => r.json())
+      .then((j: CoupangBrandCandidatesResponse) => {
+        if (alive) setCoupangBrandResponse(j);
+      })
+      .catch(() => {
+        if (alive) setCoupangBrandResponse({ status: "NETWORK_ERROR", remembered: null });
+      });
+    return () => {
+      alive = false;
+    };
+  }, [isCoupangTab, brandForCoupang, coupangBrandReload]);
+  const coupangBrandStatus = isCoupangTab
+    ? brandForCoupang
+      ? resolveCoupangBrandStatus(product.coupangBrandPick, coupangBrandResponse)
+      : ({ kind: "NOT_APPLICABLE" } as const)
+    : ({ kind: "NOT_APPLICABLE" } as const);
+
   const readinessSummary = capabilities.hasNaverPreview
     ? computeNaverPayloadReadiness(naverValidation ?? null)
-    : computeChecklistReadiness(
-        listing.validations,
-        listing.category,
-        settingsMissing,
-        payloadPreview?.complianceReport ?? compliancePreview ?? undefined,
-        settingsRecommended,
+    : withExtraReadinessItems(
+        computeChecklistReadiness(
+          listing.validations,
+          listing.category,
+          settingsMissing,
+          payloadPreview?.complianceReport ?? compliancePreview ?? undefined,
+          settingsRecommended,
+        ),
+        isCoupangBrandBlocking(coupangBrandStatus)
+          ? [
+              {
+                label: "쿠팡 브랜드",
+                passed: false,
+                required: true,
+                sectionId: "section-basic",
+                hint: coupangBrandBlockingHint(coupangBrandStatus),
+                group: "PRODUCT_INFO",
+              },
+            ]
+          : [],
       );
 
   // N-3.55(CPO 지시: "67~71%라는 점수와 오른쪽의 수십 개 MISSING 항목이
@@ -1300,6 +1355,13 @@ export function PlatformPreview({
                 className={FIELD_INPUT_CLASS}
               />
             </FieldRow>
+            {isCoupangTab && (
+              <CoupangBrandPicker
+                status={coupangBrandStatus}
+                onPick={(pick) => onUpdateCoupangBrandPick?.(pick)}
+                onRetry={() => setCoupangBrandReload((n) => n + 1)}
+              />
+            )}
             <FieldRow label="상품코드(SKU)" field={product.sku}>
               <EditableText
                 value={product.sku.value}

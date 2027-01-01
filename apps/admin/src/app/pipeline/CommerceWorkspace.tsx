@@ -4855,6 +4855,15 @@ export function CommerceWorkspace({
               onUpdateNoticeOverride={updateNoticeOverride}
               onUpdateChildCertification={updateChildCertification}
               onUpdateKcDeclaration={updateKcDeclaration}
+              onUpdateCoupangBrandPick={(pick) =>
+                setProduct((prev) => {
+                  if (!pick) {
+                    const { coupangBrandPick: _removed, ...rest } = prev;
+                    return rest as typeof prev;
+                  }
+                  return { ...prev, coupangBrandPick: pick };
+                })
+              }
               onFixNumberField={updateNumberField}
               onOpenListingModal={openListingModal}
               onRetryListing={retryListing}

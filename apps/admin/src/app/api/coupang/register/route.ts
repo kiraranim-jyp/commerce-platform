@@ -579,7 +579,13 @@ export async function POST(request: Request) {
 
   // 브랜드명 문자열만 보내면 실제 쿠팡 API가 "브랜드 ID가 필요합니다"로 거부한다
   // (실등록 시도로 확인) — Wing에 등록된 brandId를 Brand Search API로 찾아야 한다.
-  const resolvedBrand = listing.brand ? await resolveBrand(credentials, listing.brand) : null;
+  /* 🔵 COUPANG-BRAND-PICK-01 — 셀러가 쿠팡 브랜드 목록에서 «고른» 값이 있으면 그것이 먼저다.
+     (영어 이름 검색이 0건인 브랜드 — 운영 실측 Sergio Tacchini → 「세르지오타키니」 KR-22190) */
+  const pickedBrand =
+    product.coupangBrandPick?.brandId?.trim() && product.coupangBrandPick.brandName?.trim()
+      ? { brandId: product.coupangBrandPick.brandId.trim(), brandName: product.coupangBrandPick.brandName.trim() }
+      : null;
+  const resolvedBrand = pickedBrand ?? (listing.brand ? await resolveBrand(credentials, listing.brand) : null);
   // P1-1(Brand Resolver) 검증 요구사항 — "Raw → Rule Applied → Cleaned → Brand
   // Search API → Confidence"를 한 로그에서 추적할 수 있게(Explainable) 요청했다.
   // product.brandResolution은 정제로 값이 실제로 바뀐 경우에만 있다

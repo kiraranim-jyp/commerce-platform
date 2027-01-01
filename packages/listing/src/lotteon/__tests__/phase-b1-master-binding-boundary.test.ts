@@ -118,6 +118,7 @@ function makeProductWithBinding(): CanonicalProduct {
     },
     categoryResolverKpi: { manualOverride: true, evidence: ["쿠팡 카테고리 근거"] },
     categoryRecommendationCache: { sourceUrlKey: "https://example.com/products/test-item", status: "READY" },
+    coupangBrandPick: { brandId: "KR-999", brandName: "가짜브랜드" },
     /* ── LEGACY(읽는 코드 0곳) ── */
     customsDutyKrw: field(11111, "USER_EDITED"),
     customsVatKrw: field(22222, "USER_EDITED"),

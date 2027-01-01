@@ -628,6 +628,11 @@ export interface CanonicalProduct {
    * 판단도 내리지 않는다. status(실행 상태)와 resolverDecision(Resolver 판단)은
    * 서로 다른 축이다 — REJECT(정상 응답, 후보 없음)와 FAILED(API 자체 실패)를
    * 절대 혼동하지 않는다. */
+  /** 🔵 COUPANG-BRAND-PICK-01(CEO 2027-01-01) — 셀러가 고른 «쿠팡 브랜드 목록» 의 브랜드.
+   * 쿠팡은 브랜드 글자만으로 등록을 받지 않고 brandId 를 요구한다. 영어 이름으로 못 찾는
+   * 브랜드(예: Sergio Tacchini → 쿠팡 목록엔 한글 「세르지오타키니」만 있다)는 셀러가 후보에서
+   * 고른다. 🔴 이름을 짐작해 자동으로 맞추지 않는다 — 엉뚱한 브랜드로 등록되면 상표 문제다. */
+  coupangBrandPick?: { brandId: string; brandName: string };
   categoryRecommendationCache?: {
     /** normalizeUrl+stripShopifyLocalePrefix(@commerce/crawler)로 정규화한
      * sourceUrl. 현재 product.sourceUrl에서 같은 방식으로 계산한 값과

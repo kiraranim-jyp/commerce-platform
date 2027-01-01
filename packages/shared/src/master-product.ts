@@ -177,6 +177,8 @@ export const MASTER_FIELD_GROUP = {
   categoryFieldOverrides: "COMMERCE_BINDING",
   categoryResolverKpi: "COMMERCE_BINDING",
   categoryRecommendationCache: "COMMERCE_BINDING",
+  /* 🔵 COUPANG-BRAND-PICK-01 — 쿠팡 브랜드 목록의 brandId. 쿠팡에만 의미가 있다. */
+  coupangBrandPick: "COMMERCE_BINDING",
 
   /* ── Source / Provenance — 「그 값이 어디서 왔는가」 ───────────────────── */
   /* 🔴 분류 기준: «값» 이 아니라 «값의 출처/근거» 를 말하는 칸이다.

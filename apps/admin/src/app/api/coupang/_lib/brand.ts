@@ -48,3 +48,48 @@ export async function resolveBrand(
     return null;
   }
 }
+
+/**
+ * 🔵 COUPANG-BRAND-PICK-01(CEO 2027-01-01) — 셀러가 고를 «후보» 를 만든다.
+ *
+ * 운영 실측: 「Sergio Tacchini」 전체 이름 검색은 0건인데 쿠팡 목록에는 한글
+ * 「세르지오타키니」(KR-22190)로 있다 — 「Sergio」 한 단어로 찾으면 나온다.
+ *
+ *   autoMatch   전체 이름 검색의 1순위 = 등록 라우트의 resolveBrand 와 «같은» 값(동작 불변)
+ *   candidates  전체 이름이 0건일 때만 단어별(3자 이상)로 다시 찾아 합친 후보(최대 10)
+ *
+ * 🔴 후보를 «자동으로» 고르지 않는다 — 이름이 비슷해도 다른 브랜드일 수 있다(상표 문제).
+ * 🔴 연결 실패는 throw 한다 — 「후보 없음」과 「못 물어봤다」를 섞지 않는다.
+ */
+export async function searchBrandCandidates(
+  credentials: CoupangCredentials,
+  brandName: string,
+): Promise<{ autoMatch: BrandMatch | null; candidates: BrandMatch[] }> {
+  const trimmed = brandName.trim();
+  if (!trimmed) return { autoMatch: null, candidates: [] };
+  const search = async (q: string): Promise<BrandMatch[]> => {
+    const response = await callCoupangApi(credentials, {
+      method: "POST",
+      path: BRAND_SEARCH_PATH,
+      body: { brandName: q },
+    });
+    if (!response.ok) throw new Error(`쿠팡 브랜드 검색 실패(HTTP ${response.status})`);
+    const items = (response.body as RawBrandSearchResponse).data?.items ?? [];
+    return items
+      .filter((i): i is { brandId: string; brandName: string } => !!i.brandId && !!i.brandName)
+      .map((i) => ({ brandId: i.brandId, brandName: i.brandName }));
+  };
+
+  const full = await search(trimmed);
+  if (full.length > 0) return { autoMatch: full[0], candidates: full.slice(0, 10) };
+
+  const tokens = [...new Set(trimmed.split(/\s+/).filter((t) => t.length >= 3))];
+  const merged = new Map<string, BrandMatch>();
+  for (const token of tokens) {
+    if (token.toLowerCase() === trimmed.toLowerCase()) continue;
+    for (const item of await search(token)) {
+      if (!merged.has(item.brandId)) merged.set(item.brandId, item);
+    }
+  }
+  return { autoMatch: null, candidates: [...merged.values()].slice(0, 10) };
+}

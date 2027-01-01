@@ -215,6 +215,12 @@ export function computeChecklistReadiness(
   return summarize(items);
 }
 
+/** 🔵 COUPANG-BRAND-PICK-01 — 채널이 따로 판정한 항목(예: 쿠팡 브랜드 연결)을 «같은 계산» 으로
+ *  다시 묶는다. 🔴 computeChecklistReadiness 의 인자는 늘리지 않는다(탭 격리 계약이 인자 수를 잠근다). */
+export function withExtraReadinessItems(summary: ReadinessSummary, extra: ReadinessItem[]): ReadinessSummary {
+  return extra.length === 0 ? summary : summarize([...summary.items, ...extra]);
+}
+
 /** N-3.27(CPO 지시: "Readiness ↔ 실제 Payload Validation 단일화") — register
  * route가 실제 POST 직전 최종 게이트로 쓰는 validateNaverPayload(를 그대로 재사용,
  * 여기서 새 규칙을 만들지 않는다)의 결과를 RegistrationReadinessCard가 이해하는
