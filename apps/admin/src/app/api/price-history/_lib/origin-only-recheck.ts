@@ -288,6 +288,7 @@ async function runWithinBudget(
           sourceUrl: product.sourceUrl,
           originalPriceAmount: priceInput.amount,
           originalCurrency: priceInput.currency,
+          sourceMarketCountry: product.sourceMarketCountry ?? null,
           skipOriginFxObservation: priceInput.skipOriginFxObservation,
           network,
         });

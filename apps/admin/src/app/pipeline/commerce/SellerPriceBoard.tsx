@@ -64,11 +64,14 @@ export function SellerPriceBoard({
   verdictLabel,
   recommendedPriceKrw,
   expectedFeePercent,
+  domesticSource = false,
 }: {
   board: Board;
   verdictLabel: string | null;
   recommendedPriceKrw: number | null;
   expectedFeePercent?: number | null;
+  /** 🔵 DOMESTIC-SOURCE-SHIPPING-01 — 원본이 국내 쇼핑몰(크롤러 판정)이면 「해외 소싱」이라고 말하지 않는다. */
+  domesticSource?: boolean;
 }) {
   const pick = board.overseasPick;
   const profit =
@@ -93,7 +96,7 @@ export function SellerPriceBoard({
 
         {/* ② 해외 소싱 최저가 */}
         <div data-testid="seller-price-board-overseas-card" className={CARD}>
-          <p className={CARD_TITLE}>🌎 해외 소싱 최저가 추천</p>
+          <p className={CARD_TITLE}>{domesticSource ? "🇰🇷 국내 구매처" : "🌎 해외 소싱 최저가 추천"}</p>
           {pick ? (
             <div data-testid="seller-price-board-overseas-pick">
               <p className="mt-1 flex min-w-0 items-center gap-1.5 text-sm">
@@ -106,7 +109,7 @@ export function SellerPriceBoard({
               <p className="mt-1 text-xs text-gray-500">{`${pick.currency} ${pick.amount} (${formatKrw(pick.costKrw)})${pick.landedKrw != null && pick.landedKrw > pick.costKrw ? ` + 배송 등 ${formatKrw(pick.landedKrw - pick.costKrw)}` : ""}`}</p>
             </div>
           ) : (
-            <p className="mt-1 text-sm text-gray-500">해외 구매원가를 아직 확인하지 못했습니다.</p>
+            <p className="mt-1 text-sm text-gray-500">{domesticSource ? "구매원가를" : "해외 구매원가를"} 아직 확인하지 못했습니다.</p>
           )}
           {board.overseasOthers.length > 0 && (
             <details data-testid="seller-price-board-overseas-others" className="mt-2 border-t border-gray-100 pt-1">

@@ -401,6 +401,8 @@ export interface LotteOnChannelInfo {
  */
 export interface CanonicalProduct {
   sourceUrl: string;
+  /** 🔵 DOMESTIC-SOURCE-SHIPPING-01 — 원본이 국내 쇼핑몰이면 "KR"(크롤러 판정). 없으면 모른다(해외로 단정하지 않는다). */
+  sourceMarketCountry?: "KR";
   title: ProvenanceField<string>;
   brand: ProvenanceField<string>;
   /** P1-1(Brand Resolver) — brand.value가 이미 마케팅 문구를 제거한 정제값일 때,

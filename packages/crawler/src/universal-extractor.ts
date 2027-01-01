@@ -404,6 +404,7 @@ export async function universalExtract(
       const domesticKoreanSource =
         expectedCurrency === null && isKoreanLanguagePage(html) && !hasMarketLocalePath(url);
       const localizedToMarketplace = got === "KRW" && !domesticKoreanSource;
+      if (domesticKoreanSource && got === "KRW") productData.sourceMarketCountry = "KR";
       if (wrongForRegisteredSource || localizedToMarketplace) {
         console.warn(
           `[universal-extractor] 원본 국가 통화가 아니라 가격만 버린다: ${url} (받은 통화=${got}${expectedCurrency ? `, 기대=${expectedCurrency}` : ""}${usedDirectFallback ? ", HTTP 폴백" : ""})`,

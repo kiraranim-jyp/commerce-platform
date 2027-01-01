@@ -99,6 +99,8 @@ export type MasterFieldGroup =
 export const MASTER_FIELD_GROUP = {
   /* ── ProductCore — 「이것은 무엇인가」 ─────────────────────────────────── */
   sourceUrl: "MASTER_CORE",
+  /** DOMESTIC-SOURCE-SHIPPING-01 — 원본 출처의 사실(국내 쇼핑몰) — sourceUrl 과 같은 묶음. */
+  sourceMarketCountry: "SOURCE",
   title: "MASTER_CORE",
   brand: "MASTER_CORE",
   description: "MASTER_CORE",

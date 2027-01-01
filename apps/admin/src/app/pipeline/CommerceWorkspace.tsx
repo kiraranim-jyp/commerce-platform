@@ -3885,6 +3885,7 @@ export function CommerceWorkspace({
           verdictLabel={judgementSummary.verdictLabel}
           recommendedPriceKrw={recommendedPriceKrw}
           expectedFeePercent={judgementSummary.expectedFeePercent ?? null}
+          domesticSource={product.sourceMarketCountry === "KR"}
         />
       )}
       {workSurface !== "CHANNEL" && judgementSummary && <SellerGuide items={sellerGuideItems} />}
