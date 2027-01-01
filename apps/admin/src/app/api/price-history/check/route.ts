@@ -441,6 +441,7 @@ export async function POST(request: Request) {
     sourceUrl: product.sourceUrl,
     originalPriceAmount: originPriceInput.amount,
     originalCurrency: originPriceInput.currency,
+    sourceMarketCountry: product.sourceMarketCountry ?? null,
     skipOriginFxObservation,
   });
 

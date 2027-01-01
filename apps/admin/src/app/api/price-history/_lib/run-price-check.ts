@@ -43,6 +43,9 @@ export interface PriceCheckInput {
   sourceUrl: string;
   originalPriceAmount: number;
   originalCurrency: string;
+  /** 🔵 DOMESTIC-SOURCE-SHIPPING-01 — 원본이 국내 쇼핑몰(크롤러 판정)이면 "KR". 원가 관측의 판매 국가로 남는다
+   *  (probe 가 국가를 주면 probe 가 이긴다). → classifyOriginSourcing 이 국내 소싱으로 읽어 해외물류비를 붙이지 않는다. */
+  sourceMarketCountry?: "KR" | null;
   /** N-4.03 Part 22 — true면 오늘 이미 저장된 SELLER_ORIGIN 관측은 재조회/재저장을
    * 건너뛴다. daily cron 전용(재시도/재배포로 하루 중 두 번 돌아도 중복 관측치를
    * 쌓지 않기 위함) — 수동 "지금 확인"은 사용자가 명시적으로 새로 확인을 요청한
@@ -252,6 +255,7 @@ function buildCostBasisObservation(params: {
   amount: number;
   currency: string;
   rates: Record<string, number>;
+  fallbackMarketCountry?: string | null;
 }): { observation: NewPriceObservation | null; error: string | null } {
   // PRICE-ACCURACY-REGRESSION-1.1(CPO 결정, 2026-09-11) — price_history는 정의상
   // KRW 시계열이라 환율을 모르면 넣을 값이 없다. 예전엔 convertToKrw가 금액을
@@ -298,7 +302,7 @@ function buildCostBasisObservation(params: {
       // marketCode는 실제로 요청한 코드이고("" 또는 en-kr), market_country는
       // 그 매장이 /meta.json에 스스로 적어 둔 기준 국가다.
       marketCode: probe?.marketCode ?? null,
-      marketCountry: probe?.shopMeta?.country ?? null,
+      marketCountry: probe?.shopMeta?.country ?? params.fallbackMarketCountry ?? null,
       // GLOBAL-MARKET ③ — probe가 실제로 조회한 URL을 그대로 남긴다. 판매처
       // 식별(sellerIdentityKey)이 호스트명을 우선 쓰기 때문이다. 비-Shopify
       // (probe 실패)면 예전처럼 null 그대로다.
@@ -381,6 +385,9 @@ export async function runPriceCheck(input: PriceCheckInput): Promise<PriceCheckR
       amount: siteDeclaredBaseMarket ? siteDeclaredBaseMarket.amount : input.originalPriceAmount,
       currency: siteDeclaredBaseMarket ? siteDeclaredBaseMarket.currency : input.originalCurrency,
       rates: exchangeRates.rates,
+      /* 🔴 국내 쇼핑몰 판정은 원본 통화가 KRW 로 그대로 쓰일 때만 붙인다(probe 가격으로 바뀌면 그 probe 가 말한다). */
+      fallbackMarketCountry:
+        !siteDeclaredBaseMarket && input.originalCurrency.toUpperCase() === "KRW" ? (input.sourceMarketCountry ?? null) : null,
     });
     /**
      * 🔴🔴 MI-P0-05-A3B-R1 — **여기 한 곳이 플래그의 유일한 적용 지점이다.**

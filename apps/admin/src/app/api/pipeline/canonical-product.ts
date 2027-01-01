@@ -350,6 +350,7 @@ function buildCanonicalProductRaw(
 
   return {
     sourceUrl,
+    ...(productData.sourceMarketCountry === "KR" ? { sourceMarketCountry: "KR" as const } : {}),
     title: field(productData.title ?? sourceUrl, "title", sources),
     /* REWORK-12 ④(CEO 실측 + DB 실측, 2026-09-15) — 브랜드가 **빈 값**이 될 수
        있게 됐다(문자열 전체가 시즌코드인 경우 — bobochoses.com vendor="AW26",

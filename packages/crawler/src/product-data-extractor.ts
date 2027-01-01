@@ -31,6 +31,11 @@ export interface SelectedVariantResolution {
 
 export interface ExtractedProductData {
   title?: string;
+  /**
+   * 🔵 DOMESTIC-SOURCE-SHIPPING-01 — 원본이 «국내 쇼핑몰» 이라고 판정됐을 때만 "KR"(한국어 페이지 + 해외 시장 경로
+   * 아님 + 등록 해외 소스 아님 — universal-extractor 의 DOMESTIC-SOURCE-KRW-01 판정). 모르면 비운다.
+   */
+  sourceMarketCountry?: "KR";
   brand?: string;
   /**
    * 🔴🔴 WU-134 — **사이트가 «두 자리에 같이» 적어 둔 자기 이름**
