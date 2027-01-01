@@ -1,6 +1,7 @@
 "use client";
 
 import { SellerPriceBoard } from "./commerce/SellerPriceBoard";
+import { SellerProductHeader, productHeaderView } from "./commerce/SellerProductHeader";
 import { buildSellerPriceBoard } from "./commerce/seller-price-board";
 import { SellerGuide } from "./commerce/SellerGuide";
 import { buildSellerGuide } from "./commerce/seller-guide";
@@ -3875,6 +3876,7 @@ export function CommerceWorkspace({
         *    커머스 탭 맨 위에 판단 블록이 서지 않게 하는 그 조건이다.
         */}
       {/** 🔵 SELLER-PRICE-BOARD-01(CEO 2026-12-31) — 셀러는 가격 비교만 먼저 본다. 나머지는 「상세 근거 보기」 안이다. */}
+      {workSurface !== "CHANNEL" && <SellerProductHeader view={productHeaderView(product)} />}
       {workSurface !== "CHANNEL" && judgementSummary && (
         <SellerPriceBoard
           board={sellerPriceBoard}
