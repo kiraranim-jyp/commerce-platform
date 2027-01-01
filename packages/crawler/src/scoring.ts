@@ -38,7 +38,22 @@ const EXCLUDE_KEYWORDS = [
   "model-card",
   /* 무이자 할부 안내 팝업(sisun `#installmentPopup`) — 결제 안내 이미지다. */
   "installment",
+  /* 타임딜 추천 영역(croket `product-time-deal`) */
+  "time-deal",
+  "time_deal",
+  "timedeal",
 ];
+
+/**
+ * 🔵 IMAGE-CHROME-CONTEXT-01(CEO 2027-01-01 · croket.co.kr 실측) — 사이트마다 단어를 늘리는 대신 공통 규칙 하나.
+ * 이미지를 감싼 영역(조상 5단계 class/id)의 «단어» 가 아래 중 하나면 상품 사진이 아니다 — 팝업(가입·쿠폰·앱),
+ * 로고, 배너(이벤트·기획전), 쿠폰. 부분 문자열이 아니라 «단어» 로만 본다(`logo__img` ○ · `catalogo` ✗).
+ * 🔴 구조화 데이터(JSON-LD·og·Shopify) 이미지는 context 가 없어 영향이 없다.
+ */
+const CHROME_CONTEXT_TOKENS = new Set(["logo", "logos", "popup", "popups", "banner", "banners", "coupon", "coupons"]);
+function hasChromeContextToken(context: string): boolean {
+  return context.split(/[^a-z0-9]+/).some((token) => CHROME_CONTEXT_TOKENS.has(token));
+}
 const BANNER_DIR_KEYWORDS = ["banner", "promotion"];
 const LOGO_KEYWORDS = [
   "logo",
@@ -289,6 +304,10 @@ function scoreOne(
   );
   if (isExcluded) {
     return { score: 0, included: false, reason: "추천상품 영역 키워드 매치" };
+  }
+
+  if (hasChromeContextToken(context)) {
+    return { score: 0, included: false, reason: "팝업·로고·배너·쿠폰 영역" };
   }
 
   if (isSiteChromeImage(candidate.url)) {
