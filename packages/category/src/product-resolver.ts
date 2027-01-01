@@ -29,6 +29,71 @@ export interface ProductSignals {
   gender: Gender;
   productType: string | null;
   evidence: ResolverEvidence[];
+  /** 🔵 CATEGORY-POLO-01 — 소매 길이. 상품명에서 읽을 수 있을 때만 있다(없으면 «모름»). */
+  sleeve?: "long" | "short";
+  /** 🔵 CATEGORY-POLO-01 — 카라(깃) 있는 상의(폴로·피케)일 때만 "collar". */
+  neckline?: "collar";
+}
+
+/**
+ * 🔵 CATEGORY-POLO-01(CEO 2027-01-01) — 「polo」를 그냥 「티셔츠」로 읽으면 반팔·카라 정보가
+ * 사라진다. 롯데ON 에서 98점 동점 5개가 전부 「긴팔티/맨투맨」 아래였고 그중 라운드넥이
+ * 자동 선택됐다(운영 실측 Sergio Tacchini Racchetto Polo). 채널 트리에는
+ * 「반팔티셔츠 > 카라반팔티」가 있다 — 그걸 고르려면 소매·깃 신호가 필요하다.
+ *
+ * 🔴 상품명(+상품유형 태그)에서만 읽는다. 설명문은 「긴팔 상품과 코디」 같은 문장이 섞여
+ *    다른 상품의 소매를 읽을 수 있다.
+ * 🔴 브랜드명을 먼저 지운다 — 「Polo Ralph Lauren T-Shirt」의 polo 는 깃이 아니다.
+ * 🔴 소매가 적혀 있지 않은 폴로는 «반팔» 로 본다 — 긴팔 폴로는 상품명에 long sleeve 를
+ *    적는 것이 관례이고, 적혀 있으면 그쪽이 이긴다. 티셔츠(tee)는 추정하지 않는다.
+ */
+const LONG_SLEEVE_TERMS = ["long sleeve", "long-sleeve", "longsleeve", "긴팔", "긴소매"];
+const SHORT_SLEEVE_TERMS = ["short sleeve", "short-sleeve", "shortsleeve", "반팔", "반소매"];
+const COLLAR_TERMS = ["polo", "pique", "piqué", "폴로", "피케", "카라티"];
+
+function hasTerm(haystack: string, term: string): boolean {
+  const lower = haystack.toLowerCase();
+  if (!/[a-z]/i.test(term)) return lower.includes(term);
+  let from = 0;
+  for (;;) {
+    const at = lower.indexOf(term, from);
+    if (at < 0) return false;
+    const before = at === 0 ? " " : lower[at - 1];
+    const after = lower[at + term.length] ?? " ";
+    if (!/[a-z]/.test(before) && !/[a-z]/.test(after)) return true;
+    from = at + 1;
+  }
+}
+
+export function resolveGarmentDetail(
+  titleText: string,
+  brand: string,
+): { sleeve?: "long" | "short"; neckline?: "collar"; evidence: ResolverEvidence[] } {
+  let text = titleText.toLowerCase();
+  const brandLower = brand.trim().toLowerCase();
+  if (brandLower) text = text.split(brandLower).join(" ");
+  const evidence: ResolverEvidence[] = [];
+  const longHit = LONG_SLEEVE_TERMS.find((t) => hasTerm(text, t));
+  const shortHit = SHORT_SLEEVE_TERMS.find((t) => hasTerm(text, t));
+  const collarHit = COLLAR_TERMS.find((t) => hasTerm(text, t));
+
+  let sleeve: "long" | "short" | undefined;
+  if (longHit && !shortHit) {
+    sleeve = "long";
+    evidence.push({ source: "keyword", label: `상품명에 "${longHit}" → 긴팔` });
+  } else if (shortHit && !longHit) {
+    sleeve = "short";
+    evidence.push({ source: "keyword", label: `상품명에 "${shortHit}" → 반팔` });
+  } else if (!longHit && !shortHit && collarHit) {
+    sleeve = "short";
+    evidence.push({ source: "keyword", label: `소매 표기 없는 "${collarHit}" → 반팔로 봅니다` });
+  }
+  if (collarHit) evidence.push({ source: "keyword", label: `상품명에 "${collarHit}" → 카라(깃) 상의` });
+  return {
+    ...(sleeve ? { sleeve } : {}),
+    ...(collarHit ? { neckline: "collar" as const } : {}),
+    evidence,
+  };
 }
 
 /** 나이 신호 — "가장 어린 신호"를 우선한다. baby > kids > teen > adult 순으로,
@@ -508,11 +573,20 @@ export function resolveProductSignals(
     evidence.push({ source: "brand", label: `"${product.brand.value}"는 완구 전문 브랜드로 알려져 있음` });
   }
 
+  // 🔵 CATEGORY-POLO-01 — 소매·깃은 «상의» 일 때만 본다(바지의 「short」를 반팔로 읽지 않는다).
+  const garment =
+    productType === "티셔츠"
+      ? resolveGarmentDetail(`${product.title.value} ${product.shopifyProductType ?? ""}`, product.brand.value)
+      : null;
+  if (garment) evidence.push(...garment.evidence);
+
   return {
     ageGroup: finalAgeGroup,
     gender,
     productType,
     evidence,
+    ...(garment?.sleeve ? { sleeve: garment.sleeve } : {}),
+    ...(garment?.neckline ? { neckline: garment.neckline } : {}),
   };
 }
 

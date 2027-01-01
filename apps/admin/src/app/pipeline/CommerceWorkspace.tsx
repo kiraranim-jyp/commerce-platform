@@ -2751,6 +2751,11 @@ export function CommerceWorkspace({
       // 있다(이전엔 이 경로에서 아무 것도 안 하고 조용히 끝나서 검색
       // 버튼을 눌러도 화면이 그대로였다).
       const setCandidates = isUserQuery ? setCoupangSearchCandidates : setCoupangApiCandidates;
+      /* 🔵 CATEGORY-CACHE-NETWORK-01 — 연결 실패는 「상품과 맞지 않아 추천하지 않음」(REJECT)이
+         아니다. 아래 catch 와 같은 «결과 없음» 으로 보낸다. */
+      if ((data as { status?: string }).status === "NETWORK_ERROR") {
+        throw new Error("NETWORK_ERROR");
+      }
       if (isUserQuery) setCoupangSearchAttempted(true);
       else setCoupangRecommendAttempted(true);
 

@@ -32,7 +32,7 @@ interface DomainProfile {
  *    카테고리 추천 규칙 버전. 저장된 추천(categoryRecommendationCache)이 이 값과 다르면 재사용하지 않는다.
  *    🔴 상품유형·기대어휘·후보 거르기 규칙을 바꾸면 이 값을 올린다.
  */
-export const CATEGORY_RULES_VERSION = "2027-01-01.q2";
+export const CATEGORY_RULES_VERSION = "2027-01-01.q3";
 
 const FOOD_KEYWORDS = ["식품", "커피", "차류", "음료", "과자", "라면", "주류", "건강식품", "시리얼", "분유", "간식"];
 
@@ -224,7 +224,7 @@ const BOY_PATH_KEYWORDS = ["남아", "보이즈"];
 export function scoreCategoryCandidate(
   categoryName: string,
   categoryPath: string[],
-  signals: Pick<ProductSignals, "productType" | "ageGroup" | "gender">,
+  signals: Pick<ProductSignals, "productType" | "ageGroup" | "gender" | "sleeve" | "neckline">,
 ): CategoryScoreResult {
   const nameText = [categoryName, ...categoryPath].join(" ");
   // 연령·성별·상품유형만으로 카테고리 프로필을 고른다(텍스트/브랜드는 여기
@@ -276,6 +276,33 @@ export function scoreCategoryCandidate(
           score = Math.max(0, score - 10);
           reason += ` 다만 카테고리 경로가 다른 성별("${mismatchedGenderHit}") 대상으로 보여 성별 신호(${signals.gender})와 어긋날 수 있습니다.`;
         }
+      }
+    }
+
+    /* 🔵 CATEGORY-POLO-01 — 소매·깃. 신호가 «있을 때만» 움직인다(없으면 점수 그대로).
+       +1 은 동점을 가르는 폭이고, 소매가 반대인 경로는 -8 로 분명히 내린다.
+       🔴 「폴라」(목폴라)는 「폴로」가 아니다 — 깃 일치 목록에 넣지 않는다. */
+    if (signals.sleeve) {
+      const pathLong = /긴팔|긴소매/.test(nameText);
+      const pathShort = /반팔|반소매/.test(nameText);
+      const pathSleeveless = /민소매|나시/.test(nameText);
+      const wanted = signals.sleeve === "short" ? pathShort : pathLong;
+      const opposite = signals.sleeve === "short" ? pathLong && !pathShort : pathShort && !pathLong;
+      if (pathSleeveless || opposite) {
+        score = Math.max(0, score - 8);
+        reason += ` 다만 카테고리의 소매 길이가 상품(${signals.sleeve === "short" ? "반팔" : "긴팔"})과 다릅니다.`;
+      } else if (wanted) {
+        score = Math.min(100, score + 1);
+        reason += ` 소매 길이(${signals.sleeve === "short" ? "반팔" : "긴팔"})도 일치합니다.`;
+      }
+    }
+    if (signals.neckline === "collar") {
+      if (/카라|폴로|피케/.test(nameText)) {
+        score = Math.min(100, score + 1);
+        reason += " 카라(깃) 상의 분류입니다.";
+      } else if (/라운드넥|브이넥|폴라|후드|맨투맨/.test(nameText)) {
+        score = Math.max(0, score - 3);
+        reason += " 다만 카테고리의 목 모양이 카라(깃) 상의와 다릅니다.";
       }
     }
 
