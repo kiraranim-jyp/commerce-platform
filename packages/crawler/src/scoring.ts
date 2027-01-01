@@ -50,7 +50,8 @@ const EXCLUDE_KEYWORDS = [
  * 로고, 배너(이벤트·기획전), 쿠폰. 부분 문자열이 아니라 «단어» 로만 본다(`logo__img` ○ · `catalogo` ✗).
  * 🔴 구조화 데이터(JSON-LD·og·Shopify) 이미지는 context 가 없어 영향이 없다.
  */
-const CHROME_CONTEXT_TOKENS = new Set(["logo", "logos", "popup", "popups", "banner", "banners", "coupon", "coupons"]);
+/* search — 사이트 검색창 오버레이의 광고 이미지(sisun `se_search_box` 실측 · 2027-01-01) */
+const CHROME_CONTEXT_TOKENS = new Set(["logo", "logos", "popup", "popups", "banner", "banners", "coupon", "coupons", "search"]);
 function hasChromeContextToken(context: string): boolean {
   return context.split(/[^a-z0-9]+/).some((token) => CHROME_CONTEXT_TOKENS.has(token));
 }

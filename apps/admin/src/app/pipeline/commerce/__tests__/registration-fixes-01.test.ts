@@ -210,3 +210,16 @@ describe("⑧-3 팝업·로고·배너·쿠폰·타임딜 영역 이미지를 �
     expect(run([{ url: "https://cdn.example.com/p/1.jpg", context: " catalogo-gallery product-media", siblingCount: 3 }])).toHaveLength(1);
   });
 });
+
+describe("⑧-4 사이트 검색창 안의 광고 이미지(sisun se_search_box 실측)", () => {
+  it("검색창 영역 이미지는 빠진다", () => {
+    const { images } = scoreAndFilter(
+      [
+        { url: "https://image.sisun.com/upload/goods/G2026091100009_038_7.JPG", width: 1079, height: 1499, context: " swiper-slide pdpmainswiper", siblingCount: 1, source: "dom-scan" },
+        { url: "https://sisun.com/resources/images/common/sch_bn.png", width: 400, height: 492, context: " se_sch_bn se_search_left se_search_box search_wrap", source: "dom-scan" },
+      ],
+      { minWidth: 200, minHeight: 200 },
+    );
+    expect(images.map((i) => i.url)).toEqual(["https://image.sisun.com/upload/goods/G2026091100009_038_7.JPG"]);
+  });
+});
