@@ -14,6 +14,8 @@ import {
   /* 🔴 LOTTEON-FINAL-06 2순위 — 「상세페이지 참조」 판정은 이미 있는 공통
      모듈 하나가 한다. 롯데ON 이 제 기준을 새로 만들지 않는다. */
   resolveNoticeFieldValue,
+  resolveManufacturer,
+  manufacturerInputFromProduct,
   type LotteOnNoticeResolution,
 } from "@commerce/listing";
 import type { ProvenanceField } from "@commerce/shared";
@@ -274,7 +276,18 @@ export async function buildLotteOnContext(
 
        🔴 그 칸 이름을 여기 «적지도» 않는다 — 가드가 소스를 문자열로 읽기
        때문에, 「쓰지 않는다」고 설명한 주석조차 사용으로 잡힌다(실제로 잡혔다). */
-    manufacturer: referenced("manufacturer", product.manufacturer),
+    /* 🔵 LOTTEON-NOTICE-MANUFACTURER-01(CEO 2027-01-01) — 고시 「제조자」는 payload 의
+       mfcrNm 과 «같은» 공통 판정(resolveManufacturer: 상품값 → 브랜드 프로필 → 브랜드명)을
+       쓴다. 운영 실측(Sergio Tacchini): ①기본정보·mfcrNm 은 「Sergio Tacchini」인데 고시만
+       「제조자/수입자 없음」으로 막혔다 — 같은 화면이 두 말을 했다.
+       🔴 판매 사업자(판매자 설정)는 여전히 들어오지 않는다 — 그 단계는 공통 함수에 없다.
+       🔴 「상세페이지 참조」로 정한 상품은 공통 함수가 빈 값을 주므로 그 참조 문구를 그대로 쓴다. */
+    manufacturer:
+      resolveManufacturer({
+        ...manufacturerInputFromProduct(product),
+        brandProfileManufacturer: brandProfile?.manufacturer ?? null,
+        brandName: product.brand.value,
+      }).value || referenced("manufacturer", product.manufacturer),
     importer: referenced("importer", product.importer),
     itemName: referenced("itemName", product.itemName),
     modelName: referenced("modelName", product.modelName),
