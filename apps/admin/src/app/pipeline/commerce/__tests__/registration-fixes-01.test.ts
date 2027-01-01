@@ -188,3 +188,25 @@ describe("⑧-2 배너·기획전·할부 안내 이미지를 가져오지 않�
     expect(images).toHaveLength(1);
   });
 });
+
+describe("⑧-3 팝업·로고·배너·쿠폰·타임딜 영역 이미지를 가져오지 않는다(croket.co.kr 운영 실측)", () => {
+  const big = { width: 1440, height: 1920, source: "dom-scan" as const };
+  const run = (cands: { url: string; context: string; siblingCount?: number }[]) =>
+    scoreAndFilter(cands.map((c) => ({ ...big, ...c })), { minWidth: 200, minHeight: 200 }).images.map((i) => i.url);
+  it("상품 갤러리·상세 이미지는 남고 쿠폰 팝업·앱 팝업·로고·이벤트 배너·타임딜은 빠진다", () => {
+    expect(
+      run([
+        { url: "https://img.croketglobal.net/item/thumbnail/11c3.jpg", context: " img img-wrapper photo-thumbnail photo-list section-photo", siblingCount: 1 },
+        { url: "https://shop-phinf.pstatic.net/2026/B226AC036_1.jpg", context: " se-module-image-link se-module se-section-image" },
+        { url: "https://img.croketglobal.net/manage/etc/ce19.webp", context: " img__new_signup img__wrapper new_signup_popup__wrapper cmodal-front" },
+        { url: "https://before-images-local.croketglobal.net/local/appPopUp/coupon_finish_app.png", context: " box-white popup-paper cmodal-front" },
+        { url: "https://img.croketglobal.net/manage/etc/d073.webp", context: " logo__img logo__wrapper brand_info__container" },
+        { url: "https://img.croketglobal.net/manage/evt/9491.png", context: " img event__banner main-img section-photo" },
+        { url: "https://before-images-img.croketglobal.net/time_deal/x.png", context: " product-time-deal__banner product-time-deal__main" },
+      ]),
+    ).toEqual(["https://img.croketglobal.net/item/thumbnail/11c3.jpg", "https://shop-phinf.pstatic.net/2026/B226AC036_1.jpg"]);
+  });
+  it("음성 — 단어가 «포함» 됐을 뿐인 영역(catalogo · bannerless-gallery 아님)은 빼지 않는다", () => {
+    expect(run([{ url: "https://cdn.example.com/p/1.jpg", context: " catalogo-gallery product-media", siblingCount: 3 }])).toHaveLength(1);
+  });
+});
