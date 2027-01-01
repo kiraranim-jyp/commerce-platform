@@ -133,7 +133,9 @@ export function ChannelPriceSection({
             ? "원본 상품 가격을 확인할 수 없어 등록가를 계산하지 못했습니다 — 상품정보에서 원본 가격을 먼저 확인해주세요."
             : hasChannelPrice
               ? `상품정보 가격(${productPriceKrw != null ? formatKrw(productPriceKrw) : "미확정"}) 대신 이 채널에만 적용됩니다.`
-              : `상품정보 가격을 사용합니다(${CHANNEL_PRICE_ORIGIN_LABEL[priceOrigin]}).`}
+              : `상품정보 가격을 사용합니다(${CHANNEL_PRICE_ORIGIN_LABEL[priceOrigin]}).${
+                  priceOrigin === "PRODUCT_SUGGESTED" ? " 권장가로 바꾸려면 등록 준비의 「권장가 전 커머스 적용」을 누르세요." : ""
+                }`}
         </p>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">

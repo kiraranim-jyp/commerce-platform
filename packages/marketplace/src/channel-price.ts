@@ -89,7 +89,7 @@ function toOrigin(channelOverrideKrw: number | null, resolution: ListingPriceRes
 export const CHANNEL_PRICE_ORIGIN_LABEL: Record<ChannelPriceOrigin, string> = {
   CHANNEL_OVERRIDE: "채널 최종 등록가격",
   PRODUCT_OVERRIDE: "상품정보 최종 판매가격",
-  PRODUCT_SUGGESTED: "권장 판매가격",
+  PRODUCT_SUGGESTED: "원가 기준 계산가",
   UNRESOLVED: "미확정",
 };
 
