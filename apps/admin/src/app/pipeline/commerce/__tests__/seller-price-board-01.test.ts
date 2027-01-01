@@ -64,7 +64,8 @@ describe("SELLER-PRICE-BOARD-01", () => {
     expect(t).toContain("순이익");
     expect(t).toContain("coscia.store");
     expect(t).toContain("재고 미확인");
-    expect(t).toContain("최저 ₩125,500 · 1곳");
+    expect(t).toContain("동일상품 1곳");
+    expect(t).toContain("₩125,500");
     expect(t).toContain("기타 해외 판매처 1곳");
     expect(c.querySelector("button")).toBeNull();
     await act(async () => r.unmount());

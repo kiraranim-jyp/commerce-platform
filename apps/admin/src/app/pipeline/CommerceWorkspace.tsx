@@ -2,6 +2,8 @@
 
 import { SellerPriceBoard } from "./commerce/SellerPriceBoard";
 import { buildSellerPriceBoard } from "./commerce/seller-price-board";
+import { SellerEvidenceBrief } from "./commerce/SellerEvidenceBrief";
+import { buildSellerEvidenceBrief } from "./commerce/seller-evidence-brief";
 import { selectCandidateList } from "./commerce/mi-same-candidates";
 import { marketAnchoredRecommendedPrice } from "./commerce/market-anchored-price";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -814,6 +816,7 @@ export function CommerceWorkspace({
   function focusMarketVerdict() {
     setTab("source");
     setSellerDetailOpen(true);
+    setSellerFullOpen(true);
     requestAnimationFrame(() => {
       document.getElementById(MARKET_VERDICT_ANCHOR_ID)?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -836,6 +839,7 @@ export function CommerceWorkspace({
   function handleRequestPriceReview() {
     setTab("source");
     setSellerDetailOpen(true);
+    setSellerFullOpen(true);
     setPriceSurfaceRequest((n) => n + 1);
     requestAnimationFrame(() => {
       setTimeout(() => {
@@ -961,6 +965,7 @@ export function CommerceWorkspace({
     // 도착지만 판정 카드가 아니라 ④ 수익성이다).
     setMarketDetailOpen(true);
     setSellerDetailOpen(true);
+    setSellerFullOpen(true);
     setPriceDetailRequest((n) => n + 1);
     requestAnimationFrame(() => {
       setTimeout(() => {
@@ -2162,6 +2167,20 @@ export function CommerceWorkspace({
   );
   /** 🔵 SELLER-PRICE-BOARD-01 — 「상세 근거 보기」 접힘. 근거로 이동하는 버튼이 눌리면 연다. */
   const [sellerDetailOpen, setSellerDetailOpen] = useState(false);
+  /** 🔵 SELLER-PRICE-CARDS-01 — 상세 근거 안의 「전체 분석 보기」(기존 요약·후보·가격 계산 전부). */
+  const [sellerFullOpen, setSellerFullOpen] = useState(false);
+  /** 🔵 SELLER-PRICE-CARDS-01 — 상세 근거의 필수 네 줄(원가 · 남는 돈 · 국내 기준 · 원가 제외). */
+  const sellerEvidenceLines = useMemo(
+    () =>
+      buildSellerEvidenceBrief({
+        purchase: judgementSummary?.purchase ?? null,
+        domesticFacts: judgementSummary?.domesticFacts ?? null,
+        recommendedPriceKrw,
+        expectedFeePercent: judgementSummary?.expectedFeePercent ?? null,
+        unreflectedArrivalCosts: judgementSummary?.unreflectedArrivalCosts ?? null,
+      }),
+    [judgementSummary, recommendedPriceKrw],
+  );
 
   /**
    * MI/PRICE-1(CEO 지시, 2026-09-12) — 제품 전체에서 **유일한 상세 계산 화면**.
@@ -3876,7 +3895,17 @@ export function CommerceWorkspace({
         onToggle={(e) => setSellerDetailOpen((e.currentTarget as HTMLDetailsElement).open)}
       >
       {workSurface !== "CHANNEL" && (
-        <summary className="cursor-pointer text-sm text-gray-600">▸ 상세 근거 보기 (판단 요약 · 후보 · 가격 계산)</summary>
+        <summary className="cursor-pointer text-sm text-gray-600">▸ 상세 근거 보기 (원가 · 남는 돈 · 국내 기준)</summary>
+      )}
+      {workSurface !== "CHANNEL" && <SellerEvidenceBrief lines={sellerEvidenceLines} />}
+      <details
+        data-testid="seller-full-analysis"
+        className={workSurface !== "CHANNEL" ? "mb-3 ml-2" : "contents"}
+        open={workSurface === "CHANNEL" || sellerFullOpen}
+        onToggle={(e) => setSellerFullOpen((e.currentTarget as HTMLDetailsElement).open)}
+      >
+      {workSurface !== "CHANNEL" && (
+        <summary className="cursor-pointer text-xs text-gray-500">▸ 전체 분석 보기 (판단 요약 · 후보 · 가격 계산)</summary>
       )}
       {workSurface !== "CHANNEL" && judgementSummary && (
         <div data-testid="seller-judgement-summary-slot" className="mb-3">
@@ -4151,6 +4180,7 @@ export function CommerceWorkspace({
           </div>
         </div>
       )}
+      </details>
       </details>
 
       {/* ── UX 2.2(CEO 지시, 2026-09-11) — 하나의 작업 화면 ────────────────
