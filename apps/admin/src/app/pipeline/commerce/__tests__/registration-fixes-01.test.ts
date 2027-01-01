@@ -164,3 +164,27 @@ describe("⑦ 카테고리 후보 동점 — 공용이 하나면 그것을 고�
     expect((pickAutoCategory([c("남아 맨투맨티", 0.9), c("유아동 공용 맨투맨티")], { isCoupang: false }) as { name: string }).name).toBe("남아 맨투맨티");
   });
 });
+
+describe("⑧-2 배너·기획전·할부 안내 이미지를 가져오지 않는다(sisun.com 운영 재분석 실측)", () => {
+  const big = { width: 1079, height: 1499, source: "dom-scan" as const };
+  it("/upload/banner/ · /wbanner/ · /upload/promotion/ · installmentPopup 은 빠지고 갤러리는 남는다", () => {
+    const { images } = scoreAndFilter(
+      [
+        { ...big, url: "https://image.sisun.com/upload/goods/G2026091100009_038_6.JPG", context: " swiper-slide pdpmainswiper", siblingCount: 1 },
+        { ...big, url: "https://sisun.com/upload/banner/pc_3dep_outer[1].jpg", context: " gnb_banner" },
+        { ...big, url: "https://sisun.com/wbanner/abc.jpg", context: " x" },
+        { ...big, url: "https://image.sisun.com/upload/promotion/co_thumb[321].jpg", context: " x" },
+        { ...big, url: "https://image.sisun.com/upload/smartEditor/a96c.png", context: " pdp_popup__body pdp_popup modal-overlay#installmentpopup" },
+      ],
+      { minWidth: 200, minHeight: 200 },
+    );
+    expect(images.map((i) => i.url)).toEqual(["https://image.sisun.com/upload/goods/G2026091100009_038_6.JPG"]);
+  });
+  it("음성 — 파일명에 banner 가 «들어 있을 뿐» 인 상품 사진은 폴더 규칙으로 빼지 않는다", () => {
+    const { images } = scoreAndFilter(
+      [{ ...big, url: "https://cdn.example.com/products/spring-banner-dress-1.jpg", context: " product-gallery", siblingCount: 3 }],
+      { minWidth: 200, minHeight: 200 },
+    );
+    expect(images).toHaveLength(1);
+  });
+});
