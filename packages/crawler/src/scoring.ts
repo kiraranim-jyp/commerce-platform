@@ -36,7 +36,10 @@ const EXCLUDE_KEYWORDS = [
   /* 같은 페이지의 «모델 정보 카드»(사이즈 가이드 속 모델 사진) — 이 상품 사진이 아니다. */
   "model_card",
   "model-card",
+  /* 무이자 할부 안내 팝업(sisun `#installmentPopup`) — 결제 안내 이미지다. */
+  "installment",
 ];
+const BANNER_DIR_KEYWORDS = ["banner", "promotion"];
 const LOGO_KEYWORDS = [
   "logo",
   "icon",
@@ -261,6 +264,11 @@ function isSiteChromeImage(rawUrl: string): boolean {
   const fileSegment = segments[segments.length - 1];
   for (const segment of segments.slice(0, -1)) {
     if (LOGO_KEYWORDS.some((keyword) => segment === keyword || segment === `${keyword}s`)) return true;
+    /* 🔵 IMAGE-BANNER-EXCLUDE-01(sisun.com 실측 2027-01-01) — 사이트 배너/기획전 폴더(`/upload/banner/` ·
+       `/wbanner/` · `/upload/promotion/`)의 이미지는 이 상품 사진이 아니다. «폴더 이름» 으로만 본다(파일명의 한
+       단어로는 판정하지 않는다). */
+    if (BANNER_DIR_KEYWORDS.some((keyword) => segment === keyword || segment === `${keyword}s` || segment === `w${keyword}`))
+      return true;
   }
 
   const nameTokens = pathTokens(fileSegment.replace(/\.[a-z0-9]+$/, ""));
