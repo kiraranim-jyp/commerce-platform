@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { CATEGORY_RULES_VERSION } from "@commerce/category";
 import { resolveCategoryCacheAction } from "../category-cache-hydrate";
 
 /**
@@ -13,6 +14,7 @@ describe("resolveCategoryCacheAction", () => {
   it("D-1: READY + AUTO_SELECT — candidates를 그대로 hydrate하고 재조회하지 않는다", () => {
     const action = resolveCategoryCacheAction({
       sourceUrlKey: "k",
+      rulesVersion: CATEGORY_RULES_VERSION,
       status: "READY",
       candidates: [{ categoryCode: 100, categoryName: "티셔츠", score: 98 }],
       resolverDecision: "AUTO_SELECT",
@@ -30,6 +32,7 @@ describe("resolveCategoryCacheAction", () => {
   it("D-2: READY + RECOMMEND — candidates를 hydrate한다", () => {
     const action = resolveCategoryCacheAction({
       sourceUrlKey: "k",
+      rulesVersion: CATEGORY_RULES_VERSION,
       status: "READY",
       candidates: [
         { categoryCode: 200, categoryName: "원피스", score: 80 },
@@ -49,6 +52,7 @@ describe("resolveCategoryCacheAction", () => {
   it("D-3(★최우선): READY + REJECT + candidates:[] — 캐시 없음으로 오판하지 않고 hydrate로 처리해 재조회를 막는다", () => {
     const action = resolveCategoryCacheAction({
       sourceUrlKey: "k",
+      rulesVersion: CATEGORY_RULES_VERSION,
       status: "READY",
       candidates: [],
       resolverDecision: "REJECT",
@@ -70,6 +74,7 @@ describe("resolveCategoryCacheAction", () => {
   it("D-5: FAILED — 자동 재시도(fetch)로 빠지지 않고 실패로 처리한다", () => {
     const action = resolveCategoryCacheAction({
       sourceUrlKey: "k",
+      rulesVersion: CATEGORY_RULES_VERSION,
       status: "FAILED",
       failureReason: "쿠팡 서버 오류",
       resolvedAt: "2026-09-01T00:00:00.000Z",
@@ -80,7 +85,8 @@ describe("resolveCategoryCacheAction", () => {
   });
 
   it("D-6: PENDING — 동시 호출 방지를 위해 자동 재호출(fetch)하지 않는다", () => {
-    const action = resolveCategoryCacheAction({ sourceUrlKey: "k", status: "PENDING" });
+    const action = resolveCategoryCacheAction({ sourceUrlKey: "k",
+      rulesVersion: CATEGORY_RULES_VERSION, status: "PENDING" });
     expect(action.kind).toBe("pending");
   });
 
@@ -101,6 +107,7 @@ describe("resolveCategoryCacheAction", () => {
     const action = resolveCategoryCacheAction(
       {
         sourceUrlKey: "k",
+      rulesVersion: CATEGORY_RULES_VERSION,
         status: "READY",
         candidates: [{ categoryCode: 100, categoryName: "티셔츠", score: 98 }],
         resolverDecision: "AUTO_SELECT",
@@ -116,5 +123,20 @@ describe("resolveCategoryCacheAction", () => {
   it("D-9: priming=false(기본값) — 기존 D-1~D-6과 동일하게 동작한다(회귀 없음)", () => {
     const action = resolveCategoryCacheAction(undefined, false);
     expect(action.kind).toBe("fetch");
+  });
+
+  it("D-7(CATEGORY-QUALITY-02): 이전 규칙 버전(또는 버전 없음)으로 만든 추천은 재사용하지 않고 새로 추천한다", () => {
+    const old = {
+      sourceUrlKey: "k",
+      status: "READY" as const,
+      candidates: [{ categoryCode: 1, categoryName: "니트", score: 98 }],
+      resolverDecision: "AUTO_SELECT" as const,
+      similarityScore: 98,
+      evidence: [],
+      resolvedAt: "2026-12-31T00:00:00.000Z",
+    };
+    expect(resolveCategoryCacheAction(old).kind).toBe("fetch");
+    expect(resolveCategoryCacheAction({ ...old, rulesVersion: "old" }).kind).toBe("fetch");
+    expect(resolveCategoryCacheAction({ ...old, rulesVersion: CATEGORY_RULES_VERSION }).kind).toBe("hydrate");
   });
 });
