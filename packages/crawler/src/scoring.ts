@@ -26,6 +26,16 @@ const EXCLUDE_KEYWORDS = [
   "recent",
   "similar",
   "guess-like",
+  /* 🔵 IMAGE-RECO-EXCLUDE-01(CEO 긴급 2027-01-01 · sisun.com 실측) — 추천상품 카드의 클래스가
+     「recommend/related」가 아니라 「pdp_product_card」였고, 추천 엔진(groobee) 영역이라 23장 중 14장이
+     다른 상품이었다. 상품 «카드» 는 목록·추천 UI 의 어휘다(상세 갤러리는 card 라 부르지 않는다). */
+  "product_card",
+  "product-card",
+  "productcard",
+  "groobee",
+  /* 같은 페이지의 «모델 정보 카드»(사이즈 가이드 속 모델 사진) — 이 상품 사진이 아니다. */
+  "model_card",
+  "model-card",
 ];
 const LOGO_KEYWORDS = [
   "logo",

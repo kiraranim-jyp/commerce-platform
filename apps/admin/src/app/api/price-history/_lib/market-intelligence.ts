@@ -90,6 +90,7 @@ import {
 } from "./price-observations";
 import { computeBrandMarketProfileFor } from "./brand-market";
 import { listDomesticProductLinks, priceTierFromLink } from "../../domestic-price-sources/_lib/domestic-product-link";
+import { resolveCategoryProfileIdFromProduct } from "../../domestic-price-sources/_lib/category-scope";
 import {
   judgeLinkSourceDomesticMarketEligibility,
   judgeTransientDomainDomesticMarketEligibility,
@@ -1773,7 +1774,10 @@ export async function computeMarketIntelligence(
   // 소스 필터가 쓰는 값과 원가가 쓰는 값이 언젠가 갈라진다. 값이 없으면(이 기능
   // 이전 스냅샷, 또는 아직 안 고름) null이고 정책은 DEFAULT다 = **오늘까지와
   // 완전히 같은 계산**이다.
-  const marketCategoryProfileId = snapshot.workspace.marketCategoryProfileId ?? null;
+  /* 🔵 NEW-ANALYSIS-NO-CATEGORY-01 — 선택칸이 없어졌으므로 고른 값이 없으면 상품에서 자동 판정한 카테고리를 쓴다
+     (판매처 범위가 이미 쓰는 그 판정 · 예전 스냅샷에 저장된 선택값은 그대로 이긴다). */
+  const marketCategoryProfileId =
+    snapshot.workspace.marketCategoryProfileId ?? resolveCategoryProfileIdFromProduct(product);
   const costPolicy = resolveCategoryCostPolicy(marketCategoryProfileId);
 
   /**

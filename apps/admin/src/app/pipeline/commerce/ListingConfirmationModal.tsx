@@ -55,6 +55,7 @@ export function ListingConfirmationModal({
   smartstoreKcStatus,
   smartstoreCategoryCode,
   smartstoreChildCertification,
+  smartstoreKcDeclaration,
   coupangKcNotices,
   readinessBlockers,
   snapshotId,
@@ -93,6 +94,8 @@ export function ListingConfirmationModal({
    */
   readinessBlockers?: string[];
   /** P0-KC-SAFETY — 판매자가 «무엇을» 보증하는지 보여주기 위한 표시 전용 값. */
+  /** 🔵 REGISTRATION-FIXES-01 — 판매자가 ⑧에서 고른 신고값. 「확인되지 않음」만 보여 주지 않고 무엇을 신고하는지 적는다. */
+  smartstoreKcDeclaration?: import("@commerce/shared").SmartStoreKcDeclaration;
   smartstoreChildCertification?: {
     name?: string; companyName?: string; certificationNumber?: string; certificationDate?: string;
   } | null;
@@ -300,7 +303,9 @@ export function ListingConfirmationModal({
                 <p className="mt-1 text-xs text-text-secondary">
                   {kcHasEnteredCertification
                     ? "위 값은 판매자가 입력한 것입니다 — TTAEJYO는 인증번호의 진위를 확인할 수 없습니다. 실제 인증서와 같은지 보고 확인해주세요."
-                    : "현재 인증정보: 확인되지 않음. 아래 중 실제 해당하는 항목을 확인해주세요 — TTAEJYO가 대신 판단하지 않습니다."}
+                    : smartstoreKcDeclaration?.child === "EXCLUDED"
+                      ? `신고할 값: 어린이제품 인증 대상 아님${smartstoreKcDeclaration.kc === "EXEMPTION" ? ` · KC 면제${smartstoreKcDeclaration.exemptionReason === "OVERSEAS" ? "(구매대행)" : ""}` : smartstoreKcDeclaration.kc === "EXCLUDED" ? " · KC 인증 대상 아님" : ""} — 판매자가 고른 값이며 TTAEJYO가 판단하지 않습니다. 맞으면 아래에서 확인해주세요.`
+                      : "현재 인증정보: 확인되지 않음. 아래 중 실제 해당하는 항목을 확인해주세요 — TTAEJYO가 대신 판단하지 않습니다."}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button

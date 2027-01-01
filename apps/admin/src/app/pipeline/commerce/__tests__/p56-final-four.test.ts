@@ -346,7 +346,8 @@ describe("③ 🔴 태그가 «생성 시점» 에 채워진다", () => {
 
   it("🔴 그 값이 네이버 sellerTags 까지 간다 — 같은 필드를 읽는다", () => {
     const naver = strip(read("packages/listing/src/naver/build-payload.ts"));
-    expect(naver).toContain("dedupeSellerTagTexts(product.keywords.value)");
+    /* 🔵 REGISTRATION-FIXES-01 — 같은 필드를 읽되, 네이버 금지 태그(영문 분류어·브랜드·특수문자)는 거른다. */
+    expect(naver).toContain("naverSafeSellerTagTexts(product.keywords.value, product.brand.value)");
     expect(naver).toContain("seoInfo: { sellerTags: tags }");
   });
 });

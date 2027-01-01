@@ -68,7 +68,8 @@ describe("buildRegistrationReport — SmartStore(Naver) payload", () => {
     if (report.outcome === "SUCCESS") {
       expect(report.productName).toBe("Test Coupang Product");
       expect(report.imageCount).toBe(1);
-      expect(report.optionCount).toBe(2);
+      /* 🔵 REGISTRATION-FIXES-01 — 옵션 수는 items 개수다(예전엔 검색태그 2개를 옵션 2개로 셌다 · 실측 6옵션이 「8개」). */
+      expect(report.optionCount).toBe(1);
     }
   });
 });

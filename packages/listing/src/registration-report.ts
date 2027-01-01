@@ -46,7 +46,9 @@ export function buildRegistrationReport(result: ListingResult): RegistrationRepo
       outcome: "SUCCESS",
       productName: payload?.sellerProductName ?? "",
       imageCount: item?.images.length ?? 0,
-      optionCount: item?.searchTags.length ?? 0,
+      /* 🔵 REGISTRATION-FIXES-01(실측 2027-01-01: 옵션 6개 등록인데 「옵션 8개」) — 검색태그 개수를 옵션 수로 적고 있었다.
+         쿠팡의 옵션은 items(한 옵션 = 한 item)다. */
+      optionCount: payload?.items.length ?? 0,
       externalProductId: result.externalProductId,
       durationMs: result.durationMs,
     };
