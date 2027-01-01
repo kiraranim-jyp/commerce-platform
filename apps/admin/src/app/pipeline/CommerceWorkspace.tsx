@@ -1153,6 +1153,10 @@ export function CommerceWorkspace({
    * 똑같이 동작하게 하려면 이 값이 필요하다(없으면 그 두 필드만 실제로는
    * 자동 채워지는데도 화면에서 "입력 필요"로 잘못 보인다). */
   const [defaultContactNumber, setDefaultContactNumber] = useState("");
+  /* 🔴 COUPANG-KC-CHILD-CLAIM-01 — 등록 라우트는 Settings 의 KC 문구를 payload 에 싣는데
+     미리보기는 그 값을 «안 넘겨서» 최종 확인 창이 다른 문장(코드 기본값)을 보여줬다
+     (운영 실측 쿠팡 16522023188). 같은 값을 넘겨야 화면 == payload 다. */
+  const [coupangKcSettingsText, setCoupangKcSettingsText] = useState<string | undefined>(undefined);
   /** P-4-H1-2-2(대표님 지시) — PriceEditor가 실제로 쓰는 반올림 단위를 여기서도
    * 같이 읽어서 resolveListingPrice()에 넘긴다 — 그래야 화면에 보인 "권장
    * 판매가격"과 등록에 쓰이는 listing.priceKrw가 정확히 같은 숫자가 된다. */
@@ -2550,10 +2554,29 @@ export function CommerceWorkspace({
         manufacturer: product.manufacturer.value || undefined,
         careInstructions: product.careInstructions.value || undefined,
         userOverrides: product.categoryFieldOverrides,
+        kcExemptionText: coupangKcSettingsText,
+        productAgeGroup: resolveProductSignals(product).ageGroup,
       },
       { optionGroups: product.optionGroups, variant: product.variants[0] },
     );
-  }, [tab, selectedCommerces, categoryMeta, listing, product, defaultContactNumber]);
+  }, [tab, selectedCommerces, categoryMeta, listing, product, defaultContactNumber, coupangKcSettingsText]);
+
+  /* 🔴 COUPANG-KC-CHILD-CLAIM-01 — 판매자 공통 설정의 KC 문구를 미리보기에도 넣는다. */
+  useEffect(() => {
+    if (tab !== "coupang" && !selectedCommerces.includes("coupang")) return;
+    let cancelled = false;
+    fetch("/api/settings/seller-settings")
+      .then((res) => res.json())
+      .then((data: { ok?: boolean; values?: { kcExemptionText?: string | null } }) => {
+        if (!cancelled) setCoupangKcSettingsText(data.values?.kcExemptionText || undefined);
+      })
+      .catch(() => {
+        // 읽지 못하면 코드 기본값으로 보인다 — 등록 라우트도 같은 폴백을 쓴다.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [tab, selectedCommerces]);
 
   /**
    * ══════════════════════════════════════════════════════════════════════════

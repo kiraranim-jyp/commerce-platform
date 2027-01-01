@@ -25,7 +25,11 @@ export async function GET(request: Request) {
   try {
     const response = await callCoupangApi(credentials, {
       method: "GET",
-      path: `/v2/providers/seller_api/apis/api/v1/marketplace/seller-products/${id}`,
+      /* 🔵 COUPANG-KC-CHILD-CLAIM-01 — `history=1` 이면 상태 변경 이력(승인반려 사유)을 읽는다.
+         읽기 전용이다. 승인반려(DENIED) 상품의 사유가 상품 조회 응답에는 없다(운영 실측). */
+      path: `/v2/providers/seller_api/apis/api/v1/marketplace/seller-products/${id}${
+        searchParams.get("history") === "1" ? "/histories" : ""
+      }`,
     });
     return NextResponse.json({ status: response.status, body: response.body });
   } catch (error) {

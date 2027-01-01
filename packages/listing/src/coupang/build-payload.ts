@@ -1,5 +1,6 @@
 import type { ListingModel } from "@commerce/marketplace";
 import type { CategorySelection } from "@commerce/category";
+import { resolveProductSignals } from "@commerce/category";
 import type {
   CanonicalProductOptionGroup,
   CanonicalProductVariant,
@@ -901,6 +902,29 @@ const ATTRIBUTE_FALLBACK_CONTENT = "전체 상품 상세페이지 참조";
 // 먼저 확인됨).
 export const DEFAULT_KC_EXEMPTION_TEXT = "KC마크 없이 구매대행 가능한 품목";
 
+/**
+ * 🔴 COUPANG-KC-CHILD-CLAIM-01(CEO 2027-01-02) — **판매자 공통 KC 문구가 성인 상품에
+ * 「어린이제품 인증」을 신고하지 않게 한다.**
+ *
+ * 운영 실측 — Settings 의 KC 문구가 「KC인증 어린이제품 공급자적합성확인」이었고, 그
+ * 한 칸이 **모든** 쿠팡 상품에 붙어 성인 남성 폴로(쿠팡 16522023188)에도 그대로
+ * 신고됐다. 판매자 공통 설정은 상품을 모른다 — 어린이제품 인증 주장은 «상품의
+ * 사실» 이고, 성인 상품에 붙으면 거짓 신고다.
+ *
+ * 🔴 판정은 **상품 신호 owner(`resolveProductSignals` 의 ageGroup)** 를 쓴다. 여기서
+ *    나이를 새로 추정하지 않는다. 그리고 «확실히 성인(adult)» 일 때만 막는다 —
+ *    unknown 이면 지금처럼 판매자 문구를 쓴다(모르면 바꾸지 않는다).
+ * 🔴 막을 때 지어내지 않는다 — 코드 기본값(구매대행 면제 문구)으로 돌아간다.
+ */
+export function kcSettingsTextConflictsWithProduct(
+  settingsText: string | undefined,
+  productAgeGroup: string | undefined,
+): boolean {
+  if (!settingsText) return false;
+  if (productAgeGroup !== "adult") return false;
+  return settingsText.includes("어린이");
+}
+
 /** 쿠팡 구매옵션/고시정보 이름(예: "패션의류/잡화 사이즈", "색상", "재질")과 원본
  * 데이터(옵션 그룹명 또는 CanonicalProduct 필드)를 동의어로 느슨하게 매칭한다 —
  * 플랫폼마다 이름이 전부 달라서(P0-2 조사) 정확히 일치하는 경우가 드물다. */
@@ -1382,6 +1406,9 @@ export function buildCoupangCompliance(
      * Settings에서 명시적으로 켠 경우에만(빈 문자열이 아닐 때만) KC/인증
      * 이름이 매칭된 고시정보 필드의 PLACEHOLDER 대신 쓴다. */
     kcExemptionText?: string;
+    /** 🔴 COUPANG-KC-CHILD-CLAIM-01 — `resolveProductSignals(product).ageGroup`.
+     * 두 호출부(등록·미리보기)가 «같은» owner 로 채워야 화면과 payload 가 같다. */
+    productAgeGroup?: string;
   },
   variantContext: { optionGroups: CanonicalProductOptionGroup[]; variant?: CanonicalProductVariant } = {
     optionGroups: [],
@@ -1578,7 +1605,13 @@ export function buildCoupangCompliance(
                그대로다(공백 문자열이 truthy 인 것까지 포함 — 그 경로를 쿠팡이
                어떻게 다루는지 재 본 적이 없어 «판정 없이 고치지 않는다»).
                바뀌는 것은 「누가 이 문장을 넣었는가」를 기록하는 이름뿐이다. */
-            const fromSellerSettings = context.kcExemptionText;
+            /* 🔴 COUPANG-KC-CHILD-CLAIM-01 — 성인 상품에 「어린이제품」 인증 주장을 싣지 않는다. */
+            const fromSellerSettings = kcSettingsTextConflictsWithProduct(
+              context.kcExemptionText,
+              context.productAgeGroup,
+            )
+              ? undefined
+              : context.kcExemptionText;
             return {
               fieldName: detail.noticeCategoryDetailName,
               value: fromSellerSettings || DEFAULT_KC_EXEMPTION_TEXT,
@@ -1704,6 +1737,7 @@ function buildCoupangItem(args: {
          그 칸이 없어서 예전 방식으로 되돌리면 컴파일이 멈춘다. */
       userOverrides: binding.categoryFieldOverrides,
       kcExemptionText: sellerConfig.kcExemptionText || undefined,
+      productAgeGroup: resolveProductSignals(product).ageGroup,
     },
     { optionGroups, variant },
   );
