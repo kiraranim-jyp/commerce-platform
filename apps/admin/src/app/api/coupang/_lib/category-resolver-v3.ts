@@ -162,6 +162,8 @@ export async function resolveCategoryV3(
   ruleBasedNames?: string[],
 ): Promise<CategoryResolverV3Result> {
   const queries = buildQueryVariants(baseQuery, signals, brand, ruleBasedNames);
+  /** 🔵 CATEGORY-CACHE-NETWORK-01 — predict 호출이 «연결 자체» 에서 실패한 수. */
+  let networkFailures = 0;
 
   // A-12.3-P0-3 — 기존엔 순차 for-loop라 변형을 늘릴수록 지연이 그대로
   // 늘었다. 각 질의는 서로 독립적이라 병렬로 호출해도 안전하다(레이트리밋은
@@ -186,6 +188,7 @@ export async function resolveCategoryV3(
         } catch {
           // 질의 변형 하나가 실패해도 나머지로 계속 진행한다 — 후보가 끝까지
           // 0개일 때만 REJECT로 처리한다.
+          networkFailures += 1;
           return null;
         }
       }),
@@ -254,6 +257,14 @@ export async function resolveCategoryV3(
   // 아예 숨기는 게 아니라 각 후보에 metaVerified 배지를 붙여 화면(①/② 구간)이
   // 구분해서 보여주는 방식으로 지켜야 한다 — 검증에 실패해도 최소한 "여기 후보가
   // 있다"는 사실 자체는 항상 보여준다.
+  /* 🔵 CATEGORY-CACHE-NETWORK-01(CEO 2027-01-01) — predict 가 «전부» 연결 실패로 끝났고
+     후보가 하나도 없으면 그것은 「맞는 카테고리가 없다(REJECT)」가 아니라 「쿠팡에 닿지
+     못했다」다. 운영 실측: 프록시가 멈춘 동안 분석한 상품 7건이 REJECT 로 «완료» 저장돼
+     프록시가 살아난 뒤에도 추천이 비어 있었다. 던지면 호출부가 FAILED 로 기록한다. */
+  if (verified.length === 0 && queries.length > 0 && networkFailures === queries.length) {
+    throw new Error("쿠팡 카테고리 서버에 연결하지 못했습니다(네트워크).");
+  }
+
   const verifiedOnly = verified.filter((c) => c.metaVerified);
   const best = verifiedOnly[0] ?? verified[0] ?? null;
   const decision: CategoryResolverV3Result["decision"] =

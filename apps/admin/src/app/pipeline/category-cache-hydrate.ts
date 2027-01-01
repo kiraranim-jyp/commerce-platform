@@ -62,6 +62,12 @@ export function resolveCategoryCacheAction(
   if (cache?.status === "PENDING") {
     return { kind: "pending", traceLine: "→ 추천 결과를 확보하는 중입니다..." };
   }
+  /* 🔵 CATEGORY-CACHE-NETWORK-01 — 사전 조회가 연결 실패로 끝났으면 탭에 들어올 때 한 번
+     다시 묻는다(탭 진입당 1회 · autoFetchedForRef 가 반복을 막는다). 연결 문제가 아닌
+     실패는 지금처럼 셀러 검색으로 넘긴다. */
+  if (cache?.status === "FAILED" && /연결|네트워크|network|timeout|fetch failed/i.test(cache.failureReason ?? "")) {
+    return { kind: "fetch" };
+  }
   if (cache?.status === "FAILED") {
     return {
       kind: "failed",
