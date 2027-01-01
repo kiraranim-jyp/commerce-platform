@@ -103,7 +103,7 @@ describe("① 분류되지 않은 필드는 «없다»", () => {
      원본 사이트에서 관측한 사실이라 SOURCE 다. */
   it("두 목록의 개수가 같다 — 현재 56칸", () => {
     expect(DECLARED.length).toBe(MAPPED.length);
-    expect(MAPPED.length).toBe(56);
+    expect(MAPPED.length).toBe(57);
   });
 });
 
@@ -126,7 +126,7 @@ describe("② 층별 구성이 CPO 확정 구조와 같다", () => {
     ["CONTENT", 5],
     ["SELLING", 4],
     /* NAVER-CHANNEL-NOTICE-OVERRIDES-03 — 6 → 7 (channelNoticeOverrides). */
-    ["COMMERCE_BINDING", 7],
+    ["COMMERCE_BINDING", 8],
     /* CORE SPRINT 3 STEP 4-D — 7 → 8 (pageEvidence · 원본 관측 사실). */
     ["SOURCE", 10],
     ["LEGACY", 2],
