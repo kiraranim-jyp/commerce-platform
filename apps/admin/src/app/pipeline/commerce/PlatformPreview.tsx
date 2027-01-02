@@ -2,6 +2,7 @@
 
 import { CATALOG_MODEL_NAME_ANCHOR } from "./SourceDataView";
 import { useEffect, useState, type ReactNode } from "react";
+import { CoupangApprovalChoice } from "./CoupangApprovalChoice";
 import { CoupangBrandPicker } from "./CoupangBrandPicker";
 import {
   coupangBrandBlockingHint,
@@ -732,6 +733,7 @@ export function PlatformPreview({
   onUpdateNoticeOverride,
   onUpdateKcDeclaration,
   onUpdateCoupangBrandPick,
+  coupangApproval,
   /* 🔴 P5.6 P1-5 — onUpdateOptions · onUpdateVariant 를 «지웠다». 옵션 편집은
      상품정보(SourceDataView)로 옮겼고, 여기 남겨 두면 「받아 놓고 안 쓰는 prop」이
      된다 — 이 저장소가 certificationTargetExcludeContent 로 세 번 걸린 그 함정이다. */
@@ -865,6 +867,8 @@ export function PlatformPreview({
   onUpdateKcDeclaration?: (patch: Partial<SmartStoreKcDeclaration>) => void;
   /** 🔵 COUPANG-BRAND-PICK-01 — 셀러가 고른 쿠팡 브랜드(null = 선택 지움). */
   onUpdateCoupangBrandPick?: (pick: CoupangBrandMatch | null) => void;
+  /** 🔵 COUPANG-APPROVAL-CHOICE-02 — 쿠팡 등록 방식. 쿠팡 탭의 [등록 시작] 위에 선다. */
+  coupangApproval?: { requestApproval: boolean; onChange: (requestApproval: boolean) => void };
   /** NAVER-CHANNEL-NOTICE-OVERRIDES-03(CPO 확정, 2026-09-30) — 스마트스토어 고시
    * 칸(제조연월·출시연월)에 대한 셀러 결정. 🔴 위 `onSetFieldReference` 와 «다른»
    * 경로다: 저 아홉 칸은 상품의 «사실»(Master)이고, 이 둘은 채널 고시 전용
@@ -1272,6 +1276,16 @@ export function PlatformPreview({
         status={listingStatus}
         registrationEnabled={capabilities.registrationEnabled}
         onRegister={onOpenListingModal}
+        verifyAction={
+          isCoupangTab && coupangApproval ? (
+            <CoupangApprovalChoice
+              requestApproval={coupangApproval.requestApproval}
+              onChange={coupangApproval.onChange}
+              name="coupang-approval-card"
+              testId="coupang-approval-choice-card"
+            />
+          ) : undefined
+        }
       />
       {/* ══════════════════════════════════════════════════════════════════════
           Commerce-3B(CPO 지시, 2026-09-26) — 🔴 **이 자리가 비어 있었다.**

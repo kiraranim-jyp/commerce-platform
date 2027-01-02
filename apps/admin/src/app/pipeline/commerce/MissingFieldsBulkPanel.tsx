@@ -41,12 +41,26 @@ const FIELD_LABEL: Record<BulkReferenceField, string> = {
   importer: "수입사명",
 };
 
+/**
+ * 🔵 DETAIL-REF-BULK-01(CEO 2027-01-02) — 원산지도 «비어 있으면» 일괄 「상세페이지 참조」에 넣는다.
+ *
+ * 원산지는 위 8개(고시 화이트리스트)와 «다른» 자리다 — 값이 비면 스마트스토어가 「원산지 직접입력」을
+ * 요구하며 등록을 막는다. 셀러가 직접 「상세페이지 참조」를 적었을 때 세 채널 등록이 통과했다
+ * (2027-01-01 운영 실측: 스마트스토어 13927285636). 그 «같은 값» 을 넣는다 — 새 규칙이 아니다.
+ * 🔴 값이 있으면 건드리지 않는다(기존 값 보존 원칙 그대로).
+ */
+export const ORIGIN_DETAIL_REFERENCE_VALUE = "상세페이지 참조";
+
+export function isOriginMissing(product: Pick<CanonicalProduct, "countryOfOrigin">): boolean {
+  return !product.countryOfOrigin?.value?.trim();
+}
+
 export function MissingFieldsBulkPanel({
   product,
   onBulkApply,
 }: {
   product: CanonicalProduct;
-  onBulkApply: (fields: BulkReferenceField[]) => void;
+  onBulkApply: (fields: BulkReferenceField[], options?: { origin?: boolean }) => void;
 }) {
   /* ══ URGENT ②ⓐ (CPO 확정, 2026-10-03) ═══════════════════════════════════
      🔴 여기 있던 것: NOTICE_REFERENCE_ELIGIBLE_FIELDS(9개)를 직접 순회해서
@@ -62,15 +76,17 @@ export function MissingFieldsBulkPanel({
      ReferenceEligibleFieldRow). 없앤 것은 «일괄» 경로 하나다.
      🔴 KC 필드는 애초에 화이트리스트에 없어 여기 올 수 없다(N-3.45 영구 가드). */
   const missingFields = BULK_REFERENCE_FIELDS.filter((key) => product[key].source === "REQUIRED");
+  const originMissing = isOriginMissing(product);
   const [checked, setChecked] = useState<Set<BulkReferenceField>>(new Set());
+  const [originChecked, setOriginChecked] = useState(false);
   /* 🔴 새 상태 «체계» 를 만든 것이 아니다 — 방금 누른 결과 한 줄을 담는 칸이다. */
   const [lastResult, setLastResult] = useState<string | null>(null);
 
   // 누락 항목이 없으면(전부 값이 있거나 이미 참조 처리됨) 패널 자체를 숨긴다 —
   // "처리할 게 없는데 빈 패널이 보이는" 혼란을 막는다.
-  if (missingFields.length === 0) return null;
+  if (missingFields.length === 0 && !originMissing) return null;
 
-  const allChecked = missingFields.every((f) => checked.has(f));
+  const allChecked = missingFields.every((f) => checked.has(f)) && (!originMissing || originChecked);
 
   function toggle(field: BulkReferenceField) {
     setChecked((prev) => {
@@ -83,12 +99,16 @@ export function MissingFieldsBulkPanel({
 
   function toggleAll() {
     setChecked(allChecked ? new Set() : new Set(missingFields));
+    setOriginChecked(!allChecked && originMissing);
   }
 
+  const selectedCount = checked.size + (originMissing && originChecked ? 1 : 0);
+
   function apply() {
-    if (checked.size === 0) return;
-    onBulkApply(Array.from(checked));
+    if (selectedCount === 0) return;
+    onBulkApply(Array.from(checked), { origin: originMissing && originChecked });
     setChecked(new Set());
+    setOriginChecked(false);
   }
 
   /* ══ URGENT ② (CPO 확정, 2026-10-03) — 「버튼 한 번」 ═══════════════════
@@ -99,11 +119,15 @@ export function MissingFieldsBulkPanel({
      업데이트를 새로 만들지 않는다. */
   const bulkPlan = planProductBulkReference(product);
 
+  const applyAllCount = bulkPlan.applied.length + (originMissing ? 1 : 0);
+
   function applyAll() {
-    if (bulkPlan.applied.length === 0) return;
-    onBulkApply(bulkPlan.applied);
+    if (applyAllCount === 0) return;
+    onBulkApply(bulkPlan.applied, { origin: originMissing });
     setChecked(new Set());
-    setLastResult(describeBulkReferencePlan(bulkPlan));
+    setOriginChecked(false);
+    const base = bulkPlan.applied.length > 0 ? describeBulkReferencePlan(bulkPlan) : "";
+    setLastResult([base, originMissing ? "원산지 적용" : ""].filter(Boolean).join(" · "));
   }
 
   return (
@@ -112,7 +136,7 @@ export function MissingFieldsBulkPanel({
           제목 + **한 줄** + 항목 목록. 여기 있던 4줄짜리 정책 설명(값을 지어내지
           않는다 · 등록 시점 표기 · 되돌리는 법)은 지워진 것이 아니라 ⓘ로 접혔다. */}
       <h3 className="text-base font-medium">
-        불러오지 못한 항목 ({missingFields.length}개)
+        불러오지 못한 항목 ({missingFields.length + (originMissing ? 1 : 0)}개)
         {/* REWORK-12 ⑤(CEO 판정, 2026-09-15) — 138자 → 43자. "무엇인지"만 남긴다. */}
         <InfoTip text="상세페이지에 이미 나와 있는 정보를 «상세페이지 참조»로 한 번에 등록합니다." />
       </h3>
@@ -123,6 +147,12 @@ export function MissingFieldsBulkPanel({
           <input type="checkbox" checked={allChecked} onChange={toggleAll} />
           전체 선택
         </label>
+        {originMissing && (
+          <label className="flex items-center gap-2 py-0.5 text-sm" data-bulk-field="countryOfOrigin">
+            <input type="checkbox" checked={originChecked} onChange={() => setOriginChecked((v) => !v)} />
+            원산지
+          </label>
+        )}
         {missingFields.map((field) => (
           <div key={field}>
             <label className="flex items-center gap-2 py-0.5 text-sm">
@@ -154,7 +184,7 @@ export function MissingFieldsBulkPanel({
         <button
           type="button"
           onClick={applyAll}
-          disabled={bulkPlan.applied.length === 0}
+          disabled={applyAllCount === 0}
           className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-white disabled:opacity-50"
         >
           상세페이지 참조 전체 적용
@@ -162,10 +192,10 @@ export function MissingFieldsBulkPanel({
         <button
           type="button"
           onClick={apply}
-          disabled={checked.size === 0}
+          disabled={selectedCount === 0}
           className="rounded-md border border-border px-3 py-1.5 text-xs font-medium text-text-secondary disabled:opacity-50"
         >
-          선택 {checked.size}건 상세페이지 참조로 일괄 등록
+          선택 {selectedCount}건 상세페이지 참조로 일괄 등록
         </button>
       </div>
       {lastResult && <p className="mt-2 text-xs text-text-secondary">{lastResult}</p>}

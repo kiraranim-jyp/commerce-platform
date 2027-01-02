@@ -137,7 +137,11 @@ import {
   SELLER_SETTINGS_UNAVAILABLE_MESSAGE,
   SELLER_SETTINGS_UNAVAILABLE_RESOLUTION,
 } from "@/lib/seller-settings-messages";
-import { MissingFieldsBulkPanel } from "./commerce/MissingFieldsBulkPanel";
+import {
+  isOriginMissing,
+  MissingFieldsBulkPanel,
+  ORIGIN_DETAIL_REFERENCE_VALUE,
+} from "./commerce/MissingFieldsBulkPanel";
 import { ProductDetailBlocksPanel } from "./commerce/ProductDetailBlocksPanel";
 import type { NaverResolveResponse } from "./commerce/NaverPayloadPreview";
 import { PlatformPreview } from "./commerce/PlatformPreview";
@@ -1459,11 +1463,15 @@ export function CommerceWorkspace({
   /* 🔴 URGENT ②ⓐ — 타입을 BulkReferenceField(8개)로 «좁힌다». 전에는 9개
      타입이라 manufacturer 를 넘기는 것이 타입으로 막히지 않았다. 이제
      컴파일러가 막는다 — 호출부를 다 뒤지지 않아도 된다. */
-  function bulkSetFieldReference(keys: BulkReferenceField[]) {
+  function bulkSetFieldReference(keys: BulkReferenceField[], options?: { origin?: boolean }) {
     setProduct((prev) => {
       const next = { ...prev };
       for (const key of keys) {
         next[key] = { value: "", source: "DETAIL_PAGE_REFERENCE" as FieldSource, confidence: 1 };
+      }
+      /* 🔵 DETAIL-REF-BULK-01 — 원산지는 «비어 있을 때만» 셀러가 직접 적던 그 값으로. */
+      if (options?.origin && isOriginMissing(prev)) {
+        next.countryOfOrigin = { value: ORIGIN_DETAIL_REFERENCE_VALUE, source: "USER_EDITED" as FieldSource, confidence: 1 };
       }
       return next;
     });
@@ -4887,6 +4895,7 @@ export function CommerceWorkspace({
               onUpdateNoticeOverride={updateNoticeOverride}
               onUpdateChildCertification={updateChildCertification}
               onUpdateKcDeclaration={updateKcDeclaration}
+              coupangApproval={{ requestApproval: coupangRequestApproval, onChange: setCoupangRequestApproval }}
               onUpdateCoupangBrandPick={(pick) =>
                 setProduct((prev) => {
                   if (!pick) {
