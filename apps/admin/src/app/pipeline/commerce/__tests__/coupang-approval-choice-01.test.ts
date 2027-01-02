@@ -64,8 +64,8 @@ describe("② 배선 — 화면 → 실행기 → 서버 → 빌더", () => {
     expect(ws).toMatch(/useEffect\(\(\) => \{\s*setCoupangRequestApproval\(false\);\s*\}, \[snapshotId\]\)/);
   });
 
-  it("두 확인 창(단일·다중) 모두 선택지를 넘긴다", () => {
-    expect(ws.match(/coupangApproval=\{/g)?.length).toBe(2);
+  it("두 확인 창(단일·다중) + 쿠팡 탭 등록 카드(COUPANG-APPROVAL-CHOICE-02) 모두 선택지를 넘긴다", () => {
+    expect(ws.match(/coupangApproval=\{/g)?.length).toBe(3);
   });
 
   it("서버가 true 일 때만 빌더에 넘긴다", () => {

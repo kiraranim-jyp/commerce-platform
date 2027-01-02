@@ -43,7 +43,8 @@ describe("① 🔴 manufacturer 가 bulk 경로에서 빠진다", () => {
   });
 
   it("🔴 일괄 적용 함수의 타입이 8개로 «좁혀져» 있다 — 컴파일러가 막는다", () => {
-    expect(WORKSPACE).toContain("function bulkSetFieldReference(keys: BulkReferenceField[])");
+    /* 🔵 DETAIL-REF-BULK-01 — 두 번째 인자(원산지)가 붙었다. 첫 인자의 «좁힌 타입» 은 그대로다. */
+    expect(WORKSPACE).toContain("function bulkSetFieldReference(keys: BulkReferenceField[], options?: { origin?: boolean })");
     expect(WORKSPACE).not.toContain("bulkSetFieldReference(keys: NoticeReferenceEligibleField[])");
   });
 
@@ -83,11 +84,11 @@ describe("③ 전체 적용 버튼 — 규칙을 다시 쓰지 않는다", () =>
   it("🔴 기존 체크박스 경로가 «남아 있다» — 개별 선택 기능 유지", () => {
     expect(PANEL).toContain("전체 선택");
     expect(PANEL).toContain("onClick={apply}");
-    expect(PANEL).toContain("onBulkApply(Array.from(checked))");
+    expect(PANEL).toContain("onBulkApply(Array.from(checked), { origin: originMissing && originChecked })");
   });
 
   it("적용은 기존 일괄 setter 하나를 쓴다 — 개별 state 업데이트를 새로 만들지 않았다", () => {
-    expect(PANEL).toContain("onBulkApply(bulkPlan.applied)");
+    expect(PANEL).toContain("onBulkApply(bulkPlan.applied, { origin: originMissing })");
   });
 });
 
