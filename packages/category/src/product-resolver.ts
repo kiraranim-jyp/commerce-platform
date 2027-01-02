@@ -220,7 +220,13 @@ const PRODUCT_TYPE_KEYWORDS: { type: string; terms: string[] }[] = [
      니트로 읽으면 세 커머스 모두 맨투맨보다 니트·가디건을 먼저 추천했다(운영 실측 644db3b8).
      「long sleeve sweatshirt」가 티셔츠로 먼저 잡히지 않게 티셔츠보다 «앞» 에 둔다. */
   { type: "맨투맨", terms: ["sweatshirt", "crewneck", "crew neck", "맨투맨"] },
-  { type: "티셔츠", terms: ["t-shirt", "tshirt", "tee", "long sleeve", "polo"] },
+  /* 🔵 CATEGORY-SHELF-01(CEO 2027-01-02) — 「Wilson Women's Winter On The Daily Brami」(브라+캐미 민소매 탑)이
+     설명의 「shelf bra」(내장 브라) 때문에 «가구 > 의자» 로 추천됐다. 민소매 탑 어휘를 티셔츠 키에 둔다
+     (국내 채널이 민소매·나시를 상의/티셔츠 아래 둔다 — 폴로와 같은 «매칭 분류» 이지 의복 주장이 아니다). */
+  {
+    type: "티셔츠",
+    terms: ["t-shirt", "tshirt", "tee", "long sleeve", "polo", "brami", "tank top", "camisole", "bra top"],
+  },
   { type: "아우터", terms: ["jacket", "coat", "parka", "outerwear"] },
   { type: "니트", terms: ["sweater", "jumper", "knit", "cardigan"] },
   { type: "바지", terms: ["pants", "trousers", "jeans", "leggings", "denim"] },
@@ -287,7 +293,9 @@ const PRODUCT_TYPE_KEYWORDS: { type: string; terms: string[] }[] = [
       "sofa",
       "couch",
       "bookshelf",
-      "shelf",
+      /* 🔵 CATEGORY-SHELF-01 — 단독 「shelf」는 뺐다. 의류 설명의 「shelf bra」(내장 브라)를 가구로 읽었다. */
+      "wall shelf",
+      "shelving",
       "cabinet",
       "drawer",
       "bed frame",
@@ -561,8 +569,11 @@ export function resolveProductSignals(
   }
 
   const productTypeTable = PRODUCT_TYPE_KEYWORDS.map((p) => ({ terms: p.terms, value: p.type }));
-  const typeSources = [breadcrumbText, urlText, jsonLdCategoryText, keywordText].join(" ");
-  const typeMatch = findMatch(typeSources, productTypeTable);
+  /* 🔵 CATEGORY-SHELF-01 — 상품 유형은 «상품명·사이트 분류» 를 먼저 본다. 설명문은 소재·기능을 길게 적어
+     (「shelf bra」·「Top Rated」) 다른 상품군 어휘가 섞이므로, 앞에서 못 찾았을 때만 본다. */
+  const typeMatch =
+    findMatch([breadcrumbText, urlText, jsonLdCategoryText, product.title.value].join(" "), productTypeTable) ??
+    findMatch(keywordText, productTypeTable);
   if (typeMatch) {
     evidence.push({ source: "keyword", label: `상품 유형 키워드 "${typeMatch.term}" 발견 → ${typeMatch.value}` });
   }

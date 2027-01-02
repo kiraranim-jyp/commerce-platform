@@ -76,6 +76,38 @@ export function createOutboundProxyDispatcher(): ProxyAgent | undefined {
   return url ? new ProxyAgent(url) : undefined;
 }
 
+/**
+ * 🔵 EGRESS-WORKSPACE-01(CEO 2027-01-02) — 「연결 실패」가 «어디서» 났는지 셀러 화면에 한 줄로 말한다.
+ *
+ * 셀러 입장에선 「쿠팡이 안 된다」와 「따져 서버의 외부 연결 경로가 안 된다」가 같은 글자였다.
+ * 실제로는 후자였다(운영 로그 proxy=OCI · 21초 타임아웃). 🔴 지어내지 않는다 — Node/undici 가 실제로
+ * 쓰는 문자열(timeout·aborted·407·ECONN·fetch failed)만 가른다. provider 라벨(OCI/FIXIE/NONE)만 싣는다.
+ */
+export function describeOutboundFailure(channel: string, provider: string, error: unknown): string {
+  /* 🔴 정책 차단(Preview 등)은 «연결 실패» 가 아니다 — 차단 문장을 그대로 둔다(v8 C-1d). */
+  if (error instanceof Error && error.name === "ExternalCallBlockedError") return error.message;
+  const text = [
+    error instanceof Error ? `${error.name} ${error.message}` : String(error ?? ""),
+    ...describeErrorCauseChain(error),
+  ]
+    .join(" ")
+    .toLowerCase();
+  const viaProxy = provider === "OCI" || provider === "FIXIE";
+  const hop = viaProxy ? `따져 서버의 외부 연결 경로(${provider})` : "따져 서버";
+  if (text.includes("407")) {
+    return `${channel}에 닿지 못했습니다 — ${hop} 인증이 거부됐습니다. 셀러 계정·API 키 문제가 아닙니다(운영자 확인 필요).`;
+  }
+  if (text.includes("timeout") || text.includes("aborted")) {
+    return viaProxy
+      ? `${channel}에 닿지 못했습니다 — ${hop}가 제한 시간 안에 응답하지 않았습니다. 셀러 계정·API 키 문제가 아닙니다. 잠시 후 다시 시도해 주세요.`
+      : `${channel} 응답이 제한 시간 안에 오지 않았습니다. 잠시 후 다시 시도해 주세요.`;
+  }
+  if (/econnrefused|econnreset|enotfound|eai_again|socket hang up|fetch failed/.test(text)) {
+    return `${channel} 서버에 연결하지 못했습니다(${hop} 경유). 셀러 계정·API 키 문제가 아닙니다. 잠시 후 다시 시도해 주세요.`;
+  }
+  return `${channel} 요청이 실패했습니다(${hop} 경유). 잠시 후 다시 시도해 주세요.`;
+}
+
 /** 로그/콘솔에 프록시를 언급할 때는 이 짧은 라벨만 쓴다 — URL 전체(사용자/
  * 비밀번호 포함 가능)는 절대 로그에 남기지 않는다(기존 client.ts들의 원칙 유지). */
 export function outboundProxyLogLabel(): string {
@@ -193,30 +225,36 @@ export type ResolvedOutboundProxy = {
    옛 선택을 쓴다 — 이것을 「즉시 반영」이라고 보고하지 않는다. */
 const SELECTION_TTL_MS = 15_000;
 
-let selectionCache: { provider: EgressProvider | null; store: EgressStore; at: number } | null = null;
+/* 🔵 EGRESS-WORKSPACE-01 — 캐시를 workspace 별로 든다. 전에는 인스턴스 «하나» 에 값 하나라,
+   한 셀러의 선택(또는 폴백)이 15초 동안 다른 셀러의 요청에 그대로 쓰였다. */
+const selectionCache = new Map<string, { provider: EgressProvider | null; store: EgressStore; at: number }>();
 
 /** 전환이 확정된 직후 호출한다 — 같은 인스턴스는 즉시 새 선택을 본다. */
 export function invalidateEgressSelectionCache(): void {
-  selectionCache = null;
+  selectionCache.clear();
 }
 
 async function cachedSelection(): Promise<{ provider: EgressProvider | null; store: EgressStore }> {
   const now = Date.now();
-  if (selectionCache && now - selectionCache.at < SELECTION_TTL_MS) {
-    return { provider: selectionCache.provider, store: selectionCache.store };
-  }
+  let key = "";
   try {
     /* 동적 import — env 만 쓰는 경로(테스트·배치)에 supabase 모듈이 끌려오지
        않게 한다. seller-settings.ts 가 requireUser 를 이렇게 쓰는 것과 같은 이유. */
-    const { readEgressSelection } = await import("./egress-settings");
-    const selection = await readEgressSelection();
-    selectionCache = { provider: selection.provider, store: selection.store, at: now };
+    const { readEgressSelection, resolveCurrentWorkspaceId } = await import("./egress-settings");
+    const workspaceId = await resolveCurrentWorkspaceId();
+    key = workspaceId ?? "";
+    const cached = selectionCache.get(key);
+    if (cached && now - cached.at < SELECTION_TTL_MS) {
+      return { provider: cached.provider, store: cached.store };
+    }
+    const selection = await readEgressSelection(workspaceId);
+    selectionCache.set(key, { provider: selection.provider, store: selection.store, at: now });
     return { provider: selection.provider, store: selection.store };
   } catch {
     /* 🔴 선택값을 못 읽는 것이 등록을 멈출 이유는 아니다 — env 폴백으로 내려간다.
        단 store 로 그 사실을 들고 올라가서 화면이 「DB 선택 중」이라고 거짓말하지
        못하게 한다. */
-    selectionCache = { provider: null, store: "UNAVAILABLE", at: now };
+    selectionCache.set(key, { provider: null, store: "UNAVAILABLE", at: now });
     return { provider: null, store: "UNAVAILABLE" };
   }
 }
