@@ -36,7 +36,8 @@ export const PRODUCT_TYPES: ProductType[] = [
 const T_SHIRT_MARKERS = /t-shirts?|tshirts?|티셔츠/gi;
 
 export const KEYWORDS: Record<ProductType, string[]> = {
-  "T-Shirt": ["t-shirt", "tshirt", "tee", "티셔츠", "반팔"],
+  /* 🔵 TITLE-TYPE-WORD-01 — 민소매 탑(brami·tank top·camisole)도 상의로 본다(상품명 꼬리말 「티셔츠」). */
+  "T-Shirt": ["t-shirt", "tshirt", "tee", "티셔츠", "반팔", "brami", "tank top", "camisole"],
   /* 🔴 P5.6 P0-2(실측, 2026-10-09) — `polo` 를 더한다.
      tennis-warehouse 「Sergio Tacchini Men's Racchetto Polo」가 제목에 polo 를
      쓰는데 이 목록에 없어서, 설명문의 "shirt" 로만 0.6 으로 잡혔다(제목 매칭이
@@ -63,6 +64,17 @@ export const KEYWORDS: Record<ProductType, string[]> = {
 };
 
 /**
+ * 🔵 TITLE-TYPE-WORD-01(CEO 2027-01-02) — 영문 키워드는 «단어» 로만 본다.
+ * 부분 문자열로 보면 설명의 「that」·「what」이 「hat」이 되어 브라미 상품명 끝에 「모자」가 붙었다
+ * (쿠팡 16522711037). 한글 키워드는 띄어쓰기 없이 붙어 쓰이므로 그대로 포함 여부로 본다.
+ */
+function containsKeyword(lowerText: string, lowerKeyword: string): boolean {
+  if (!/^[a-z0-9 \-]+$/.test(lowerKeyword)) return lowerText.includes(lowerKeyword);
+  /* 키워드는 영숫자·공백·하이픈뿐이라(위 검사) 정규식 특수문자가 없다. */
+  return new RegExp(`(^|[^a-z0-9])${lowerKeyword}($|[^a-z0-9])`).test(lowerText);
+}
+
+/**
  * type의 키워드가 text 안에서 몇 번, 어디서(정확히 어떤 키워드로) 매칭됐는지 센다.
  * Shirt 타입만 T-Shirt 표기를 미리 제거한 텍스트로 검사한다(위 주석 참고).
  */
@@ -74,7 +86,7 @@ export function countKeywordMatches(
   const lower = haystack.toLowerCase();
   const matched: string[] = [];
   for (const keyword of KEYWORDS[type]) {
-    if (lower.includes(keyword.toLowerCase())) {
+    if (containsKeyword(lower, keyword.toLowerCase())) {
       matched.push(keyword);
     }
   }

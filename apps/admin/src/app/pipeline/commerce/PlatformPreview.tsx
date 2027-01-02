@@ -28,7 +28,7 @@ import {
   NOTICE_KEY_PACK_DATE,
   NOTICE_KEY_RELEASE_DATE,
 } from "@commerce/listing";
-import { isVerifiedCategorySelected, MARKETPLACE_DESCRIPTORS } from "@commerce/marketplace";
+import { effectiveTitleField, isVerifiedCategorySelected, MARKETPLACE_DESCRIPTORS } from "@commerce/marketplace";
 import type { ListingModel } from "@commerce/marketplace";
 import type {
   CanonicalProduct,
@@ -806,7 +806,7 @@ export function PlatformPreview({
   /** 🔴 P5.6 P1-9 — "description" 을 «뺐다». 채널 탭은 상세설명을 고치지
    *  않는다(보던 값과 고치던 값이 서로 다른 필드였다). union 에 남겨 두면
    *  다음 사람이 「여기서 고쳐도 되는 값」으로 읽는다. */
-  onUpdateField: (key: "title" | "brand", value: string) => void;
+  onUpdateField: (key: "title" | "titleKo" | "brand", value: string) => void;
   /**
    * UX 2.5(CEO 지시, 2026-09-11) — 가격 편집기(PriceEditor)가 이 화면에서
    * 내려간 자리에 남는 유일한 가격 관련 prop. 값을 고치는 setter가 아니라
@@ -1357,7 +1357,7 @@ export function PlatformPreview({
             <FieldRow label="상품명" field={product.title} required>
               <EditableText
                 value={listing.title}
-                onCommit={(v) => onUpdateField("title", v)}
+                onCommit={(v) => onUpdateField(effectiveTitleField(product), v)}
                 className={FIELD_INPUT_CLASS}
               />
             </FieldRow>

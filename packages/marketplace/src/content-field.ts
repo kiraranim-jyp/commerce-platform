@@ -10,6 +10,16 @@ export function effectiveTitle(product: CanonicalProduct): string {
   return product.titleKo.value.trim() || product.title.value;
 }
 
+/**
+ * 🔵 TITLE-EDIT-TARGET-01(CEO 2027-01-02) — 화면의 「상품명」이 «보여주는» 값과 «고치는» 값이 달랐다.
+ * 보여주는 것은 `effectiveTitle`(titleKo 우선)인데 고치면 `title`(해외 원문)에 저장돼, 셀러가 상품명을
+ * 고쳐도 등록 상품명(titleKo)은 그대로였다(쿠팡 16522711037 「… 여성 모자」를 못 고쳤다).
+ * 🟢 보여주는 칸과 같은 칸에 쓴다.
+ */
+export function effectiveTitleField(product: CanonicalProduct): "titleKo" | "title" {
+  return product.titleKo.value.trim() ? "titleKo" : "title";
+}
+
 export function effectiveDescription(product: CanonicalProduct): string {
   return product.descriptionKo.value.trim() || product.description.value;
 }
