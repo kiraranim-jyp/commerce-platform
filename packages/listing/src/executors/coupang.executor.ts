@@ -133,6 +133,12 @@ export const coupangExecutor: ListingExecutor = {
           confirmRecreate: context?.confirmRecreate,
           /* 🔵 COUPANG-APPROVAL-CHOICE-01 — 셀러가 확인 창에서 「바로 승인 요청」을 고른 경우에만. */
           requestApproval: context?.requestApproval === true ? true : undefined,
+          /* 🔵 COUPANG-EDIT-WIRE-01(CEO 2027-01-02) — 「등록된 상품 수정」의 두 칸. 서버(register/route.ts)는
+             `editedFields` 가 있어야 UPDATE 경로로 들어가는데, 이 실행기가 «보내지 않아서» 화면의
+             [상품 수정] 이 CREATE 경로로 떨어져 「상태를 확인하지 못해 수정할 수 없습니다」로 막혔다
+             (쿠팡 16522711037 상품명 수정 실측). 스마트스토어 실행기가 보내는 것과 같은 두 칸이다. */
+          expectedExternalProductId: context?.expectedExternalProductId,
+          editedFields: context?.editedFields,
         }),
       });
       const result = (await response.json()) as ListingResult;

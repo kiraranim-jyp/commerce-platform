@@ -12,6 +12,8 @@ import {
   type ShopifyProductResult,
 } from "../shopify-product-json";
 import type { SiteStrategy, SiteStrategyResult } from "./types";
+import { fetchShopifyJsStock } from "../shopify-js-stock";
+import { markConfirmedSoldOutVariants } from "../shopify-variant-sold-out";
 
 /** N-3.76(2차, CPO 지시: "원본 통화와 판매가격 통화를 절대로 같은 필드로 처리하지
  * 않는다" / "en-kr URL → 한국 상품 → KRW 금지") — 사용자가 입력한 sourceUrl에
@@ -195,6 +197,12 @@ export const shopifySiteStrategy: SiteStrategy = {
     const sourceUrl = stripShopifyLocalePrefix(url);
     const result = await fetchShopifyProductJson(url, { forceCanonicalMarket: true });
     if (!result) return null;
+    /** 🔵 ORIGIN-VARIANT-SOLDOUT-01 — 재고가 빈 변형이 있을 때만 `.js` 1회로 «품절 확인» 사이즈를 0 으로. */
+    const variants = result.productData.variants;
+    if (variants?.some((v) => v.stockQuantity === undefined) && result.stockVariants) {
+      const evidence = await fetchShopifyJsStock(sourceUrl, null, new Date().toISOString());
+      result.productData.variants = markConfirmedSoldOutVariants(variants, result.stockVariants, evidence);
+    }
     /** 🔴 WU-134 — `vendor` 가 브랜드로 쓸 수 없을 때만 사이트 이름을 보러 간다. */
     return fillRejectedBrand(await fillMissingCurrency(result, sourceUrl), sourceUrl);
   },

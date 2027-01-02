@@ -5,6 +5,7 @@ import { resolveSourcePrice, type PriceValidity } from "@commerce/pricing";
 import { hasRealOptionAxes } from "./utils/real-option-axes";
 import { normalizeOptionModel } from "./common-option-model";
 import { extractSmallableSizeOptions } from "./smallable-size-options";
+import { extractWisaChipOptions } from "./wisa-chip-options";
 /** 🔴 WU-134 — 사이트가 «두 자리에 같이» 밝힌 이름. 🔴 브랜드 «결정» 은 호출부가 한다. */
 import { extractSiteBrandName } from "./site-brand-name";
 import { extractShopifyMetaVariants } from "./shopify-meta-variants";
@@ -1045,11 +1046,16 @@ export async function extractProductData(
     !productGroupOptions && domOptionGroups.length === 0 && !offerOptions && textOptionGroups.length === 0
       ? await extractSmallableSizeOptions(page)
       : null;
+  /* 🔵 WISA-CHIP-OPTIONS-01 — 그 «다음» 칸. 위 다섯 경로가 전부 비었을 때만 묻는다(우선순위 불변). */
+  const wisaChipOptions =
+    !productGroupOptions && domOptionGroups.length === 0 && !offerOptions && textOptionGroups.length === 0 && !smallableOptions
+      ? await extractWisaChipOptions(page)
+      : null;
   const resolvedOptionGroups =
     productGroupOptions?.optionGroups ??
     (domOptionGroups.length > 0
       ? domOptionGroups
-      : (offerOptions?.optionGroups ?? (textOptionGroups.length > 0 ? textOptionGroups : (smallableOptions?.optionGroups ?? []))));
+      : (offerOptions?.optionGroups ?? (textOptionGroups.length > 0 ? textOptionGroups : (smallableOptions?.optionGroups ?? wisaChipOptions?.optionGroups ?? []))));
 
   const sources: Record<string, ProductDataSource> = {};
   const pick = <K extends keyof ExtractedProductData>(
@@ -1141,7 +1147,7 @@ export async function extractProductData(
     // 폴백한다.
     /* 🔴 P5.6 Phase 1 — 아래 variants 와 «함께» 한 문을 지난다(두 칸이 서로를
        참조하므로 따로 거르면 축에 없는 값을 가리키는 조합이 남는다). */
-    ...normalizeOptionModel(resolvedOptionGroups, productGroupOptions?.variants ?? offerOptions?.variants ?? smallableOptions?.variants ?? []),
+    ...normalizeOptionModel(resolvedOptionGroups, productGroupOptions?.variants ?? offerOptions?.variants ?? smallableOptions?.variants ?? wisaChipOptions?.variants ?? []),
     // SmartStore 플로우 개선 STEP3 — DOM select 스캔은 이름/값만 알 뿐 조합별
     // 가격/SKU는 절대 모른다(그런 정보가 select 옵션 텍스트에 없다) — variants는
     // ProductGroup/hasVariant처럼 실제 조합별 데이터가 있을 때만 채운다. 없으면
