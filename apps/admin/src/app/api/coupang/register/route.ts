@@ -273,6 +273,8 @@ export async function POST(request: Request) {
      * 만들면 그것이 지금 Production 의 쿠팡 중복 3건과 같은 상태다.
      */
     confirmRecreate?: boolean;
+    /** 🔵 COUPANG-APPROVAL-CHOICE-01 — true 면 등록과 동시에 승인 요청. 없으면 임시저장. */
+    requestApproval?: boolean;
     /**
      * ════════════════════════════════════════════════════════════════════════
      * COUPANG-UPDATE-WIRE-01 Phase 3 E — **이 칸이 UPDATE 를 «가른다».**
@@ -628,6 +630,7 @@ export async function POST(request: Request) {
   const rateSnapshot = await fetchLiveExchangeRates();
 
   const payload = buildCoupangPayload(product, listing, {
+    requestApproval: body.requestApproval === true,
     /* 🔴 S2-② — 옵션 차액 환산에 쓰는 환율표. 이 한 값이 빌더 안의 모든 단품에
        쓰이므로 단품끼리 다른 스냅샷을 볼 수 없다. */
     liveRates: rateSnapshot.rates,

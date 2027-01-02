@@ -1893,6 +1893,12 @@ export function buildCoupangPayload(
      * 값이 없는 호출은 `{}` 를 명시한다(= 이 등록에는 override 가 없다).
      */
     binding: CoupangCommerceBinding;
+    /**
+     * 🔵 COUPANG-APPROVAL-CHOICE-01(CEO 2027-01-02) — 셀러가 등록 직전 확인 창에서 고른다.
+     * true = 등록과 동시에 «승인 요청» · 그 외 = 임시저장(지금까지의 동작).
+     * 🔴 `=== true` 일 때만 요청한다 — 빠뜨리면 임시저장이다(최종 판단은 셀러).
+     */
+    requestApproval?: boolean;
   },
 ): CoupangPayload {
   const sellerConfig = options.sellerConfig ?? BLANK_COUPANG_SELLER_CONFIG;
@@ -2066,7 +2072,7 @@ export function buildCoupangPayload(
     returnCharge,
     outboundShippingPlaceCode: sellerConfig.outboundShippingPlaceCode,
     vendorUserId: sellerConfig.vendorUserId,
-    requested: false,
+    requested: options.requestApproval === true,
     priceIsEstimate: listing.priceIsEstimate,
     items,
     complianceFieldResults,
