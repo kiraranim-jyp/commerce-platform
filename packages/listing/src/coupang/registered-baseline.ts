@@ -63,6 +63,16 @@ export interface CoupangRegisteredItem {
  */
 export const COUPANG_UPDATABLE_STATUS = "SAVED";
 
+/**
+ * 🔵 COUPANG-DENIED-FIX-01(CEO 2027-01-02) — **승인반려(`DENIED`) 도 임시저장과 같은 규칙으로 고친다.**
+ *
+ * 반려 상품은 «한 번도 승인되지 않았다» — 승인 이력이 있는 옵션·분리된 가격/재고 API 같은
+ * 승인 후 규칙이 걸릴 자리가 없다. 운영 실측: 쿠팡 16522023188 이 등록 직후 「쿠팡 셀러 시스템」
+ * 의 자동 검사(검색태그 20자)로 반려됐고, 반려 상태로는 고칠 길이 없었다.
+ * 🔴 승인된 상품(`APPROVED` 등)은 여전히 막는다 — 그쪽은 재 본 적이 없다.
+ */
+export const COUPANG_UPDATABLE_STATUSES: readonly string[] = [COUPANG_UPDATABLE_STATUS, "DENIED"];
+
 export type CoupangUpdateGate =
   | { allowed: true; status: string }
   /** 🔴 왜 막혔는지 «구분해서» 말한다 — 「안 된다」와 「모른다」는 다른 사실이다. */
@@ -80,7 +90,7 @@ export function coupangUpdateGate(baseline: CoupangRegisteredProduct | null | un
   }
   const status = typeof baseline.status === "string" ? baseline.status.trim() : "";
   if (!status) return { allowed: false, reason: "STATUS_UNKNOWN", status: null };
-  if (status !== COUPANG_UPDATABLE_STATUS) {
+  if (!COUPANG_UPDATABLE_STATUSES.includes(status)) {
     return { allowed: false, reason: "STATUS_NOT_SAVED", status };
   }
   return { allowed: true, status };
@@ -103,6 +113,10 @@ export interface CoupangProductEdits {
 }
 
 export interface CoupangItemEdits {
+  /** 🔵 COUPANG-DENIED-FIX-01 — 검색태그 «전체» 를 이 값으로 바꾼다. */
+  searchTags?: string[];
+  /** 🔵 COUPANG-DENIED-FIX-01 — 고시 칸 이름 → 새 내용. 🔴 baseline 에 «있는» 칸만 바뀐다(추가 0). */
+  notices?: Record<string, string>;
   salePrice?: number;
   /** 🔴 쿠팡의 재고 자리는 `maximumBuyCount` 다(S-17 에서 확정된 기존 매핑). */
   maximumBuyCount?: number;
@@ -188,6 +202,14 @@ export function applyCoupangEdits(
       const nextItem: CoupangRegisteredItem = { ...item };
       if (patch.salePrice !== undefined) nextItem.salePrice = patch.salePrice;
       if (patch.maximumBuyCount !== undefined) nextItem.maximumBuyCount = patch.maximumBuyCount;
+      if (patch.searchTags !== undefined) nextItem.searchTags = [...patch.searchTags];
+      if (patch.notices && Array.isArray(item.notices)) {
+        const overrides = patch.notices;
+        nextItem.notices = (item.notices as Record<string, unknown>[]).map((n) => {
+          const name = typeof n.noticeCategoryDetailName === "string" ? n.noticeCategoryDetailName : "";
+          return name in overrides ? { ...n, content: overrides[name] } : n;
+        });
+      }
       return nextItem;
     });
   }
