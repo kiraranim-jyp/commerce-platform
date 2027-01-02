@@ -199,7 +199,8 @@ describe("② 🔴 SEO 태그 — 속성 나열에서 검색 의도형으로", (
       title: f("Item"),
       brand: f("Acme"),
       material: f(""),
-      description: f("easy dressing. that hat."),
+      /* 🔵 TITLE-TYPE-WORD-01 — 「dressing」·「that」은 이제 애초에 매칭되지 않는다(단어 단위). 동점은 진짜 단어로 만든다. */
+      description: f("a dress and a hat."),
     });
     expect(seoKeywordAxes(tied).koreanType).toBeUndefined();
   });

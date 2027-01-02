@@ -6,6 +6,8 @@ export * from "./capabilities";
 export * from "./field-capability-matrix";
 export * from "./image-field";
 export * from "./category-field";
+// 🔵 TITLE-EDIT-TARGET-01 — 상품명 편집이 «보여주는 칸» 에 쓰이게 한다.
+export { effectiveTitleField } from "./content-field";
 export * from "./adapters/smartstore.adapter";
 export * from "./adapters/coupang.adapter";
 export * from "./adapters/elevenst.adapter";

@@ -177,7 +177,8 @@ describe("② 🔴 채널 탭에서 상세설명을 «고치지» 못한다", ()
     const PV = readFileSync(join(__dirname, "../PlatformPreview.tsx"), "utf8")
       .replace(/\/\*[\s\S]*?\*\//g, "")
       .replace(/(^|[^:])\/\/.*$/gm, "$1");
-    expect(PV).toContain('onUpdateField: (key: "title" | "brand", value: string) => void;');
+    /* 🔵 TITLE-EDIT-TARGET-01 — 상품명이 «보여주는 칸(titleKo)» 에 쓰이도록 titleKo 가 붙었다. description 은 여전히 없다. */
+    expect(PV).toContain('onUpdateField: (key: "title" | "titleKo" | "brand", value: string) => void;');
     expect(PV, "채널 탭이 아직 상세설명을 쓴다").not.toContain('onUpdateField("description"');
   });
 });
