@@ -57,6 +57,7 @@ export function ListingConfirmationModal({
   smartstoreChildCertification,
   smartstoreKcDeclaration,
   coupangKcNotices,
+  coupangApproval,
   readinessBlockers,
   snapshotId,
   jobKey,
@@ -87,6 +88,11 @@ export function ListingConfirmationModal({
    * 읽지 않고, 빌더가 등록 시점에 같은 규칙으로 다시 만든다.
    */
   coupangKcNotices?: { fieldName: string; value: string; autoFilled: boolean; source?: string }[];
+  /**
+   * 🔵 COUPANG-APPROVAL-CHOICE-01(CEO 2027-01-02) — 쿠팡 등록 방식. 있으면 선택지를 그린다.
+   * 기본은 임시저장이다 — 최종 판매 판단은 셀러가 한다.
+   */
+  coupangApproval?: { requestApproval: boolean; onChange: (requestApproval: boolean) => void };
   /**
    * P0-KC-08 — 등록을 막고 있는 필수 항목 이름들. 비어 있으면 등록 가능.
    * 🔴 이 모달은 KC 확인을 위해 «준비가 덜 된 상태에서도» 열릴 수 있다.
@@ -466,6 +472,42 @@ export function ListingConfirmationModal({
           </label>
         </div>
         {confirmError && <p className="mt-1 text-xs text-error">{confirmError}</p>}
+
+        {coupangApproval && (
+          <fieldset className="mt-4 rounded-md border border-border bg-background p-3" data-testid="coupang-approval-choice">
+            <legend className="px-1 text-xs font-medium text-text-tertiary">쿠팡 등록 방식</legend>
+            <label className="mt-1 flex items-start gap-2 text-xs text-text-primary">
+              <input
+                type="radio"
+                name="coupang-approval"
+                data-coupang-approval="saved"
+                checked={!coupangApproval.requestApproval}
+                onChange={() => coupangApproval.onChange(false)}
+              />
+              <span>
+                <span className="font-medium">임시저장</span>
+                <span className="block text-[11px] text-text-secondary">
+                  쿠팡 판매자센터(WING)에서 확인한 뒤 직접 승인 요청합니다. 그 전에는 판매되지 않습니다.
+                </span>
+              </span>
+            </label>
+            <label className="mt-2 flex items-start gap-2 text-xs text-text-primary">
+              <input
+                type="radio"
+                name="coupang-approval"
+                data-coupang-approval="request"
+                checked={coupangApproval.requestApproval}
+                onChange={() => coupangApproval.onChange(true)}
+              />
+              <span>
+                <span className="font-medium">바로 승인 요청</span>
+                <span className="block text-[11px] text-text-secondary">
+                  등록과 동시에 쿠팡에 판매 승인을 요청합니다. 승인되면 바로 판매가 시작될 수 있습니다.
+                </span>
+              </span>
+            </label>
+          </fieldset>
+        )}
 
         {/* REWORK-5 ⑤ — 등록 진행 안내. 누르면 무슨 일이 일어나는지를 누르기
             전에 말한다(아래 진행 화면의 세 단계와 같은 말이다). */}

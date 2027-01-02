@@ -42,6 +42,8 @@ export interface ListingExecutor {
        * 실어 되묻고, 외부 API 호출은 0회다.
        */
       confirmRecreate?: boolean;
+      /** 🔵 COUPANG-APPROVAL-CHOICE-01 — 쿠팡: 등록과 동시에 승인 요청(true)인가, 임시저장인가. */
+      requestApproval?: boolean;
       /**
        * P0-CHANNEL-03 F-12 — UPDATE 를 «이대로 보내도 되는가» 에 대한 확인.
        *

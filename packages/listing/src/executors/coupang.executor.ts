@@ -131,6 +131,8 @@ export const coupangExecutor: ListingExecutor = {
           /* P0-CHANNEL-03 F-10 — 셀러가 「새 상품으로 다시 등록」에 동의한
              경우에만 실린다. 🔴 보내지 않으면 서버가 되묻고 API 는 0회다. */
           confirmRecreate: context?.confirmRecreate,
+          /* 🔵 COUPANG-APPROVAL-CHOICE-01 — 셀러가 확인 창에서 「바로 승인 요청」을 고른 경우에만. */
+          requestApproval: context?.requestApproval === true ? true : undefined,
         }),
       });
       const result = (await response.json()) as ListingResult;

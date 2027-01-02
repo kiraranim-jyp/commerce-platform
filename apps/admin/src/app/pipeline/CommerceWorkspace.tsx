@@ -1153,6 +1153,13 @@ export function CommerceWorkspace({
    * 똑같이 동작하게 하려면 이 값이 필요하다(없으면 그 두 필드만 실제로는
    * 자동 채워지는데도 화면에서 "입력 필요"로 잘못 보인다). */
   const [defaultContactNumber, setDefaultContactNumber] = useState("");
+  /* 🔵 COUPANG-APPROVAL-CHOICE-01(CEO 2027-01-02) — 쿠팡 등록 방식: 임시저장(false · 기본) ↔
+     바로 승인 요청(true). 🔴 상품이 바뀌면 기본값으로 되돌린다 — 앞 상품의 「바로 승인 요청」이
+     다음 상품에 묻지 않고 실리면 안 된다. */
+  const [coupangRequestApproval, setCoupangRequestApproval] = useState(false);
+  useEffect(() => {
+    setCoupangRequestApproval(false);
+  }, [snapshotId]);
   /* 🔴 COUPANG-KC-CHILD-CLAIM-01 — 등록 라우트는 Settings 의 KC 문구를 payload 에 싣는데
      미리보기는 그 값을 «안 넘겨서» 최종 확인 창이 다른 문장(코드 기본값)을 보여줬다
      (운영 실측 쿠팡 16522023188). 같은 값을 넘겨야 화면 == payload 다. */
@@ -3515,6 +3522,8 @@ export function CommerceWorkspace({
       /* 🔴 셀러가 동의한 «그 요청에만» 실린다. 이 값을 state 에 눌러 두고
          재사용하면, 다음 상품·다음 채널의 RECREATE 가 묻지도 않고 나간다. */
       confirmRecreate: options?.confirmRecreate,
+      /* 🔵 COUPANG-APPROVAL-CHOICE-01 — 쿠팡일 때만 싣는다. */
+      requestApproval: platform === "coupang" ? coupangRequestApproval : undefined,
       /* 🔴 F-12 — 동의와 같은 규칙: «그 요청에만» 실린다. state 에 눌러 두면
          다음 상품의 전체 교체가 확인 없이 나간다. */
       confirmUpdate: options?.confirmUpdate,
@@ -5002,6 +5011,11 @@ export function CommerceWorkspace({
           /* P0-KC-03 — 쿠팡을 «고른 경우에만» 묻는다. 고르지 않은 채널의
              고시 문구를 확인하라고 하지 않는다. */
           coupangKcNotices={selectedCommerces.includes("coupang") ? coupangKcNotices : undefined}
+          coupangApproval={
+            selectedCommerces.includes("coupang")
+              ? { requestApproval: coupangRequestApproval, onChange: setCoupangRequestApproval }
+              : undefined
+          }
           smartstoreCategoryCode={
             selectedCommerces.includes("smartstore")
               ? isVerifiedCategorySelected(categoryMappings.smartstore) &&
@@ -5040,6 +5054,11 @@ export function CommerceWorkspace({
               : []
           }
           coupangKcNotices={confirmingPlatform === "coupang" ? coupangKcNotices : undefined}
+          coupangApproval={
+            confirmingPlatform === "coupang"
+              ? { requestApproval: coupangRequestApproval, onChange: setCoupangRequestApproval }
+              : undefined
+          }
           smartstoreCategoryCode={
             confirmingPlatform === "smartstore"
               ? (isVerifiedCategorySelected(listing.category) &&

@@ -52,15 +52,16 @@ const DOCUMENTED: { key: string; mustMention: string }[] = [
   { key: "deliveryMethod", mustMention: "AGENT_BUY" },
   { key: "freeShipOverAmount", mustMention: "CONDITIONAL_FREE" },
   { key: "unionDeliveryType", mustMention: "근거 «없음»" },
-  { key: "requested", mustMention: "Wing" },
+  /* 🔵 COUPANG-APPROVAL-CHOICE-01(CEO 2027-01-02) — `requested` 는 상수에서 «셀러 선택» 으로
+     바뀌어 이 목록에서 빠졌다(`options.requestApproval === true`). 리터럴로 돌아오면 ① 이 FAIL 한다. */
 ];
 
 describe("① 쿠팡 payload 최상위의 하드코딩 «목록» 이 늘지 않는다", () => {
-  it("아는 넷 말고는 없다", () => {
+  it("아는 셋 말고는 없다", () => {
     expect(hardcodedKeys(payloadReturnBlock()).sort()).toEqual(DOCUMENTED.map((d) => d.key).sort());
   });
 
-  /* 🔴 C-2B 가 이 자리에서 하나를 걷어냈다. 되살아나면 위 목록이 다섯이 된다. */
+  /* 🔴 C-2B 가 이 자리에서 하나를 걷어냈다. 되살아나면 위 목록이 넷이 된다. */
   it("remoteAreaDeliverable 이 목록에 돌아오지 않았다", () => {
     expect(hardcodedKeys(payloadReturnBlock())).not.toContain("remoteAreaDeliverable");
   });
