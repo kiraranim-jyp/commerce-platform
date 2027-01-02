@@ -131,8 +131,17 @@ function candidateNames(originText: string): string[] {
     const ko = koreanCountryName(name);
     if (ko) push(ko);
   }
+  /* 🔵 LOTTEON-ORIGIN-REF-01(CEO 2027-01-02) — 일괄 「상세페이지 참조」(원산지)를 쓰면 롯데ON 원산지를
+     셀러가 또 골라야 했다. 롯데ON 목록에 같은 뜻의 항목이 «정확히 하나» 있다(운영 실측 OPLC_CD 251건 중
+     ETC「상품상세 참조」). 🔴 나라를 추측하는 것이 아니라 같은 말의 채널 표기 하나를 더 보는 것이고,
+     아래 정확 일치 · 여럿이면 포기 규칙을 그대로 탄다. */
+  if (DETAIL_REFERENCE_ORIGIN.test(raw.replace(/\s+/g, ""))) push(LOTTEON_DETAIL_REFERENCE_ORIGIN_NAME);
   return names;
 }
+
+/** 롯데ON OPLC_CD 의 「상품상세 참조」 항목 이름(운영 실측 code ETC). */
+export const LOTTEON_DETAIL_REFERENCE_ORIGIN_NAME = "상품상세 참조";
+const DETAIL_REFERENCE_ORIGIN = /^(?:상품)?상세(?:페이지)?참조$/;
 
 /**
  * ══ 🔴 LOTTEON-ORIGIN-03(CEO 실측 「1번은 안됨」, 2026-09-30) ═══════════════════

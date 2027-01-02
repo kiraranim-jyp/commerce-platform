@@ -187,6 +187,10 @@ export interface CanonicalProductVariant {
   /** CanonicalProduct.optionGroups[].name과 일치해야 한다. */
   optionValues: Record<string, string>;
   sku?: string;
+  /** 🔵 COUPANG-GTIN-01(CEO 2027-01-02) — 이 조합의 국제 바코드(GTIN-8/12/13/14).
+   *  원본 페이지의 schema.org Offer `gtin*` 에서 «읽은» 값만 둔다(지어내지 않는다).
+   *  쿠팡은 일부 브랜드(실측: 윌슨)에 MPN/GTIN 속성을 요구한다. */
+  gtin?: string;
   /** Layer 1(Source Price) — 원본 통화 그대로. 환율/마진을 여기서 절대
    * 적용하지 않는다(Layer 2는 packages/pricing이 별도로 계산한다). */
   price?: { amount: number; currency: string };

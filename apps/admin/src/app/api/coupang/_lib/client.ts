@@ -1,7 +1,11 @@
 import { fetch as coupangFetch, type ProxyAgent } from "undici";
 import { signCoupangRequest } from "./signing";
 import type { CoupangCredentials } from "./env";
-import { createOutboundProxyDispatcherAsync } from "@/lib/outbound-proxy";
+import {
+  createOutboundProxyDispatcherAsync,
+  describeOutboundFailure,
+  getOutboundProxyDiagnosticsAsync,
+} from "@/lib/outbound-proxy";
 import { assertExternalCallAllowed } from "@commerce/shared";
 
 const COUPANG_API_BASE = "https://api-gateway.coupang.com";
@@ -89,17 +93,25 @@ export async function callCoupangApi(
   });
 
   const url = `${COUPANG_API_BASE}${path}${query ? `?${query}` : ""}`;
-  const res = await coupangFetch(url, {
-    method,
-    headers: {
-      Authorization: authorization,
-      "Content-Type": "application/json;charset=UTF-8",
-      "X-Requested-By": credentials.vendorId,
-    },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-    signal: AbortSignal.timeout(COUPANG_REQUEST_TIMEOUT_MS),
-    dispatcher: await coupangProxyDispatcher(),
-  });
+  const dispatcher = await coupangProxyDispatcher();
+  let res: Awaited<ReturnType<typeof coupangFetch>>;
+  try {
+    res = await coupangFetch(url, {
+      method,
+      headers: {
+        Authorization: authorization,
+        "Content-Type": "application/json;charset=UTF-8",
+        "X-Requested-By": credentials.vendorId,
+      },
+      body: body !== undefined ? JSON.stringify(body) : undefined,
+      signal: AbortSignal.timeout(COUPANG_REQUEST_TIMEOUT_MS),
+      dispatcher,
+    });
+  } catch (error) {
+    /* 🔵 EGRESS-WORKSPACE-01 — 셀러 화면이 «어느 홉» 에서 끊겼는지 읽게 한다. 원인은 cause 로 보존. */
+    const { provider } = await getOutboundProxyDiagnosticsAsync();
+    throw new Error(describeOutboundFailure("쿠팡", provider, error), { cause: error });
+  }
 
   let parsedBody: unknown = null;
   try {

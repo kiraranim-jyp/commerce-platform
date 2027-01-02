@@ -1403,6 +1403,9 @@ const FIELD_SOURCE_CONFIDENCE: Record<ComplianceFieldSource, number> = {
  * 원본 사이트에서는 알 수 없는 게 맞지만, 상품마다 다른 게 아니라 판매자
  * 본인이 어차피 반복 입력할 상수라서 SellerProfile 기본값(context.manufacturer/
  * qualityGuarantee, context.contactNumber는 기존부터 있었음)으로 대신 채운다. */
+/** 🔵 COUPANG-GTIN-01 — 쿠팡 카테고리 메타의 바코드 속성 이름(운영 메타 실측 69698). */
+export const COUPANG_GTIN_ATTRIBUTE = "Global Trade Item Number";
+
 export function buildCoupangCompliance(
   categoryMeta: CoupangCategoryMeta | null | undefined,
   context: {
@@ -1568,6 +1571,15 @@ export function buildCoupangCompliance(
       attributeTypeName: r.fieldName,
       attributeValueName: truncateAttributeValue(r.value),
     }));
+  /* 🔵 COUPANG-GTIN-01(CEO 2027-01-02) — 쿠팡이 «일부 브랜드» 에 MPN/GTIN 을 요구한다(실측: 윌슨 폴로
+     「MPN/GTIN 속성이 누락되었거나 유효하지 않습니다」). 그 속성은 카테고리 메타에 OPTIONAL 로만 실려
+     위 MANDATORY 사다리를 타지 않는다. 🔴 카테고리가 그 속성을 «갖고» 있고 원본에서 읽은 바코드가
+     «있을» 때만 싣는다 — 값을 지어내지 않는다. */
+  const gtinAttr = categoryMeta.attributes.find((attr) => attr.attributeTypeName === COUPANG_GTIN_ATTRIBUTE);
+  const gtin = variantContext.variant?.gtin?.trim();
+  if (gtinAttr && gtin && !attributes.some((a) => a.attributeTypeName === COUPANG_GTIN_ATTRIBUTE)) {
+    attributes.push({ attributeTypeName: COUPANG_GTIN_ATTRIBUTE, attributeValueName: gtin });
+  }
 
   const chosenNoticeCategory = selectCoupangNoticeCategory(categoryMeta.noticeCategories, context.productName);
 

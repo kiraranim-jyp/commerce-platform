@@ -21,11 +21,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
  */
 
 const readEgressSelection = vi.fn();
+/* 🔵 EGRESS-WORKSPACE-01 — 캐시가 workspace 별이 됐다. 지금 요청의 workspace 를 여기서 정한다. */
+let currentWorkspace: string | null = "ws-a";
 
 /* 🔴 outbound-proxy 는 egress-settings 를 «동적» import 한다(env 전용 경로에
    supabase 가 끌려오지 않게 하려고). vi.mock 은 동적 import 도 가로챈다. */
 vi.mock("../egress-settings", () => ({
   readEgressSelection: (...args: unknown[]) => readEgressSelection(...args),
+  resolveCurrentWorkspaceId: async () => currentWorkspace,
 }));
 
 import {
@@ -55,6 +58,7 @@ function dbSelects(provider: "OCI" | "FIXIE" | null, store: "READY" | "NOT_MIGRA
 
 beforeEach(() => {
   readEgressSelection.mockReset();
+  currentWorkspace = "ws-a";
   /* 🔴 캐시를 비우지 않으면 앞 테스트의 선택이 다음 테스트로 새어 들어간다. */
   invalidateEgressSelectionCache();
 });
@@ -222,6 +226,25 @@ describe("⑥ DB 를 매 요청마다 때리지 않는다", () => {
     invalidateEgressSelectionCache();
     await resolveOutboundProxyAsync();
     expect(readEgressSelection).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("⑥-b 🔵 EGRESS-WORKSPACE-01 — 한 셀러의 선택이 다른 셀러에게 새지 않는다", () => {
+  it("🔴 workspace 가 다르면 캐시를 나눠 쓰지 않는다 — 각자 자기 선택으로 나간다", async () => {
+    env({ OCI_PROXY_URL: OCI, FIXIE_URL: FIXIE });
+    readEgressSelection.mockImplementation(async (ws: string | null) => ({
+      provider: ws === "ws-a" ? "FIXIE" : "OCI",
+      store: "READY",
+    }));
+    currentWorkspace = "ws-a";
+    expect((await resolveOutboundProxyAsync()).provider).toBe("FIXIE");
+    currentWorkspace = "ws-b";
+    expect((await resolveOutboundProxyAsync()).provider).toBe("OCI");
+    currentWorkspace = "ws-a";
+    expect((await resolveOutboundProxyAsync()).provider).toBe("FIXIE");
+    expect(readEgressSelection).toHaveBeenCalledTimes(2);
+    expect(readEgressSelection).toHaveBeenNthCalledWith(1, "ws-a");
+    expect(readEgressSelection).toHaveBeenNthCalledWith(2, "ws-b");
   });
 });
 

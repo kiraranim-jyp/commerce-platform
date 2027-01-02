@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getOutboundProxyDiagnosticsAsync } from "@/lib/outbound-proxy";
+import { describeOutboundFailure, getOutboundProxyDiagnosticsAsync } from "@/lib/outbound-proxy";
 import { getLotteOnCredentials } from "./env";
 import { callLotteOnApi, callLotteOnPickApi, type LotteOnApiError, type LotteOnApiResponse } from "./client";
 import {
@@ -155,7 +155,12 @@ export async function runLotteOnRead(options: {
        🔴 원문을 버리지 않는다 — `providerMessage`로 그대로 남는다(디버깅 경로).
        바뀌는 것은 화면이 읽는 `message` 하나이고, 위 HTTP/returnCode 분기가
        이미 쓰던 규칙(classify… → userMessage)과 같은 모양이 된다. */
-    const issue = classifyLotteOnNetworkError(result.message);
+    const classified = classifyLotteOnNetworkError(result.message);
+    /* 🔵 EGRESS-WORKSPACE-01 — 「롯데ON 이 안 된다」와 「따져 외부 연결 경로가 안 된다」를 가른다. */
+    const issue = {
+      ...classified,
+      userMessage: describeOutboundFailure("롯데ON", proxyProvider, new Error(result.message ?? "")),
+    };
     logLotteOnFailure(context(), "NETWORK_ERROR", result.message);
     return {
       ok: false,

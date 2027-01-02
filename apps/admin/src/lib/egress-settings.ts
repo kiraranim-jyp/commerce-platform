@@ -88,7 +88,7 @@ export function redactEgressDetail(detail: string | null | undefined): string | 
  * 🔴 seller-settings.ts 와 «같은» 범위 규칙을 쓴다.
  *    workspace 행 → 없으면 레거시 NULL 행. 추정으로 workspace 를 고르지 않는다.
  */
-async function resolveCurrentWorkspaceId(): Promise<string | null> {
+export async function resolveCurrentWorkspaceId(): Promise<string | null> {
   try {
     const { requireUser } = await import("@/lib/auth/require-user");
     const auth = await requireUser();
@@ -137,6 +137,21 @@ export async function readEgressSelection(workspaceId?: string | null): Promise<
     if (!error && scope && !(data as { egress_provider?: unknown } | null)?.egress_provider) {
       const legacy = await read(null);
       if (!legacy.error && legacy.data) ({ data, error } = legacy);
+    }
+    /* 🔵 EGRESS-WORKSPACE-01(CEO 2027-01-02) — 커머스 계정(commerce_accounts)은 workspace 구분 없이
+       «하나» 이고, 채널이 허용한 출구 IP 도 그 계정 하나에 묶인다. 그런데 선택값은 workspace 행에
+       저장돼 있어서, 선택을 한 번도 안 한 workspace 는 env 폴백(OCI 먼저)으로 나갔다 —
+       OCI 가 죽은 동안 그 셀러만 「연결 실패」(운영 로그: proxy=OCI · 21초 타임아웃).
+       🟢 자기 행·레거시 행이 비었으면 «가장 최근에 운영자가 고른» 값을 쓴다(계정이 하나라 출구도 하나). */
+    if (!error && !(data as { egress_provider?: unknown } | null)?.egress_provider) {
+      const latest = await supabase
+        .from("seller_settings")
+        .select("egress_provider")
+        .not("egress_provider", "is", null)
+        .order("updated_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (!latest.error && latest.data) ({ data, error } = latest);
     }
     if (error) {
       const store = classifyError(error as { code?: string; message?: string });

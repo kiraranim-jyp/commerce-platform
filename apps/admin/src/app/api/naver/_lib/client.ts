@@ -1,7 +1,18 @@
 import bcrypt from "bcryptjs";
 import { fetch as naverFetch, FormData as UndiciFormData, type ProxyAgent } from "undici";
 import type { NaverCredentials } from "./env";
-import { createOutboundProxyDispatcherAsync, describeErrorCauseChain } from "@/lib/outbound-proxy";
+import {
+  createOutboundProxyDispatcherAsync,
+  describeErrorCauseChain,
+  describeOutboundFailure,
+  getOutboundProxyDiagnosticsAsync,
+} from "@/lib/outbound-proxy";
+
+/** 🔵 EGRESS-WORKSPACE-01 — 네트워크 실패를 «어느 홉» 인지 말하는 한 줄로. 원문은 causeChain 에 남는다. */
+async function naverNetworkMessage(error: unknown): Promise<string> {
+  const { provider } = await getOutboundProxyDiagnosticsAsync();
+  return describeOutboundFailure("네이버", provider, error);
+}
 import { assertExternalCallAllowed } from "@commerce/shared";
 
 const NAVER_OAUTH_TOKEN_URL = "https://api.commerce.naver.com/external/v1/oauth2/token";
@@ -132,7 +143,7 @@ export async function issueNaverAccessToken(
     return {
       ok: false,
       step: "NETWORK_ERROR",
-      message: error instanceof Error ? error.message : "네이버 인증 서버에 연결할 수 없습니다.",
+      message: await naverNetworkMessage(error),
       causeChain: describeErrorCauseChain(error),
     };
   }
@@ -273,7 +284,7 @@ export async function uploadNaverProductImages(
     return {
       ok: false,
       step: "NETWORK_ERROR",
-      message: error instanceof Error ? error.message : "네이버 이미지 업로드 API에 연결할 수 없습니다.",
+      message: await naverNetworkMessage(error),
     };
   }
 }
@@ -351,7 +362,7 @@ export async function callNaverApi(
     return {
       ok: false,
       step: "NETWORK_ERROR",
-      message: error instanceof Error ? error.message : "네이버 API 서버에 연결할 수 없습니다.",
+      message: await naverNetworkMessage(error),
     };
   }
 }

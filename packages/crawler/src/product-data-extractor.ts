@@ -796,8 +796,26 @@ async function extractOptionsFromDescriptionText(page: Page): Promise<CanonicalP
 interface OfferRow {
   name: string;
   sku?: string;
+  /** 🔵 COUPANG-GTIN-01 — schema.org Offer 의 gtin13/12/14/8/gtin. */
+  gtin?: string;
   availability?: string;
   stock?: number;
+}
+
+/**
+ * 🔵 COUPANG-GTIN-01 — GTIN 정규화. 숫자 8·12·13·14 자리이고 GS1 체크디지트가 맞을 때만 돌려준다.
+ * 🔴 틀린 바코드를 채널에 보내느니 안 보낸다(쿠팡이 「유효하지 않습니다」로 거절한다).
+ */
+export function normalizeGtin(raw: string | undefined | null): string | null {
+  const digits = (raw ?? "").replace(/\s+/g, "");
+  if (!/^(\d{8}|\d{12}|\d{13}|\d{14})$/.test(digits)) return null;
+  const body = digits.slice(0, -1);
+  let sum = 0;
+  for (let i = 0; i < body.length; i++) {
+    const d = Number(body[body.length - 1 - i]);
+    sum += i % 2 === 0 ? d * 3 : d;
+  }
+  return (10 - (sum % 10)) % 10 === Number(digits[digits.length - 1]) ? digits : null;
 }
 
 /** 의류 사이즈 토큰. 🔴 이 집합에 «전부» 맞을 때만 축 이름을 「사이즈」로 붙인다. */
@@ -913,6 +931,8 @@ export function offerRowsToOptions(
       id: row.sku ?? values[i],
       optionValues: { [name]: values[i] },
       ...(row.sku ? { sku: row.sku } : {}),
+      /* 🔵 COUPANG-GTIN-01 — 형식·체크디지트가 맞는 바코드만 싣는다. */
+      ...(normalizeGtin(row.gtin) ? { gtin: normalizeGtin(row.gtin)! } : {}),
       /* 🔴 재고 0 은 「품절」이라는 정보다 — falsy 라고 지우지 않는다.
          못 읽었으면 «넣지 않는다»(수량을 지어내지 않는다). */
       ...(typeof row.stock === "number" && Number.isFinite(row.stock) ? { stockQuantity: row.stock } : {}),
@@ -935,6 +955,12 @@ async function extractOffersFromMicrodata(page: Page): Promise<OfferRow[]> {
       return {
         name: read(scope, "itemOffered") ?? "",
         sku: read(scope, "sku"),
+        gtin:
+          read(scope, "gtin13") ??
+          read(scope, "gtin12") ??
+          read(scope, "gtin14") ??
+          read(scope, "gtin8") ??
+          read(scope, "gtin"),
         availability: read(scope, "availability"),
         stock: stockMatch ? Number.parseInt(stockMatch[1], 10) : undefined,
       };
