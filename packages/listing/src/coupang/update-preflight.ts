@@ -1,5 +1,6 @@
 import type { CoupangRegisteredProduct, CoupangRegisteredItem } from "./registered-baseline";
 import { COUPANG_INTENTIONAL_OMISSIONS, itemKeyOf } from "./registered-baseline";
+import { isCoupangSearchTagLength } from "./build-payload";
 
 /**
  * ════════════════════════════════════════════════════════════════════════════
@@ -115,7 +116,13 @@ export function detectCoupangUpdateLoss(
 
     /* ── ④ 옵션 안의 배열 축 ─────────────────────────────────────────── */
     for (const axis of ITEM_ARRAY_AXES) {
-      const had = asArray(base[axis.key]);
+      /* 🔵 COUPANG-DENIED-FIX-01 — 20자 넘는 검색태그는 쿠팡이 «반려» 하는 값이다. 그것이
+         빠지는 것은 잃는 것이 아니다 — 지킬 기준에서 뺀다(나머지 태그가 줄면 여전히 막는다). */
+      const rawHad = asArray(base[axis.key]);
+      const had =
+        axis.key === "searchTags" && rawHad
+          ? rawHad.filter((t) => typeof t !== "string" || isCoupangSearchTagLength(t))
+          : rawHad;
       if (!had || had.length === 0) continue;
       const has = asArray(out[axis.key]);
       if (!has) {
