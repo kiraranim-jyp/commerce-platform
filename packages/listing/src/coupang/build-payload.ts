@@ -900,6 +900,25 @@ const ATTRIBUTE_FALLBACK_CONTENT = "전체 상품 상세페이지 참조";
 // 실제로 KC 인증이 법적으로 필요한 상품은 사용자가 "카테고리 필수 입력" 화면에서
 // 이 필드를 직접 다른 값으로 override하면 된다(USER_INPUT이 이 기본값보다 항상
 // 먼저 확인됨).
+/**
+ * 🔴 COUPANG-SEARCH-TAG-LIMIT-01(운영 실측 2027-01-02) — **쿠팡 검색태그는 한 개당 20자 이하다.**
+ *
+ * 쿠팡 16522023188 이 「검색태그는 20자 이하로 입력해주세요.」로 승인반려됐다. 원인 태그는
+ * 「Sergio Tacchini 남성 셔츠」(21자) 하나였다. 등록 API 는 받아 주고 «심사» 에서 반려한다.
+ *
+ * 🔴 자르지 않고 «뺀다» — 잘린 태그(「Sergio Tacchini 남성 셔」)는 없는 말이 된다.
+ * 🔴 글자 수는 코드포인트로 센다(한글·공백 포함 1자).
+ */
+export const COUPANG_SEARCH_TAG_MAX_LENGTH = 20;
+
+export function isCoupangSearchTagLength(tag: string): boolean {
+  return [...tag].length <= COUPANG_SEARCH_TAG_MAX_LENGTH;
+}
+
+export function coupangSearchTags(keywords: readonly string[] | null | undefined): string[] {
+  return dedupeSellerTagTexts(keywords ?? []).filter(isCoupangSearchTagLength);
+}
+
 export const DEFAULT_KC_EXEMPTION_TEXT = "KC마크 없이 구매대행 가능한 품목";
 
 /**
@@ -1834,7 +1853,7 @@ function buildCoupangItem(args: {
     /* 🔴 P5.6 실측 — 네이버와 «같은» 결함이었다(trim 만 하고 중복을 안 걷는다).
        운영 빌더 probe 에서 「수입원피스」가 두 번 나갔다. 규칙을 공용 함수
        하나로 모은다 — 채널마다 다른 개수가 나가지 않게. */
-    searchTags: dedupeSellerTagTexts(product.keywords.value),
+    searchTags: dedupeSellerTagTexts(product.keywords.value).filter(isCoupangSearchTagLength),
   };
 
   return {
