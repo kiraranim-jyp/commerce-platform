@@ -19,7 +19,11 @@ import { ImageUsageTable } from "./ImageUsageTable";
 import { PreviewModal } from "./PreviewModal";
 import { ProcessingReportView } from "./ProcessingReport";
 import { ProgressPanel } from "./ProgressPanel";
-import { readPipelineSSEStream } from "./sse";
+import {
+  readPipelineSSEStream,
+  STREAM_ENDED_WITHOUT_RESULT_MESSAGE,
+  STREAM_ENDED_WITHOUT_RESULT_RESOLUTION,
+} from "./sse";
 import { WorkflowPanel } from "./commerce/WorkflowPanel";
 import { MARKET_SIGNAL_NOT_STARTED, resolveWorkflow } from "./commerce/workflow";
 import { isStaleSnapshotResponse, resolveSnapshotSaveAction } from "./snapshot-save-guard";
@@ -806,7 +810,12 @@ export default function PipelinePage() {
         return;
       }
 
+      /* 🔵 PIPELINE-STREAM-END-01(CEO 2027-01-02) — 스트림이 «결과도 오류도 없이» 끝나면 화면이
+         말없이 첫 화면으로 돌아갔다(운영 실측: 서버는 200 으로 결과를 보냈는데 스냅샷 저장 0건).
+         이제 그 경우를 오류로 말하고 다시 시도 버튼을 준다. */
+      let finished = false;
       for await (const event of readPipelineSSEStream(response)) {
+        if (event.type === "complete" || event.type === "error") finished = true;
         if (event.type === "progress") {
           setCurrentProgress(event);
           setProgressLog((prev) => [...prev, event]);
@@ -824,6 +833,16 @@ export default function PipelinePage() {
           setRepresentativeId(event.items.find((item) => item.isRepresentative)?.id ?? null);
           await precomputeThumbnails(event.items);
         }
+      }
+      if (!finished) {
+        setError(STREAM_ENDED_WITHOUT_RESULT_MESSAGE);
+        setFailure({
+          kind: "UNKNOWN",
+          message: STREAM_ENDED_WITHOUT_RESULT_MESSAGE,
+          resolution: STREAM_ENDED_WITHOUT_RESULT_RESOLUTION,
+          retryable: true,
+          siteName: null,
+        });
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "알 수 없는 오류가 발생했습니다.");
